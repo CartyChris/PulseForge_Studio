@@ -13,9 +13,23 @@ export function applyLibraryGroove(groove: Groove, opts: { setBpm: boolean; useK
   const s = useStudio.getState();
   const pattern = s.project.patterns.find((p) => p.id === s.selection.patternId) ?? s.project.patterns[0];
   if (!pattern) return "Create a pattern first";
-  const existingKit = (s.project.channels.find((c) => c.instrument.type === "drum-sound")?.instrument as { kitId?: string } | undefined)?.kitId;
-  const kit = getKit(opts.useKit || !existingKit ? groove.kit : existingKit);
   const { lengthSteps, rows } = grooveToSteps(groove, pattern.lengthSteps);
+  writeDrumRows(rows, lengthSteps, { kitId: groove.kit, useKit: opts.useKit, bpm: opts.setBpm ? groove.bpm : undefined, swing: groove.swing });
+  return `“${groove.name}” written into “${pattern.name}”${opts.setBpm ? ` at ${groove.bpm} BPM` : ""} (undo with ⌘Z)`;
+}
+
+/**
+ * Write drum rows (by role) into the current pattern, mapping each role to the drum channel that
+ * plays it and adding channels for roles the rack lacks. `clearOthers` empties drum channels the
+ * rows don't mention (a whole new beat). One undo step.
+ */
+export function writeDrumRows(rows: Partial<Record<string, Step[]>>, lengthSteps: number, opts: { kitId: string; useKit?: boolean; bpm?: number; swing?: number; clearOthers?: boolean }): void {
+  const s = useStudio.getState();
+  const pattern = s.project.patterns.find((p) => p.id === s.selection.patternId) ?? s.project.patterns[0];
+  if (!pattern) return;
+  const existingKit = (s.project.channels.find((c) => c.instrument.type === "drum-sound")?.instrument as { kitId?: string } | undefined)?.kitId;
+  const kit = getKit(opts.useKit || !existingKit ? opts.kitId : existingKit);
+  const groove = { bpm: opts.bpm, swing: opts.swing };
   s.update((p) => {
     let channels: Channel[] = [...p.channels];
     if (opts.useKit) {
@@ -28,6 +42,7 @@ export function applyLibraryGroove(groove: Groove, opts: { setBpm: boolean; useK
       });
     }
     const steps: Record<string, Step[]> = { ...pattern.steps };
+    if (opts.clearOthers) for (const c of channels) if (c.instrument.type === "drum-sound") steps[c.id] = [];
     for (const [role, hits] of Object.entries(rows)) {
       let ch = channels.find((c) => c.instrument.type === "drum-sound" && getKit(c.instrument.kitId).sounds.find((x) => x.id === (c.instrument as { soundId: string }).soundId)?.role === role);
       if (!ch) {
@@ -38,11 +53,10 @@ export function applyLibraryGroove(groove: Groove, opts: { setBpm: boolean; useK
       steps[ch.id] = hits!;
     }
     return {
-      ...p, channels, ...(opts.setBpm ? { bpm: groove.bpm } : {}),
-      patterns: p.patterns.map((x) => (x.id === pattern.id ? { ...x, steps, lengthSteps, swing: groove.swing } : x)),
+      ...p, channels, ...(groove.bpm ? { bpm: groove.bpm } : {}),
+      patterns: p.patterns.map((x) => (x.id === pattern.id ? { ...x, steps, lengthSteps, ...(groove.swing !== undefined ? { swing: groove.swing } : {}) } : x)),
     };
   });
-  return `“${groove.name}” written into “${pattern.name}”${opts.setBpm ? ` at ${groove.bpm} BPM` : ""} (undo with ⌘Z)`;
 }
 
 export function GrooveLibrary({ onClose }: { onClose: () => void }) {

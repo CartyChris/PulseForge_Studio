@@ -1,0 +1,16 @@
+[package]
+name = "beat-brain"
+version = "0.1.0"
+edition = "2021"
+description = "PulseForge Beat Brain: best-of-N heuristic beat and melody generation (integer-only, bit-identical to the TypeScript mirror)"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

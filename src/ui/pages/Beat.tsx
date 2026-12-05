@@ -13,6 +13,7 @@ import { newId, type Channel, type Step } from "../../../shared/project";
 import { Icon } from "../shell/Icons";
 import { Coach, ShowAt, useLevel } from "../shell/Level";
 import { GENRE_COLORS } from "./Home";
+import { BeatBrainButton } from "../BeatBrain";
 import { GrooveLibrary } from "../GrooveLibrary";
 import { recordTap, nextRepeatTick, REPEAT_RATES, type RepeatRate } from "../../../shared/patterntools";
 import { GROOVES } from "../../../shared/grooves";
@@ -157,6 +158,7 @@ export function BeatPage() {
           </select>
         </label>
         <button className="btn small primary" onClick={() => setLibOpen(true)} title={`${GROOVES.length} named drum patterns by style`}><Icon name="drum" size={14} /> Groove Library</button>
+        <BeatBrainButton />
         <label className="small dim row" title="Write an authentic genre drum groove into the current pattern">Groove
           <select className="sel" value="" onChange={(e) => { if (e.target.value) toast(applyGroove(e.target.value as GenreId), "success"); }} aria-label="Apply a genre groove">
             <option value="">— pick a genre —</option>
@@ -166,7 +168,7 @@ export function BeatPage() {
       </div>
       <div className="fill" style={{ display: "flex", flexDirection: "column" }}>
         <Coach id="beat-pads" title="Make a beat:">
-          pick a <b>Groove</b> to start from a genre beat, or tap the pads and click the squares to place hits. Bright squares play. Press <span className="kbd">Space</span> to loop the pattern.
+          pick a <b>Groove</b> to start from a genre beat, roll a fresh one with <b>Beat Brain</b>, or tap the pads and click the squares to place hits. Bright squares play. Press <span className="kbd">Space</span> to loop the pattern.
         </Coach>
         {(level !== "expert" || pads.length > 0) && (
           <div style={{ padding: "12px 14px 0" }}>

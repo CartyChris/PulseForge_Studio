@@ -11,3 +11,6 @@ playwright-report/
 .env.*
 !.env.example
 .pf-run/
+
+wasm/beat-brain/target/
+wasm/beat-brain/Cargo.lock
