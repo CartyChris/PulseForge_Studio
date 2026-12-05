@@ -78,6 +78,12 @@ export function installKeyboardShortcuts(): () => void {
       s.setTab("recording");
     } else if (e.key.toLowerCase() === "m" && !mod) {
       s.update((p) => ({ ...p, metronome: !p.metronome }));
+    } else if (e.key.toLowerCase() === "l" && !mod) {
+      // loop region on/off (defaults to the first 4 bars when none is set)
+      s.update((p) => ({ ...p, loop: p.loop.enabled ? { ...p.loop, enabled: false } : { enabled: true, startTick: p.loop.endTick > p.loop.startTick ? p.loop.startTick : 0, endTick: p.loop.endTick > p.loop.startTick ? p.loop.endTick : 4 * 384 } }));
+      s.toast(useStudio.getState().project.loop.enabled ? "Loop on (Song mode)" : "Loop off");
+    } else if (e.key === "Home" && !mod) {
+      engine.seek(0);
     } else if ((e.key === "+" || e.key === "=") && !mod) {
       const view = s.tab === "piano-roll" ? "pianoRoll" : s.tab === "audio-editor" ? "audio" : "playlist";
       s.setZoom(view, Math.min(view === "playlist" ? 1.2 : 8, s.zoom[view] * 1.25));

@@ -21,6 +21,7 @@ import { initUiPrefs } from "./ui/Settings";
 import { recentProjects, loadProjectWithRecovery, saveProject, PROJECT_TEMPLATES } from "./storage/projects";
 import { ensureProjectAssetsLoaded } from "./audio/assets";
 import { engine } from "./engine/engine";
+import { pagePlayMode } from "./engine/playback-plan";
 import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
 
@@ -228,14 +229,30 @@ export function App() {
     return () => { window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); };
   }, [started]);
 
-  // Beginner: the play mode follows the page, so Play does what the page suggests
-  // (Song plays the arrangement; Beat/Melody loop the pattern being edited). Other levels: manual.
+  // The play mode follows the page at every level, so Play does what the page suggests: the Song
+  // page plays the arrangement (it used to keep looping the selected pattern in Pattern mode, so you
+  // could never hear past it), Beat/Melody loop the pattern being edited. Opt out: pf_follow_page=0.
   useEffect(() => {
-    if (level !== "beginner") return;
+    let follow = true;
+    try { follow = localStorage.getItem("pf_follow_page") !== "0"; } catch {}
+    if (!follow) return;
+    const want = pagePlayMode(tab);
     const st = useStudio.getState();
-    if (tab === "playlist" && st.playMode !== "song") st.setPlayMode("song");
-    if ((tab === "channel-rack" || tab === "piano-roll") && st.playMode !== "pattern") st.setPlayMode("pattern");
+    if (want && st.playMode !== want) st.setPlayMode(want);
   }, [tab, level]);
+
+  // engine → store: a loop region you start outside of is released (and you're told why);
+  // a song that reaches its end returns to the top
+  useEffect(() => {
+    engine.onLoopReleased = () => {
+      const st = useStudio.getState();
+      if (!st.project.loop.enabled) return;
+      st.update((p) => ({ ...p, loop: { ...p.loop, enabled: false } }), { undoable: false });
+      st.toast("Loop turned off so you can hear past it (press L to turn it back on)");
+    };
+    engine.onSongEnd = () => useStudio.getState().toast("End of the song");
+    return () => { engine.onLoopReleased = null; engine.onSongEnd = null; };
+  }, []);
 
   // ⌥1…⌥9 jump between the sections visible at this level
   useEffect(() => {

@@ -105,3 +105,28 @@ describe("event list building", () => {
     expect(new Set(Array.from({ length: 500 }, () => newId("x"))).size).toBe(500);
   });
 });
+
+describe("rack channel solo", () => {
+  it("solo: a soloed channel plays alone (positive)", () => {
+    const p = demoProject();
+    p.channels = p.channels.map((c) => (c.id === "ch_bass" ? { ...c, soloed: true } : c));
+    const ev = buildEventList(p);
+    expect(ev.notes.length).toBeGreaterThan(0);
+    expect(ev.drums.length).toBe(0); // the kick is silenced while the bass is soloed
+  });
+  it("solo: with nothing soloed every unmuted channel plays (negative control)", () => {
+    const ev = buildEventList(demoProject());
+    expect(ev.drums.length).toBeGreaterThan(0);
+    expect(ev.notes.length).toBeGreaterThan(0);
+  });
+  it("solo: a soloed but muted channel stays silent, and pattern mode honours solo too", () => {
+    const p = demoProject();
+    p.channels = p.channels.map((c) => (c.id === "ch_kick" ? { ...c, soloed: true, muted: true } : c));
+    expect(buildEventList(p).drums.length).toBe(0);
+    const q = demoProject();
+    q.channels = q.channels.map((c) => (c.id === "ch_kick" ? { ...c, soloed: true } : c));
+    const pat = buildEventList(q, { patternId: "pat1" });
+    expect(pat.drums.length).toBeGreaterThan(0);
+    expect(pat.notes.length).toBe(0);
+  });
+});

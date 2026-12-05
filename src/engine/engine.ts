@@ -5,9 +5,10 @@
  */
 import * as Tone from "tone";
 import type { Project } from "../../shared/project";
-import { PPQ, ticksPerBar, TICKS_PER_STEP } from "../../shared/time";
-import { buildGraph, scheduleEvents, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
+import { PPQ, ticksPerBar } from "../../shared/time";
+import { buildGraph, applyLiveParams, scheduleEvents, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
 import { buildEventList } from "./events";
+import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
 export interface EngineStatus {
@@ -26,9 +27,18 @@ class AudioEngine {
   private graph: BuiltGraph | null = null;
   private project: Project | null = null;
   private buffers = new Map<string, AudioBuffer>();
-  private scheduled: { ids: number[]; startAudioAt(t: number): void; disposeSources(): void } | null = null;
+  private scheduled: ReturnType<typeof scheduleEvents> | null = null;
   private metronomeIds: number[] = [];
   private structuralSig = "";
+  /** event signature the current schedule was built from (skip no-op reschedules) */
+  private eventSig = "";
+  private plan: LoopPlan = { kind: "none", loop: false, startTick: 0, endTick: 0, stopAtTick: null };
+  private loopListening = false;
+  /** diagnostics: how many times the audio graph was rebuilt (tests assert mixing never rebuilds) */
+  rebuildCount = 0;
+  /** host hooks: the store turns the loop region off / reacts to the song finishing */
+  onLoopReleased: (() => void) | null = null;
+  onSongEnd: (() => void) | null = null;
   private meterNode: AudioWorkletNode | null = null;
   private meterData = { peak: 0, rms: 0, clipped: false };
   private masterTap: Tone.Gain | null = null;
@@ -126,43 +136,51 @@ class AudioEngine {
 
   // ---------- project sync ----------
   applyProject(project: Project): void {
+    const prev = this.project;
     this.project = project;
     if (!this._initialized) return;
     const transport = Tone.getTransport();
-    transport.bpm.value = project.bpm;
+    if (transport.bpm.value !== project.bpm) transport.bpm.value = project.bpm;
     transport.timeSignature = [project.timeSignature.num, project.timeSignature.den];
     this.applyLoopSettings();
-    const sig = JSON.stringify({
-      c: project.channels, m: project.mixer.channels,
-    });
     bufferResolverRef.current = (id) => this.getAssetBuffer(id);
     // sampled instruments fetch in the background; their instances swap in the real sampler when ready
     if (!sampledInstrumentsReady(project)) void ensureSampledInstrumentsLoaded(project);
-    if (sig !== this.structuralSig) {
+    // Only a change in channels/instruments/effects/routing needs new audio nodes. Volume, pan,
+    // mute, solo, sends and parameter tweaks apply live — rebuilding on every fader move used to
+    // tear down every voice mid-playback (audible dropouts while mixing).
+    const sig = structuralSignature(project);
+    if (sig !== this.structuralSig || !this.graph) {
       this.structuralSig = sig;
       this.rebuildGraph();
+    } else if (prev && prev !== project) {
+      applyLiveParams(this.graph, prev, project);
     }
-    if (this.playing) this.debouncedReschedule();
+    // and only a change in what would be heard needs a reschedule
+    if (this.playing && this.currentEventSig() !== this.eventSig) this.debouncedReschedule();
   }
 
-  /** Pattern mode always loops the active pattern; song mode honors the project loop region. */
+  private currentEventSig(): string {
+    return this.project ? eventSignature(this.project, this.playMode, this.activePatternId) : "";
+  }
+
+  /** Pattern mode loops the active pattern; song mode honors the loop region or stops at the song's end. */
   private applyLoopSettings(): void {
     if (!this.project) return;
     const transport = Tone.getTransport();
-    const pattern = this.playMode === "pattern"
-      ? this.project.patterns.find((p) => p.id === this.activePatternId) ?? this.project.patterns[0]
-      : undefined;
-    if (pattern) {
+    this.plan = planLoop(this.project, this.playMode, this.activePatternId);
+    if (this.plan.loop) {
       transport.loop = true;
-      transport.loopStart = 0;
-      transport.loopEnd = `${pattern.lengthSteps * TICKS_PER_STEP}i`;
-    } else if (this.project.loop.enabled && this.project.loop.endTick > this.project.loop.startTick) {
-      transport.loop = true;
-      transport.loopStart = `${this.project.loop.startTick}i`;
-      transport.loopEnd = `${this.project.loop.endTick}i`;
+      transport.loopStart = `${this.plan.startTick}i`;
+      transport.loopEnd = `${this.plan.endTick}i`;
     } else {
       transport.loop = false;
     }
+  }
+
+  /** the plan the transport is following (UI: loop strip, pattern banner) */
+  get loopPlan(): LoopPlan {
+    return this.plan;
   }
 
   private rebuildGraph(): void {
@@ -171,17 +189,23 @@ class AudioEngine {
     this.clearSchedule();
     this.graph?.dispose();
     this.graph = buildGraph(this.project, this.masterTap, true);
-    if (wasScheduled && this.playing) this.scheduleAll();
+    this.rebuildCount++;
+    if (wasScheduled && this.playing) {
+      this.scheduleAll();
+      this.scheduled?.startAudioAt(Tone.getTransport().ticks);
+    }
   }
 
   private debouncedReschedule(): void {
     if (this.rescheduleTimer) clearTimeout(this.rescheduleTimer);
     this.rescheduleTimer = setTimeout(() => {
-      if (this.playing) {
-        this.clearSchedule();
-        this.scheduleAll();
-      }
-    }, 150);
+      this.rescheduleTimer = null;
+      if (!this.playing || this.currentEventSig() === this.eventSig) return;
+      this.clearSchedule();
+      this.scheduleAll();
+      // clips already playing were cut by clearSchedule: pick them up where they are
+      this.scheduled?.startAudioAt(Tone.getTransport().ticks);
+    }, 120);
   }
 
   private clearSchedule(): void {
@@ -202,9 +226,17 @@ class AudioEngine {
       : undefined;
     const events = buildEventList(this.project, patternId ? { patternId } : undefined);
     this.scheduled = scheduleEvents(this.project, events, this.graph, (id) => this.getAssetBuffer(id));
+    this.eventSig = this.currentEventSig();
     if (this.project.metronome && this.masterTap) {
       const bars = Math.max(8, Math.ceil(events.endTick / ticksPerBar(this.project.timeSignature)) + 4);
       this.metronomeIds = scheduleMetronome(this.project, this.masterTap, bars);
+    }
+    // song mode with no loop region: finish at the end of the arrangement instead of running on in silence
+    if (this.plan.stopAtTick !== null) {
+      const transport = Tone.getTransport();
+      this.metronomeIds.push(transport.schedule((time) => {
+        Tone.getDraw().schedule(() => { if (this.playing) this.finishSong(); }, time);
+      }, `${this.plan.stopAtTick}i`));
     }
   }
 
@@ -213,15 +245,44 @@ class AudioEngine {
     await this.init();
     await this.ensureRunning();
     if (!this.project) return;
-    this.applyProject(this.project); // always re-sync transport settings; sig check keeps it cheap
+    this.applyProject(this.project); // always re-sync transport settings; sig checks keep it cheap
     if (!this.graph) this.rebuildGraph();
+    this.listenForLoops();
     const transport = Tone.getTransport();
-    if (fromTick !== undefined) transport.ticks = fromTick;
+    let tick = fromTick ?? transport.ticks;
+    // a loop region you're not inside would snap you straight back into it: release it instead
+    if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
+    tick = startTickFor(this.plan, tick); // at/after the song's end → from the top; inside the pattern
+    transport.ticks = tick;
     this.clearSchedule();
     this.scheduleAll();
     this.playing = true;
     transport.start();
     this.scheduled?.startAudioAt(transport.ticks);
+  }
+
+  /** turn the song loop region off (host updates the project; transport follows immediately) */
+  private releaseLoop(): void {
+    this.onLoopReleased?.();
+    if (this.plan.kind === "region") {
+      // the host normally re-applies the project synchronously; make sure either way
+      this.plan = { ...this.plan, kind: "none", loop: false, stopAtTick: this.project ? planLoop({ ...this.project, loop: { ...this.project.loop, enabled: false } }, "song", null).stopAtTick : null };
+      Tone.getTransport().loop = false;
+    }
+  }
+
+  private finishSong(): void {
+    this.stop();
+    this.onSongEnd?.();
+  }
+
+  /** loop wraps: cut audio clips that would ring past the loop end, resume ones spanning its start */
+  private listenForLoops(): void {
+    if (this.loopListening) return;
+    this.loopListening = true;
+    Tone.getTransport().on("loop", (time: number) => {
+      if (this.playing) this.scheduled?.wrapAudio(time, this.plan.startTick);
+    });
   }
 
   pause(): void {
@@ -243,6 +304,7 @@ class AudioEngine {
   seek(tick: number): void {
     const transport = Tone.getTransport();
     const wasPlaying = this.playing;
+    if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
     if (wasPlaying) {
       this.scheduled?.disposeSources();
       this.releaseAllVoices();

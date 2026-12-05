@@ -54,7 +54,13 @@ function soloActiveTracks(project: Project): Set<string> | null {
   return soloed.length ? new Set(soloed) : null;
 }
 
+/** Rack-channel solo, like FL Studio's: while any channel is soloed, only soloed channels sound. */
+function channelAudible(channel: Project["channels"][number], rackSolo: boolean): boolean {
+  return !channel.muted && (!rackSolo || channel.soloed);
+}
+
 function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList) {
+  const rackSolo = project.channels.some((c) => c.soloed);
   const clipStart = clip.startTick;
   const clipEnd = clip.startTick + clip.lengthTicks;
   const patternTicks = pattern.lengthSteps * TICKS_PER_STEP;
@@ -63,7 +69,7 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
   for (let base = 0; base < clip.lengthTicks; base += patternTicks) {
     for (const [channelId, steps] of Object.entries(pattern.steps)) {
       const channel = project.channels.find((c) => c.id === channelId);
-      if (!channel || channel.muted) continue;
+      if (!channel || !channelAudible(channel, rackSolo)) continue;
       for (const step of steps) {
         if (step.index >= pattern.lengthSteps) continue;
         const local = swungTick(step.index * TICKS_PER_STEP, swing) + step.micro;
@@ -74,7 +80,7 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
     }
     for (const [channelId, notes] of Object.entries(pattern.notes)) {
       const channel = project.channels.find((c) => c.id === channelId);
-      if (!channel || channel.muted) continue;
+      if (!channel || !channelAudible(channel, rackSolo)) continue;
       for (const note of notes) {
         const local = swungTick(note.startTick, swing);
         const tick = clipStart + base + local - clip.offsetTicks;
