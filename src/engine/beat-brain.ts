@@ -209,8 +209,11 @@ function scoreMelody(mode: number, steps: number, density: number, notes: N4[]):
   const range = hi - lo;
   const targetN = bars * (mode === 1 ? 3 + td(density / 25) : 4 + td(density / 16));
   if (mode === 1) {
+    // a bassline leans on the root (about 55%) but must move: maximising roots alone
+    // converged on one repeated note in 98% of rolls
     const roots = notes.filter((x) => x[2] % 7 === 0).length;
-    return -Math.abs(n - targetN) * 3 + roots * 2 - leaps - Math.max(range - 7, 0) * 3;
+    const distinct = new Set(notes.map((x) => x[2])).size;
+    return -Math.abs(n - targetN) * 3 - Math.abs(roots - td((n * 55) / 100)) * 3 - leaps - Math.max(range - 7, 0) * 3 - Math.abs(distinct - 3) * 4 - repeats * 2;
   }
   const targetStep = td((n * 6) / 10);
   return -Math.abs(n - targetN) * 3 - Math.abs(stepwise - targetStep) * 2 - leaps * 3 - repeats * 4 - Math.abs(range - 7) * 2;

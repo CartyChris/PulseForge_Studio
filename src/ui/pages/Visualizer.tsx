@@ -33,6 +33,9 @@ export const SCENE_SWATCH: Record<string, string> = {
   galaxy: "radial-gradient(circle at 50% 50%, #fff 0 6%, #ffd166 10%, #8b6cff 35%, #090a14 70%)",
   kaleido: "conic-gradient(#ff6a3d, #ffc94d, #4fe39a, #3ec6ff, #8b6cff, #ff6fcf, #ff6a3d)",
   phosphor: "radial-gradient(ellipse at 50% 50%, #4fe39a 0 6%, #0000 40%), repeating-linear-gradient(0deg, #4fe39a22 0 1px, #0000 1px 6px), #04100a",
+  monolith: "linear-gradient(90deg, #0000 40%, #c9d2ff 41% 59%, #0000 60%), radial-gradient(circle at 25% 40%, #ff6fcf 0 9%, #0000 10%), radial-gradient(circle at 76% 30%, #3ec6ff 0 8%, #0000 9%), linear-gradient(180deg, #120c2a, #04050a)",
+  cavern: "radial-gradient(ellipse at 50% 50%, #04050a 0 18%, #3ec6ff 30%, #8b6cff 48%, #12062a 75%)",
+  planet: "radial-gradient(circle at 42% 42%, #4fe39a 0 10%, #1f6f8b 26%, #0b1a3a 31%, #0000 32%), radial-gradient(circle at 80% 30%, #ffc94d 0 4%, #0000 5%), #04050a",
 };
 
 const COLOR_MODES: { id: ColorMode; label: string; hint: string }[] = [

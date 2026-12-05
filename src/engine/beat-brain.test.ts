@@ -78,6 +78,11 @@ describe("Beat Brain heuristics", () => {
       expect([0]).toContain(lastPc); // tonic (degree 0 or 7 = octave)
     }
   });
+  it("basslines move: never one repeated note in the vast majority of rolls (regression: was 196/200 monotone)", () => {
+    let mono = 0;
+    for (let seed = 1; seed <= 100; seed++) if (new Set(generateMelodyTS(1, MINOR, 0, 36, 16, seed, 50, 160).map((n) => n.midi)).size < 2) mono++;
+    expect(mono).toBeLessThan(10);
+  });
   it("basslines sit low and lean on the root", () => {
     const notes = generateMelodyTS(1, MINOR, 9, 36, 32, 4, 50, 96);
     expect(Math.max(...notes.map((n) => n.midi))).toBeLessThan(60);

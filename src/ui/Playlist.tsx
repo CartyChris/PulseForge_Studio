@@ -25,6 +25,11 @@ export function Playlist() {
   const [ripple, setRipple] = useState(false);
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  /** the timeline column (right of the track headers): every tick position is measured from here */
+  const timelineRef = useRef<HTMLDivElement>(null);
+  // Measuring from the scroll body put every absolute position (seek, split, place or drop a clip) a
+  // header-column width (~4 bars) too far right; the timeline's own rect already includes scrolling.
+  const timelineX = (clientX: number) => clientX - (timelineRef.current ?? bodyRef.current!).getBoundingClientRect().left;
 
   const pxPerTick = zoom.playlist;
   const tpb = ticksPerBar(project.timeSignature);
@@ -76,7 +81,7 @@ export function Playlist() {
     e.stopPropagation();
     if (e.button === 2) return;
     const rect = bodyRef.current!.getBoundingClientRect();
-    const x = e.clientX - rect.left + bodyRef.current!.scrollLeft;
+    const x = timelineX(e.clientX);
     if (tool === "split") {
       const atTick = snapT(x / pxPerTick);
       if (atTick > clip.startTick && atTick < clip.startTick + clip.lengthTicks) {
@@ -96,7 +101,7 @@ export function Playlist() {
   const onPointerMove = (e: React.PointerEvent) => {
     if (!drag) return;
     const rect = bodyRef.current!.getBoundingClientRect();
-    const x = e.clientX - rect.left + bodyRef.current!.scrollLeft;
+    const x = timelineX(e.clientX);
     const y = e.clientY - rect.top + bodyRef.current!.scrollTop - RULER_H;
     const dTicks = snapT(x / pxPerTick) - snapT(drag.startX / pxPerTick);
     if (drag.kind === "move") {
@@ -156,7 +161,7 @@ export function Playlist() {
   const onGridPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     const rect = bodyRef.current!.getBoundingClientRect();
-    const x = e.clientX - rect.left + bodyRef.current!.scrollLeft;
+    const x = timelineX(e.clientX);
     const y = e.clientY - rect.top + bodyRef.current!.scrollTop - RULER_H;
     const track = trackAtY(y);
     const tick = Math.max(0, snapT(x / pxPerTick));
@@ -177,10 +182,7 @@ export function Playlist() {
     }
   };
 
-  const rulerTickAt = (clientX: number) => {
-    const rect = bodyRef.current!.getBoundingClientRect();
-    return Math.max(0, (clientX - rect.left + bodyRef.current!.scrollLeft) / pxPerTick);
-  };
+  const rulerTickAt = (clientX: number) => Math.max(0, timelineX(clientX) / pxPerTick);
   const seekTo = (rawTick: number) => {
     const tick = Math.max(0, snapT(rawTick));
     engine.seek(tick);
@@ -199,7 +201,7 @@ export function Playlist() {
     if (e.button !== 0) return;
     const part = (e.target as HTMLElement).closest<HTMLElement>("[data-ruler-part]")?.dataset.rulerPart;
     if (part === "section" || part === "marker") return; // their own click handlers
-    const mode = part === "loop-start" ? "start" : part === "loop-end" ? "end" : part === "loop" && project.loop.enabled ? "move" : "new";
+    const mode = part === "loop-start" ? "start" : part === "loop-end" ? "end" : part === "loop" ? "move" : "new"; // a click on the dimmed (off) strip turns it back on
     e.currentTarget.setPointerCapture(e.pointerId);
     rulerGesture.current = { mode, downX: e.clientX, downTick: rulerTickAt(e.clientX), orig: { startTick: project.loop.startTick, endTick: project.loop.endTick }, dragging: false };
   };
@@ -209,7 +211,8 @@ export function Playlist() {
     if (!g.dragging && !isDrag(g.downX, e.clientX)) return;
     g.dragging = true;
     const t = rulerTickAt(e.clientX);
-    const unit = snap === "none" ? 1 : grid;
+    // loops snap musically: at least a beat, a whole bar when zoomed out (bars narrower than 80 px)
+    const unit = snap === "none" ? 1 : Math.max(grid, tpb * pxPerTick < 80 ? tpb : 96);
     setLoopGhost(g.mode === "new" ? dragRange(g.downTick, t, unit)
       : g.mode === "move" ? moveRange(g.orig, t - g.downTick, unit)
         : resizeRange(g.orig, g.mode, t, unit));
@@ -297,7 +300,7 @@ export function Playlist() {
           </div>
 
           {/* timeline */}
-          <div style={{ position: "relative", width, minHeight: RULER_H + tracksHeight + 60 }}
+          <div ref={timelineRef} style={{ position: "relative", width, minHeight: RULER_H + tracksHeight + 60 }}
             onPointerDown={onGridPointerDown}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -307,7 +310,7 @@ export function Playlist() {
               try {
                 const payload = JSON.parse(data);
                 const rect = bodyRef.current!.getBoundingClientRect();
-                const x = e.clientX - rect.left + bodyRef.current!.scrollLeft;
+                const x = timelineX(e.clientX);
                 const y = e.clientY - rect.top + bodyRef.current!.scrollTop - RULER_H;
                 const track = trackAtY(y);
                 const tick = Math.max(0, snapT(x / pxPerTick));

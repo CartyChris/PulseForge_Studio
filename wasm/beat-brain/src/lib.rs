@@ -307,8 +307,13 @@ fn score_melody(mode: u32, steps: usize, density: i32, notes: &[(i32, i32, i32, 
     let range = hi - lo;
     let target_n = bars * (if mode == 1 { 3 + density / 25 } else { 4 + density / 16 });
     if mode == 1 {
+        // a bassline leans on the root (about 55%) but must move: maximising roots alone
+        // converged on one repeated note in 98% of rolls
         let roots = notes.iter().filter(|x| x.2 % 7 == 0).count() as i32;
-        return -(n - target_n).abs() * 3 + roots * 2 - leaps - (range - 7).max(0) * 3;
+        let mut seen = 0u32;
+        for x in notes { seen |= 1 << ((x.2 + 3) as u32 & 31); }
+        let distinct = seen.count_ones() as i32;
+        return -(n - target_n).abs() * 3 - (roots - n * 55 / 100).abs() * 3 - leaps - (range - 7).max(0) * 3 - (distinct - 3).abs() * 4 - repeats * 2;
     }
     let target_step = n * 6 / 10;
     -(n - target_n).abs() * 3 - (stepwise - target_step).abs() * 2 - leaps * 3 - repeats * 4 - (range - 7).abs() * 2

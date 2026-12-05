@@ -376,3 +376,35 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - README: fun feature tour with 10 screenshots captured by headless Chrome from the production build
   (`docs/screenshots/`), live link, Mac download via GitHub Releases. Feature counts verified from code.
 - Verify: typecheck ✓ · lint ✓ · tests ✓ · production build ✓; backup/restore/flush verified in the browser.
+
+## 2026-12-05 — Glitch-free playback, Free AI, Beat Brain (Rust/WASM), 3D scenes, new kits
+
+- Playback (the "I can't stop the loop" report): Pattern mode kept looping the selected pattern on the Song
+  page, and starting past a loop region snapped back into it. Play mode now follows the page at every level
+  (Settings → Playback to turn off); starting or seeking outside the loop region releases it with a toast;
+  `L` toggles the loop (keeps your region), Home returns to the start; songs stop at their end.
+  Pure decisions live in `src/engine/playback-plan.ts` with a golden-trace transport simulator (13 tests).
+- Glitches: volume/pan/mute/solo/send/effect-param moves apply live (no graph rebuild, verified 0 rebuilds
+  for 30 moves while playing; an instrument swap still rebuilds); edits only reschedule when the event
+  signature changes; audio clips resume mid-clip after seeks/edits and are cut + resumed on loop wraps.
+  Rack Solo now works (it did nothing).
+- Song ruler: drag = loop those bars (beat/bar snap), drag the strip = move, drag an end = resize, click a
+  section = loop it, click the dimmed strip = loop back on. Fixed an old offset: every absolute Song-page
+  position (seek, split, place/drop a clip) landed a header-column width (~4 bars) to the right.
+- Free AI: `free-ai` auto-chain over 4 keyless providers (Kilo, Pollinations legacy text endpoint, LLM7,
+  OVHcloud), each measured live 2026-12-05; falls through on refusal, timeout AND 200-with-empty-body
+  (reasoning models given ≥2048 tokens). New free-signup providers: Cerebras, SambaNova, Hugging Face,
+  NVIDIA NIM; Groq/Gemini/Mistral/OpenRouter tagged with signup links. Verified in the app: auto chain
+  answered via Kilo; a full production plan validated from the free tier in 17 s.
+- Beat Brain: `wasm/beat-brain` (Rust, no deps, C ABI, 24 KB) samples 160 candidate beats/melodies from
+  style priors and keeps the best by groove heuristics; `src/engine/beat-brain.ts` is a bit-identical
+  TypeScript mirror (96-config parity test + negative control). Fixed a curation collapse found by measuring:
+  196/200 basslines were one repeated note until the score targeted ~55% roots and 3 distinct pitches.
+  Rebuild with `npm run build:wasm`.
+- Sounds: 3 synthesized kits (Glitch Lab, Cinematic Hits, Vapor Tape) + 12 Glitch & Cinematic one-shots,
+  all generated in code (nothing to license); every sound passes the render-cleanliness test.
+- Visualizer: 3 raymarched SDF scenes (Bass Monolith, Crystal Cavern, Beat Planet); all 13 scenes compile
+  and link in WebGL2 in the browser.
+- Verify: typecheck ✓ · lint ✓ · 452 tests ✓ (serverless suite run outside the sandbox) · build ✓ ·
+  browser: screenshot scenario passes bar 9, loop kept when starting inside, 0 console errors.
+

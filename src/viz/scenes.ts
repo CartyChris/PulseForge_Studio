@@ -482,6 +482,167 @@ void main() {
   outColor = vec4(clamp(col, 0., 1.), 1.);
 }`;
 
+// ───────────── 3.0: raymarched SDF scenes (sphere tracing; step counts tuned for laptops & phones) ─────────────
+const RAY = /* glsl */ `
+float sdBox(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.); }
+float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
+mat3 camLook(vec3 ro, vec3 ta) { vec3 f = normalize(ta - ro), r = normalize(cross(vec3(0, 1, 0), f)); return mat3(r, cross(f, r), f); }
+`;
+
+/** Bass Monolith — a chrome monolith melting into orbiting spheres; kicks swell it, snares twist it. Drag to orbit. */
+const MONOLITH = PRELUDE + RAY + /* glsl */ `
+float mapM(vec3 p, out float mat) {
+  float tw = .35 * sin(uTime * .3) + 1.4 * uSnare;
+  p.xz *= rot(p.y * tw * .35);
+  float box = sdBox(p - vec3(0., 1.1, 0.), vec3(.42, 1.1 + .25 * uKick, .42) * (1. + .12 * uKick)) - .06;
+  float d = box; mat = 0.;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float a = uTime * (.35 + fi * .07) * uSpeed + fi * 1.2566;
+    float band = i == 0 ? uBandsA.x : i == 1 ? uBandsA.y : i == 2 ? uBandsA.z : i == 3 ? uBandsA.w : uBandsB.x;
+    vec3 c = vec3(cos(a) * 1.25, .5 + fi * .42 + .25 * sin(uTime + fi), sin(a) * 1.25);
+    float sph = length(p - c) - (.13 + .22 * band);
+    if (sph < d) mat = 1. + fi;
+    d = smin(d, sph, .35);
+  }
+  float floorD = p.y + .02;
+  if (floorD < d) { mat = -1.; d = floorD; }
+  return d;
+}
+float mapD(vec3 p) { float m; return mapM(p, m); }
+vec3 nrm(vec3 p) { vec2 e = vec2(.002, 0.); return normalize(vec3(mapD(p + e.xyy) - mapD(p - e.xyy), mapD(p + e.yxy) - mapD(p - e.yxy), mapD(p + e.yyx) - mapD(p - e.yyx))); }
+void main() {
+  vec2 uv = cuv();
+  float ang = uTime * .12 * uSpeed + uPointer.x * 2.2;
+  vec3 ro = vec3(sin(ang) * 5.6, 1.9 + uPointer.y * 1.4, cos(ang) * 5.6);
+  vec3 rd = camLook(ro, vec3(0., 1., 0.)) * normalize(vec3(uv, 1.6));
+  float t = 0., mat = 0.;
+  for (int i = 0; i < 72; i++) {
+    float d = mapM(ro + rd * t, mat);
+    if (d < .0015 * t || t > 22.) break;
+    t += d * .8; // the twist bends space: under-step so rays never tunnel through
+  }
+  vec3 col = mix(uColA * .05, uColB * .12, uv.y + .5) * (.6 + .8 * uRms);
+  if (t < 22.) {
+    vec3 p = ro + rd * t, n = nrm(p);
+    vec3 l = normalize(vec3(.6, .9, -.4));
+    float dif = max(dot(n, l), 0.), fre = pow(1. - max(dot(n, -rd), 0.), 3.);
+    vec3 ref = reflect(rd, n);
+    if (mat < -.5) {
+      // dance floor: a tempo grid that flashes with the kick
+      vec2 g = abs(fract(p.xz * 1.5 + vec2(0., uBeats * .25)) - .5);
+      float line = smoothstep(.47, .5, max(g.x, g.y));
+      col = (uColC * line * (.4 + 1.6 * uKick) + uColA * .04) * exp(-.12 * t);
+    } else {
+      vec3 base = mat < .5 ? vec3(.06) : pal(mat * .18 + uTime * .02) * (1.2 + 2. * uLead);
+      vec3 env = mix(uColA, uColB, ref.y * .5 + .5) * (.4 + spec(fract(ref.x * .5 + .5)) * 1.6);
+      col = base * (.15 + dif) + env * (mat < .5 ? .9 : .3) + fre * uColC * (.5 + uSnare * 2.);
+    }
+    col *= exp(-.04 * t * t * .1);
+  }
+  col += ripples(uv) * uColB;
+  col *= uIntensity;
+  vec3 prev = texture(uPrev, vUv).rgb;
+  outColor = vec4(col + prev * .25 * uTrails, 1.);
+}`;
+
+/** Crystal Cavern — fly through a gyroid cave lit by the spectrum; the beat carries you forward. */
+const CAVERN = PRELUDE + RAY + /* glsl */ `
+float gyroid(vec3 p) { return dot(sin(p), cos(p.yzx)); }
+float mapC(vec3 p) {
+  float g = abs(gyroid(p * 1.3) + .3 * gyroid(p * 3.1 + uTime * .2)) / 1.3 - .16 - .12 * uBandsA.y;
+  float tunnel = 1.25 - length(p.xy - vec2(sin(p.z * .3) * .8, cos(p.z * .23) * .6));
+  return max(g, tunnel) ;
+}
+void main() {
+  vec2 uv = cuv();
+  float z = uTravel * 3. + uTime * .35 * uSpeed;
+  vec3 ro = vec3(sin(z * .3) * .8, cos(z * .23) * .6, z);
+  vec3 ta = vec3(sin((z + 1.) * .3) * .8, cos((z + 1.) * .23) * .6, z + 1.);
+  ro.xy += uPointer * .35;
+  vec3 rd = camLook(ro, ta) * normalize(vec3(uv * rot(sin(uTime * .1) * .3 + uPointerVel.x * .2), 1.3));
+  float t = 0., glow = 0.;
+  for (int i = 0; i < 80; i++) {
+    float d = mapC(ro + rd * t);
+    glow += exp(-abs(d) * 18.) * .025;
+    if (abs(d) < .001 * t || t > 14.) break;
+    t += d * .7; // gyroids aren't true distances
+  }
+  vec3 p = ro + rd * t;
+  vec2 e = vec2(.003, 0.);
+  vec3 n = normalize(vec3(mapC(p + e.xyy) - mapC(p - e.xyy), mapC(p + e.yxy) - mapC(p - e.yxy), mapC(p + e.yyx) - mapC(p - e.yyx)));
+  float crystal = spec(fract(p.z * .05 + atan(p.y, p.x) / TAU));
+  vec3 c = pal(p.z * .03 + crystal * .3);
+  float fog = exp(-t * .18);
+  vec3 col = c * (.25 + max(dot(n, -rd), 0.) * (.6 + 1.6 * crystal)) * fog;
+  col += c * glow * (1. + 3. * uHat + 2. * uKick);
+  col += uColC * pow(max(dot(reflect(rd, n), vec3(0., 0., 1.)), 0.), 20.) * (1. + 4. * uSnare) * fog;
+  col *= uIntensity;
+  outColor = vec4(col + texture(uPrev, vUv).rgb * .2 * uTrails, 1.);
+}`;
+
+/** Beat Planet — a world sculpted by your spectrum, ringed by moons (one per instrument). Drag to spin it; tap the pads to light the moons. */
+const PLANET = PRELUDE + RAY + /* glsl */ `
+float terrain(vec3 q) {
+  float lat = acos(clamp(q.y, -1., 1.)) / PI;
+  float lon = atan(q.z, q.x) / TAU + .5;
+  float h = spec(lon) * .14 + peakAt(fract(lon + .5)) * .05;
+  return h * smoothstep(0., .25, lat) * smoothstep(1., .75, lat) + fbm3(q.xz * 3. + q.y * 2.) * .05;
+}
+float mapP(vec3 p, out float mat) {
+  vec3 q = p;
+  q.xz *= rot(uTime * .1 * uSpeed + uPointer.x * 3.);
+  q.yz *= rot(uPointer.y * 1.5);
+  float r = length(q);
+  float d = (r - 1. - terrain(q / max(r, 1e-3)) - .05 * uKick) * .7;
+  mat = 0.;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uOrbCount) break;
+    float fi = float(i);
+    float a = uTime * (.25 + fi * .05) + fi * .785;
+    vec3 c = vec3(cos(a) * (1.7 + fi * .09), sin(fi * 1.7) * .35, sin(a) * (1.7 + fi * .09));
+    float m = length(p - c) - (.06 + .12 * uOrbs[i].w);
+    if (m < d) { d = m; mat = 1. + fi; }
+  }
+  return d;
+}
+float mapPD(vec3 p) { float m; return mapP(p, m); }
+void main() {
+  vec2 uv = cuv();
+  vec3 ro = vec3(0., .5, -5.3 + .3 * sin(uTime * .2));
+  vec3 rd = camLook(ro, vec3(0.)) * normalize(vec3(uv, 1.7));
+  float t = 0., mat = 0.;
+  for (int i = 0; i < 70; i++) {
+    float d = mapP(ro + rd * t, mat);
+    if (d < .001 * t || t > 12.) break;
+    t += d;
+  }
+  // starfield + ring of the spectrum behind
+  vec3 col = vec3(step(.997, hash12(floor(uv * 300.))) * (.4 + uHat));
+  float ring = abs(length(uv) - .78 - .05 * uBass);
+  col += pal(atan(uv.y, uv.x) / TAU) * spec(fract(atan(uv.y, uv.x) / TAU + .5)) * smoothstep(.04, 0., ring) * .8;
+  if (t < 12.) {
+    vec3 p = ro + rd * t;
+    vec2 e = vec2(.002, 0.);
+    vec3 n = normalize(vec3(mapPD(p + e.xyy) - mapPD(p - e.xyy), mapPD(p + e.yxy) - mapPD(p - e.yxy), mapPD(p + e.yyx) - mapPD(p - e.yyx)));
+    vec3 l = normalize(vec3(-.5, .6, -.7));
+    float dif = max(dot(n, l), 0.), rim = pow(1. - max(dot(n, -rd), 0.), 2.5);
+    if (mat > .5) {
+      int k = int(mat - 1.);
+      vec3 oc = uOrbCol[k];
+      col = oc * (.4 + dif) * (1. + 3. * uOrbs[k].w) + oc * rim;
+    } else {
+      float h = length(p) - 1.;
+      vec3 land = mix(uColA * .5, uColB, smoothstep(0., .12, h));
+      land = mix(land, uColC * 1.3, smoothstep(.1, .18, h));
+      col = land * (.12 + dif) + rim * uColA * (.6 + 1.5 * uKick);
+    }
+  }
+  col += ripples(uv) * uColB;
+  col *= uIntensity;
+  outColor = vec4(col + texture(uPrev, vUv).rgb * .2 * uTrails, 1.);
+}`;
+
 export const SCENES: SceneDef[] = [
   { id: "flow", name: "Classic Flow", blurb: "An homage to the iTunes visualizer: ribbons of light in a spinning feedback tunnel", frag: FLOW, mood: "groove" },
   { id: "halo", name: "Halo", blurb: "A radial spectrum crown with a shockwave on every kick", frag: HALO, mood: "hype" },
@@ -493,4 +654,7 @@ export const SCENES: SceneDef[] = [
   { id: "galaxy", name: "Galaxy", blurb: "30,000 stars in spiral arms that spin with the groove", frag: GALAXY, points: { vert: GALAXY_POINTS, count: 30000 }, mood: "calm" },
   { id: "kaleido", name: "Kaleido", blurb: "A kaleidoscope that changes facets every four bars", frag: KALEIDO, mood: "hype" },
   { id: "phosphor", name: "Phosphor", blurb: "An analog scope: your waveform as a glowing beam", frag: PHOSPHOR, points: { vert: PHOSPHOR_POINTS, count: 4096 }, mood: "calm" },
+  { id: "monolith", name: "Bass Monolith", blurb: "3D: a chrome monolith melting into orbiting spheres. Kicks swell it, snares twist it; drag to orbit", frag: MONOLITH, mood: "hype" },
+  { id: "cavern", name: "Crystal Cavern", blurb: "3D: fly through a crystal cave lit by your spectrum; the beat carries you forward", frag: CAVERN, mood: "groove" },
+  { id: "planet", name: "Beat Planet", blurb: "3D: a world sculpted by your spectrum with a moon for every instrument. Drag to spin it, tap the pads to light the moons", frag: PLANET, mood: "calm" },
 ];

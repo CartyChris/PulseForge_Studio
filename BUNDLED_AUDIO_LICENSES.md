@@ -68,3 +68,10 @@ LICENSE file still says CC0, records each source's license evidence URL, then tr
 
 Music you make with these instruments is yours. The CC BY attribution covers redistributing the *samples*
 themselves (e.g. shipping this app); it does not need to appear in songs you release. VSCO 2 CE is CC0 (public domain).
+
+## 3.0 additions (2026-12-05)
+
+Glitch Lab, Cinematic Hits and Vapor Tape kits and the "Glitch & Cinematic" library category are
+synthesized at runtime by PulseForge's own DSP code (`src/engine/dsp.ts`, `src/engine/kits.ts`). No
+third-party recordings are included, so there is nothing to license or attribute.
+

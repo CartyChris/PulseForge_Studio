@@ -308,7 +308,7 @@ export class VizRenderer {
     this.kickRings = this.kickRings.filter((r) => nowS - r.t0 < 2);
     this.kickRings.forEach((r, i) => rings.set([nowS - r.t0, r.s, 0, 0], i * 4));
     const orbs = new Float32Array(MAX_ORBS * 4), orbCols = new Float32Array(MAX_ORBS * 3);
-    const orbCount = def.id === "orbs" ? this.updateOrbs(f, orbs, orbCols) : 0;
+    const orbCount = def.id === "orbs" || def.id === "planet" ? this.updateOrbs(f, orbs, orbCols) : 0;
     const rowCols = new Float32Array(16 * 3);
     grid.rows.forEach((r, i) => { const c = hexToRgbFast(r.color); rowCols.set(c, i * 3); });
     const [ca, cb, cc] = this.colors(f);

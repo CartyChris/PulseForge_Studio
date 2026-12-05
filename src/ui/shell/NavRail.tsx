@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { tab: "playlist", label: "Song", icon: "song", min: "beginner", group: "Arrange", hint: "Arrange patterns and audio into a full song" },
   { tab: "recording", label: "Record", icon: "mic", min: "beginner", group: "Arrange", hint: "Record vocals or instruments" },
   { tab: "mixer", label: "Mix", icon: "mixer", min: "beginner", group: "Mix", hint: "Levels, effects and the master chain" },
-  { tab: "visualizer", label: "Visualizer", icon: "viz", min: "beginner", group: "Mix", hint: "A song-aware light show: 10 interactive scenes, full screen, record a video" },
+  { tab: "visualizer", label: "Visualizer", icon: "viz", min: "beginner", group: "Mix", hint: "A song-aware light show: 13 interactive scenes (3 in raymarched 3D), full screen, record a video" },
   { tab: "library", label: "Sounds", icon: "library", min: "beginner", group: "Sounds", hint: "Kits, instruments, samples & sound packs" },
   { tab: "sound-lab", label: "Sound Lab", icon: "flask", min: "intermediate", group: "Sounds", hint: "Generate sounds with AI audio providers, split stems", ai: true },
   { tab: "ai-assistant", label: "AI Chat", icon: "chat", min: "intermediate", group: "Sounds", hint: "Chat with AI to compose, edit and mix", ai: true },

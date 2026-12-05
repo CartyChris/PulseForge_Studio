@@ -22,16 +22,17 @@ Or ignore the robots entirely and build every hit yourself. Either way, everythi
 
 | | |
 |---|---|
-| <img src="docs/screenshots/02-beat.jpg" alt="Beat page: MPC-style pads and a colour-coded step sequencer"> | **🥁 Beat:** MPC-style pads (keys 1–8), live **Rec** with **Note Repeat**, a step sequencer lit in each instrument's colour, and a **68-groove library** (boom bap, Dilla swing, drill, Memphis, dembow, amapiano and more). 22 drum kits, one-click genre grooves, swing, humanize, Euclidean rhythms. |
+| <img src="docs/screenshots/02-beat.jpg" alt="Beat page: MPC-style pads and a colour-coded step sequencer"> | **🥁 Beat:** MPC-style pads (keys 1–8), live **Rec** with **Note Repeat**, a step sequencer lit in each instrument's colour, and a **68-groove library** (boom bap, Dilla swing, drill, Memphis, dembow, amapiano and more). **🎲 Beat Brain** rolls a brand-new beat in 8 styles (160 takes, keeps the best groove, in Rust/WebAssembly). 25 drum kits, one-click genre grooves, swing, humanize, Euclidean rhythms. |
 | **🔪 Sample · chopped & screwed:** import anything (or make a royalty-free starter loop), then **Screw it**, chop, stutter, backspin, tape-stop, slowed + reverb. Give it an **SP-1200 / MPC60 / SP-404 / cassette** character, **fit it to your tempo and key**, and **chop it to 8 or 16 pads** with flips. | <img src="docs/screenshots/08-sample.jpg" alt="Sample page: chop & screw tools above a waveform"> |
-| <img src="docs/screenshots/03-song.jpg" alt="Song page: arrangement with sections"> | **🎼 Melody & Song:** a piano roll with **48 chord progressions** spelled in your key, 118 instrument presets (real sampled piano and orchestra, FM, supersaws, 808s), and an arrangement view with **song blueprints** that grow one loop into intro → verse → hook → outro. |
+| <img src="docs/screenshots/03-song.jpg" alt="Song page: arrangement with sections"> | **🎼 Melody & Song:** a piano roll with **48 chord progressions** spelled in your key, 118 instrument presets (real sampled piano and orchestra, FM, supersaws, 808s), and an arrangement view with **song blueprints** that grow one loop into intro → verse → hook → outro. **🎲 Melody / Bassline** write a motif-and-answer line in your key. Drag across the Song ruler to loop any bars, click a section to loop it, press **L** to turn the loop off and hear past it. |
 | **🎚️ Mix:** Quick-Mix sliders for beginners, a full mixer for everyone else. 26 effects, sends, buses, sidechain ducking, a mastering chain and a measured **Auto-mix**. Export WAV, stems or MIDI. | <img src="docs/screenshots/04-mix.jpg" alt="Mixer with channel strips and LED meters"> |
 
 ### 🌈 A visualizer that actually listens to *your* song
 
 The old iTunes visualizer, but it reads your patterns: every kick, snare, hat, bass note and chord lands
 **exactly** on the beat, colours come from your song's key, and the **Orbs** scene turns each instrument
-into a glowing blob in its own colour. Ten GPU scenes, Auto mode that changes with your song's sections,
+into a glowing blob in its own colour. Thirteen GPU scenes, three of them **raymarched 3D worlds** (Bass Monolith,
+Crystal Cavern, Beat Planet with a moon for every instrument). Auto mode that changes with your song's sections,
 performance pads, full screen, and **record a video with audio** for socials.
 
 <img src="docs/screenshots/05-viz-halo.jpg" alt="Halo visualizer scene" width="49%"> <img src="docs/screenshots/06-viz-skyline.jpg" alt="Skyline synthwave visualizer scene" width="49%">
@@ -42,6 +43,13 @@ performance pads, full screen, and **record a video with audio** for socials.
 - **AI Producer:** one sentence → plan, compose, arrange, mix, review. Works **offline** with the built-in
   producer, and gets smarter with your **Claude Code, Codex, Kimi or Grok** subscription, an API key, or an
   OpenRouter sign-in. Ask for a full song, a loop to sample, or a stem pack.
+- **🆓 Free AI with no key, no signup:** *Free AI (auto)* works the moment you open the app. It tries four
+  keyless services in turn (Kilo Gateway, Pollinations, LLM7, OVHcloud AI Endpoints) and moves on when one is
+  busy. Want it faster? Free signups with links in the app: [Groq](https://console.groq.com/keys),
+  [Google AI Studio](https://aistudio.google.com/apikey), [Cerebras](https://cloud.cerebras.ai),
+  [SambaNova](https://cloud.sambanova.ai/apis), [Hugging Face](https://huggingface.co/settings/tokens),
+  [NVIDIA NIM](https://build.nvidia.com), [Mistral](https://console.mistral.ai/api-keys) and
+  [OpenRouter](https://openrouter.ai/keys) `:free` models.
 - **Flip the ✨ AI switch off** and PulseForge becomes a pure production studio: no AI pages, no prompts,
   nothing sent anywhere. Home turns into your project shelf.
 
