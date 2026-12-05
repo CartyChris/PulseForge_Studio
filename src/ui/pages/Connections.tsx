@@ -84,7 +84,9 @@ export function Connections() {
     if (!t) return null;
     return <span className={`pill ${t.ok ? "ok" : "err"}`} title={t.message}>{t.ok ? "working" : "failed"}</span>;
   };
-  const textProviders = providers.filter((p) => p.kind === "text" && !p.id.startsWith("cli-") && p.id !== "ollama" && p.id !== "lmstudio");
+  const textProviders = providers.filter((p) => p.kind === "text" && !p.id.startsWith("cli-") && p.id !== "ollama" && p.id !== "lmstudio" && p.tier !== "keyless" && p.tier !== "free-key");
+  const keyless = providers.filter((p) => p.tier === "keyless");
+  const freeKey = providers.filter((p) => p.tier === "free-key");
   const audioProviders = providers.filter((p) => p.kind === "audio");
 
   return (
@@ -99,7 +101,7 @@ export function Connections() {
       <div className="fill page">
         <div className="page-narrow col" style={{ gap: 14 }}>
           <Coach id="connections" title="No AI required:">
-            the offline producer and the whole studio work without any connection. Connecting a subscription or key gets you smarter plans, revisions and producer reviews.
+            the offline producer and the whole studio work without any connection, and Free AI below needs no key at all. Connecting a subscription or key gets you faster, smarter plans, revisions and producer reviews.
           </Coach>
 
           {mode === "local" ? (
@@ -156,6 +158,35 @@ export function Connections() {
               ))}
             </div>
           )}
+
+          <div className="card">
+            <h3><Icon name="bolt" /> Free AI — no key, no signup</h3>
+            <p className="small dim" style={{ marginTop: 0 }}>These answer with no account at all, on shared free capacity (each has a small per-network allowance). <b>Free AI (auto)</b> tries them in turn and moves on when one is busy, so the AI features work the moment you open the app.</p>
+            {keyless.map((p) => (
+              <div key={p.id} className="list-row">
+                <Icon name="bolt" />
+                <div className="grow"><div className="title">{p.name} <span className="pill ok">free · ready</span> {status(p.id)}</div>
+                  <div className="meta">{p.hint}{p.signupUrl && p.optionalKey ? <> {" "}<a href={p.signupUrl} target="_blank" rel="noopener noreferrer">Optional free token ↗</a></> : null}</div></div>
+                {p.optionalKey && <button className="btn small" onClick={() => setSetupFor(p.id)}>Token</button>}
+                <button className="btn small" onClick={() => test(p.id)}>Test</button>
+                <button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button>
+              </div>
+            ))}
+          </div>
+
+          <div className="card">
+            <h3><Icon name="key" /> Free with a free signup</h3>
+            <p className="small dim" style={{ marginTop: 0 }}>Faster and with higher limits than the keyless ones. Sign up (no card needed), copy the key, paste it here. Links open in your browser.</p>
+            {freeKey.map((p) => (
+              <div key={p.id} className="list-row">
+                <Icon name="chat" />
+                <div className="grow"><div className="title">{p.name} {p.configured ? <span className="pill ok">ready</span> : <span className="pill">free key</span>} {status(p.id)}</div>
+                  <div className="meta">{p.hint} {p.signupUrl && <a href={p.signupUrl} target="_blank" rel="noopener noreferrer">Get a free key ↗</a>}</div></div>
+                <button className="btn small" onClick={() => setSetupFor(p.id)}>{p.configured ? "Edit" : "Add key"}</button>
+                {p.configured && <><button className="btn small" onClick={() => test(p.id)}>Test</button><button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button></>}
+              </div>
+            ))}
+          </div>
 
           <div className="card">
             <h3><Icon name="key" /> API keys</h3>

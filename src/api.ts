@@ -10,6 +10,13 @@ export interface ProviderInfo {
   configured: boolean;
   hasKey: boolean;
   needsKey: boolean;
+  /** keyless provider that accepts an optional key to raise its limits */
+  optionalKey?: boolean;
+  /** "keyless" = works with no account · "free-key" = free signup at signupUrl · "local" · "paid" */
+  tier?: "keyless" | "free-key" | "local" | "paid";
+  signupUrl?: string;
+  hint?: string;
+  models?: string[];
   configFields: string[];
   config: Record<string, string>;
 }

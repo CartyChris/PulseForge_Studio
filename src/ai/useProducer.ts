@@ -20,7 +20,9 @@ import { DRUM_ROLES } from "../../shared/composition";
 const AUTO_ORDER = [
   "cli-claude", "cli-codex", "cli-kimi", "cli-grok", "anthropic", "openai", "openrouter", "gemini", "xai",
   "zai-coding", "kimi-coding", "moonshot", "zai", "deepseek", "mistral", "groq", "together", "anthropic-compatible",
-  "openai-compatible", "ollama", "lmstudio",
+  // free signups, then the keyless auto-chain (always configured, so AI works with no setup at all)
+  "cerebras", "sambanova", "huggingface", "nvidia",
+  "openai-compatible", "free-ai", "ollama", "lmstudio",
 ];
 
 export type ProviderChoice = "auto" | "offline" | string;

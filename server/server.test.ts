@@ -90,7 +90,7 @@ describe("providers", () => {
       expect(ids).toContain(id);
     }
     expect(new Set(ids).size).toBe(ids.length); // no duplicate ids
-    expect(PROVIDERS.length).toBe(27);
+    expect(PROVIDERS.length).toBe(36); // 27 + free-ai auto + 4 keyless + 4 free-signup
     expect(getProvider("fish-audio").capabilities).toEqual(["text-to-speech"]);
     expect(getProvider("elevenlabs").capabilities).toContain("text-to-music");
     // manual import claims nothing; audio adapters don't claim composition

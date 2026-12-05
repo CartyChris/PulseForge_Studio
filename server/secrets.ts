@@ -37,6 +37,12 @@ export const ENV_KEYS: Record<string, string[]> = {
   mistral: ["MISTRAL_API_KEY"],
   groq: ["GROQ_API_KEY"],
   together: ["TOGETHER_API_KEY"],
+  llm7: ["LLM7_API_KEY"],
+  ovh: ["OVH_AI_ENDPOINTS_ACCESS_TOKEN"],
+  cerebras: ["CEREBRAS_API_KEY"],
+  sambanova: ["SAMBANOVA_API_KEY"],
+  huggingface: ["HF_TOKEN", "HUGGINGFACE_API_KEY"],
+  nvidia: ["NVIDIA_API_KEY"],
   "anthropic-compatible": ["ANTHROPIC_COMPATIBLE_API_KEY"],
   "fish-audio": ["FISH_API_KEY", "FISH_AUDIO_API_KEY"],
 };
@@ -51,6 +57,7 @@ export const SHELL_ENV_ALLOWLIST: readonly string[] = [
   "ZAI_API_KEY", "ZHIPUAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY",
   "DEEPSEEK_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "TOGETHER_API_KEY", "ELEVENLABS_API_KEY",
   "FISH_API_KEY", "FISH_AUDIO_API_KEY", "REPLICATE_API_TOKEN",
+  "LLM7_API_KEY", "OVH_AI_ENDPOINTS_ACCESS_TOKEN", "CEREBRAS_API_KEY", "SAMBANOVA_API_KEY", "HF_TOKEN", "HUGGINGFACE_API_KEY", "NVIDIA_API_KEY",
 ];
 
 /** Values imported from the login shell (allow-listed names only). In-memory, never persisted or logged. */

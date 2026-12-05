@@ -25,7 +25,7 @@ export function AIAssistant() {
   const { project, update, dispatchMany, undo, toast, setFlags, select, setTab } = useStudio();
   const gen = useGenerate();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [providerId, setProviderId] = useState(localStorage.getItem("pf_provider") ?? "");
+  const [providerId, setProviderId] = useState(localStorage.getItem("pf_provider") || "free-ai");
   const [model, setModel] = useState("");
   const [mode, setMode] = useState<Mode>("create"); // works with or without a provider
   const [input, setInput] = useState("");
@@ -153,7 +153,12 @@ export function AIAssistant() {
       <div className="pr-toolbar">
         <select className="sel" value={providerId} onChange={(e) => { setProviderId(e.target.value); localStorage.setItem("pf_provider", e.target.value); }} aria-label="AI provider">
           <option value="">— choose provider —</option>
-          {textProviders.map((p) => <option key={p.id} value={p.id}>{p.name}{p.configured ? " ✓" : ""}</option>)}
+          {(["keyless", "free-key", "local", "paid"] as const).map((tier) => {
+            const list = textProviders.filter((p) => (p.tier ?? "paid") === tier);
+            return list.length ? <optgroup key={tier} label={tier === "keyless" ? "Free — no key" : tier === "free-key" ? "Free — free signup" : tier === "local" ? "On this computer" : "Your keys & subscriptions"}>
+              {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.configured ? " ✓" : ""}</option>)}
+            </optgroup> : null;
+          })}
         </select>
         <input className="num-input" style={{ width: 150, textAlign: "left" }} placeholder="model (default)" value={model} onChange={(e) => setModel(e.target.value)} title="Override the provider's default model" />
         <button className="btn small" onClick={() => setSetupOpen(true)}>⚙ Setup</button>
@@ -290,19 +295,23 @@ export function ProviderSetup({ providers, onClose }: { providers: ProviderInfo[
         {p && (
           <>
             <p className="small dim">Capabilities: {p.capabilities.length ? p.capabilities.join(", ") : "manual import workflow only"}</p>
-            {p.needsKey && (
-              <div className="field"><label>API key {p.hasKey ? "(already set — enter to replace, blank to clear)" : ""}</label>
+            {p.hint && <p className="small">{p.hint}</p>}
+            {p.signupUrl && <p className="small"><a href={p.signupUrl} target="_blank" rel="noopener noreferrer">{p.tier === "free-key" ? "Get a free key ↗" : p.optionalKey ? "Get an optional free token ↗" : "Provider site ↗"}</a></p>}
+            {(p.needsKey || p.optionalKey) && (
+              <div className="field"><label>{p.optionalKey ? "Optional token" : "API key"} {p.hasKey ? "(already set — enter to replace, blank to clear)" : ""}</label>
                 <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-…" /></div>
             )}
             {p.configFields.map((f) => (
               <div className="field" key={f}><label>{f}</label>
                 <input value={config[f] ?? ""} onChange={(e) => setConfig({ ...config, [f]: e.target.value })}
-                  placeholder={f === "baseUrl" ? "https://…" : ""} /></div>
+                  list={f === "model" && p.models?.length ? `pf-models-${p.id}` : undefined}
+                  placeholder={f === "baseUrl" ? "https://…" : f === "model" && p.models?.length ? p.models[0] : ""} /></div>
             ))}
+            {p.models?.length ? <datalist id={`pf-models-${p.id}`}>{p.models.map((m) => <option key={m} value={m} />)}</datalist> : null}
             <div className="row">
               <button className="btn primary" onClick={async () => {
                 try {
-                  if (p.needsKey && (key || p.hasKey)) { if (key) await api.setSecret(p.id, key); }
+                  if ((p.needsKey || p.optionalKey) && (key || p.hasKey)) { if (key) await api.setSecret(p.id, key); }
                   if (p.configFields.length) await api.setConfig(p.id, config);
                   toast("Provider saved", "success");
                 } catch (e) { toast(String(e), "error"); }

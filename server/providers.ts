@@ -70,6 +70,19 @@ export interface AIProviderAdapter {
   testConnection(): Promise<ConnectionTestResult>;
   chat?(req: ChatRequest): Promise<string>;
   generateAudio?(req: AudioGenRequest, onProgress?: (p: number) => void): Promise<AudioGenResult>;
+  /**
+   * Cost tier shown in the UI: "keyless" works with no account at all, "free-key" needs a free signup
+   * (signupUrl), "local" runs on this machine, "paid" bills per use / subscription.
+   */
+  tier?: "keyless" | "free-key" | "local" | "paid";
+  /** where to get a (free) key — rendered as a link that opens in the browser */
+  signupUrl?: string;
+  /** one-line, honest note on limits */
+  hint?: string;
+  /** suggested model ids for the model field */
+  models?: string[];
+  /** keyless provider that also accepts an optional key (raises its limits) */
+  optionalKey?: boolean;
   /** Split a mixed audio file into stems (vocals/drums/bass/other…). */
   separateStems?(audio: Buffer, mime: string, onProgress?: (p: number) => void): Promise<StemSeparationResult>;
 }
@@ -82,12 +95,12 @@ export interface StemSeparationResult {
 
 const TIMEOUT = 120_000;
 
-async function post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal): Promise<any> {
+async function post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT): Promise<any> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT)]) : AbortSignal.timeout(TIMEOUT),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     const text = (await res.text()).slice(0, 400);
@@ -152,6 +165,13 @@ interface OpenAiStyleOpts {
   jsonMode?: boolean;
   /** provider documents no GET /models → test with a 1-token chat instead */
   testViaChat?: boolean;
+  /** chat endpoint path relative to the base URL (default /chat/completions) */
+  chatPath?: string;
+  /** a keyless provider that uses a key when one is set */
+  optionalKey?: boolean;
+  /** request timeout for chat (ms) */
+  timeoutMs?: number;
+  meta?: Pick<AIProviderAdapter, "tier" | "signupUrl" | "hint" | "models">;
 }
 
 function openAiStyle(id: string, name: string, baseUrl: string | null, defaultModel: string, caps: AICapability[], extraHeaders: () => Record<string, string> = () => ({}), opts: OpenAiStyleOpts = {}): AIProviderAdapter {
@@ -162,8 +182,10 @@ function openAiStyle(id: string, name: string, baseUrl: string | null, defaultMo
     name,
     kind: "text",
     needsKey: !keyless,
+    optionalKey: opts.optionalKey,
     configFields: ["baseUrl", "model"],
     capabilities: caps,
+    ...opts.meta,
     configured: () => (keyless ? true : !!getSecret(id)) && !!resolveBase(),
     async testConnection() {
       const base = resolveBase();
@@ -212,10 +234,11 @@ function openAiStyle(id: string, name: string, baseUrl: string | null, defaultMo
       if (opts.jsonMode && req.jsonSchema) body.response_format = { type: "json_schema", json_schema: { name: "response", schema: req.jsonSchema } };
       else if (opts.jsonMode && req.json) body.response_format = { type: "json_object" };
       const data = await post(
-        `${base}/chat/completions`,
+        `${base}${opts.chatPath ?? "/chat/completions"}`,
         { ...(key ? { authorization: `Bearer ${key}` } : {}), ...extraHeaders() },
         body,
         req.signal,
+        opts.timeoutMs,
       );
       return data.choices?.[0]?.message?.content ?? "";
     },
@@ -224,7 +247,8 @@ function openAiStyle(id: string, name: string, baseUrl: string | null, defaultMo
 }
 
 const openai = openAiStyle("openai", "OpenAI", "https://api.openai.com/v1", "gpt-4o", ["composition", "lyrics", "project-analysis", "audio-analysis", "transcription"], undefined, { jsonMode: true });
-const openrouter = openAiStyle("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4.5", ["composition", "lyrics", "project-analysis"], () => ({ "HTTP-Referer": "http://localhost", "X-Title": "PulseForge Studio" }));
+const openrouter = openAiStyle("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4.5", ["composition", "lyrics", "project-analysis"], () => ({ "HTTP-Referer": "http://localhost", "X-Title": "PulseForge Studio" }),
+  { meta: { tier: "free-key", signupUrl: "https://openrouter.ai/keys", hint: "Free key; models ending in \":free\" cost nothing (rate limited). Paid models bill your OpenRouter credit.", models: ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "anthropic/claude-sonnet-4.5"] } });
 const openaiCompatible = openAiStyle("openai-compatible", "OpenAI-compatible API", null, "default", ["composition", "lyrics", "project-analysis"]);
 const ollama = openAiStyle("ollama", "Ollama (local)", "http://localhost:11434/v1", "llama3.1", ["composition", "lyrics", "project-analysis"]);
 
@@ -250,11 +274,105 @@ const zaiCoding = openAiStyle("zai-coding", "Z.ai GLM Coding Plan", "https://api
 /** api-docs.deepseek.com — https://api.deepseek.com (/chat/completions) */
 const deepseek = openAiStyle("deepseek", "DeepSeek", "https://api.deepseek.com", "deepseek-flash", TEXT_CAPS);
 /** docs.mistral.ai/api — https://api.mistral.ai/v1 */
-const mistral = openAiStyle("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-large-latest", TEXT_CAPS);
+const mistral = openAiStyle("mistral", "Mistral", "https://api.mistral.ai/v1", "mistral-large-latest", TEXT_CAPS, undefined,
+  { meta: { tier: "free-key", signupUrl: "https://console.mistral.ai/api-keys", hint: "Free \"Experiment\" plan: low request rate, generous tokens (it opts you in to data use for training).", models: ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"] } });
 /** console.groq.com/docs/openai — https://api.groq.com/openai/v1 */
-const groq = openAiStyle("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", TEXT_CAPS);
+const groq = openAiStyle("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", TEXT_CAPS, undefined,
+  { meta: { tier: "free-key", signupUrl: "https://console.groq.com/keys", hint: "Free key, no card. Very fast; per-minute and per-day request limits.", models: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"] } });
 /** docs.together.ai OpenAI compatibility — https://api.together.ai/v1 */
 const together = openAiStyle("together", "Together AI", "https://api.together.ai/v1", "MiniMaxAI/MiniMax-M3", TEXT_CAPS);
+// ---------- Free providers ----------
+// Keyless endpoints were measured live on 2026-12-05 (HTTP 200 with an answer, no Authorization header).
+// Their anonymous allowances are per network and small, so they are fronted by "Free AI (auto)", which
+// falls through to the next one on a refusal (401/429), a timeout, or an empty answer.
+const FREE_TIMEOUT = 60_000;
+/** LLM7 — anonymous "turbo" tier; a free token from token.llm7.io raises its limits. */
+const llm7 = openAiStyle("llm7", "LLM7 (free, no key)", "https://api.llm7.io/v1", "gpt-oss:20b", TEXT_CAPS, undefined, {
+  keyless: true, optionalKey: true, timeoutMs: FREE_TIMEOUT,
+  meta: { tier: "keyless", signupUrl: "https://token.llm7.io", hint: "Works with no account (per-second rate limit, daily quota per network). An optional free token raises both.", models: ["gpt-oss:20b", "mistral-Nemo-Instruct-2407", "codestral-latest", "minimax-m3"] },
+});
+/** Kilo Gateway — OpenRouter-compatible, serves its ":free" routes with no key (no CORS, so server-side only). */
+const kilo = openAiStyle("kilo", "Kilo Gateway (free models, no key)", "https://api.kilo.ai/api/openrouter", "kilo-auto/free", TEXT_CAPS, PF_UA, {
+  keyless: true, timeoutMs: FREE_TIMEOUT, testViaChat: true,
+  meta: { tier: "keyless", signupUrl: "https://kilo.ai", hint: "Free open models routed automatically, no account. Shared capacity, so speed varies.", models: ["kilo-auto/free", "nvidia/nemotron-3.5-super-vl:free"] },
+});
+/** Pollinations — the legacy text endpoint answers anonymously (the newer gen.* endpoint now wants a key). */
+const pollinations = openAiStyle("pollinations", "Pollinations (free, no key)", "https://text.pollinations.ai", "openai", TEXT_CAPS, () => ({ referer: "https://pulseforge.studio" }), {
+  keyless: true, chatPath: "/openai", timeoutMs: FREE_TIMEOUT, testViaChat: true,
+  meta: { tier: "keyless", signupUrl: "https://enter.pollinations.ai", hint: "No account; a few requests per hour per network. A free key from enter.pollinations.ai lifts it.", models: ["openai", "openai-fast"] },
+});
+/** OVHcloud AI Endpoints — anonymous access at about 2 requests per minute. */
+const ovh = openAiStyle("ovh", "OVHcloud AI Endpoints (free, no key)", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1", "gpt-oss-120b", TEXT_CAPS, undefined, {
+  keyless: true, optionalKey: true, timeoutMs: FREE_TIMEOUT,
+  meta: { tier: "keyless", signupUrl: "https://endpoints.ai.cloud.ovh.net", hint: "No account, about 2 requests a minute per network. An OVHcloud token removes the limit.", models: ["gpt-oss-120b", "Meta-Llama-3_3-70B-Instruct", "Qwen3.6-27B", "Mistral-Small-3.2-24B-Instruct-2506"] },
+});
+/** Free with a free signup. */
+const cerebras = openAiStyle("cerebras", "Cerebras (free key)", "https://api.cerebras.ai/v1", "gpt-oss-120b", TEXT_CAPS, undefined, {
+  meta: { tier: "free-key", signupUrl: "https://cloud.cerebras.ai", hint: "Free key, no card — about 30 requests a minute and roughly a million tokens a day. Extremely fast.", models: ["gpt-oss-120b", "llama-3.3-70b", "qwen-3-235b-a22b-instruct-2507"] },
+});
+const sambanova = openAiStyle("sambanova", "SambaNova Cloud (free key)", "https://api.sambanova.ai/v1", "Meta-Llama-3.3-70B-Instruct", TEXT_CAPS, undefined, {
+  meta: { tier: "free-key", signupUrl: "https://cloud.sambanova.ai/apis", hint: "Free key with a free-tier rate limit. Very fast open models.", models: ["Meta-Llama-3.3-70B-Instruct", "gpt-oss-120b", "DeepSeek-V3.2"] },
+});
+const huggingface = openAiStyle("huggingface", "Hugging Face Inference (free token)", "https://router.huggingface.co/v1", "openai/gpt-oss-120b", TEXT_CAPS, undefined, {
+  meta: { tier: "free-key", signupUrl: "https://huggingface.co/settings/tokens", hint: "A free read token; every account gets a small monthly credit across the inference providers.", models: ["openai/gpt-oss-120b", "Qwen/Qwen3.8-27B", "deepseek-ai/DeepSeek-V4.1-Flash"] },
+});
+const nvidia = openAiStyle("nvidia", "NVIDIA NIM (free developer key)", "https://integrate.api.nvidia.com/v1", "openai/gpt-oss-120b", TEXT_CAPS, undefined, {
+  meta: { tier: "free-key", signupUrl: "https://build.nvidia.com", hint: "Free developer key for evaluation — about 40 requests a minute.", models: ["openai/gpt-oss-120b", "deepseek-ai/deepseek-v4.1-flash", "moonshotai/kimi-k2.6"] },
+});
+
+/** Keyless providers tried by "Free AI (auto)", best first. */
+export const FREE_CHAIN = [kilo, pollinations, llm7, ovh];
+
+/**
+ * "Free AI (auto)": no key, no signup. Tries each keyless provider in turn and moves on when one
+ * refuses (allowance spent → 401/429), times out, or — the failure a catch-only fallback misses —
+ * answers 200 with an empty body. Providers that just failed are skipped for a cool-down.
+ */
+const coolDown = new Map<string, number>();
+const COOL_MS = 90_000;
+export const freeAuto: AIProviderAdapter = {
+  id: "free-ai",
+  name: "Free AI (no key · auto)",
+  kind: "text",
+  needsKey: false,
+  configFields: [],
+  capabilities: TEXT_CAPS,
+  tier: "keyless",
+  hint: "Works out of the box: tries Kilo, Pollinations, LLM7 and OVHcloud in turn — no account, no key. Shared free capacity, so answers can take a little longer.",
+  configured: () => true,
+  async testConnection() {
+    try {
+      const r = await freeChat({ system: "Reply with OK.", user: "OK", maxTokens: 64 });
+      return { ok: true, message: `Connected via ${r.via}` };
+    } catch (e) {
+      return { ok: false, message: String(e) };
+    }
+  },
+  async chat(req) {
+    return (await freeChat(req)).text;
+  },
+};
+
+export async function freeChat(req: ChatRequest, chain: AIProviderAdapter[] = FREE_CHAIN, now: () => number = Date.now): Promise<{ text: string; via: string }> {
+  const errors: string[] = [];
+  const fresh = chain.filter((p) => (coolDown.get(p.id) ?? 0) <= now());
+  // everything cooling down → try them all anyway rather than fail without asking
+  for (const p of fresh.length ? fresh : chain) {
+    if (req.signal?.aborted) throw new Error("Cancelled");
+    try {
+      // reasoning models spend tokens thinking before they answer: a small budget yields an empty reply
+      const text = await p.chat!({ ...req, model: undefined, maxTokens: Math.max(req.maxTokens ?? 8192, 2048) });
+      if (text.trim()) { coolDown.delete(p.id); return { text, via: p.name }; }
+      errors.push(`${p.name}: empty answer`);
+    } catch (e) {
+      errors.push(`${p.name}: ${String(e).slice(0, 140)}`);
+    }
+    coolDown.set(p.id, now() + COOL_MS);
+  }
+  throw new Error(`Every free provider refused just now (their shared allowances reset within minutes). ${errors.join(" · ")}`);
+}
+export function resetFreeCoolDown(): void { coolDown.clear(); }
+
 /** LM Studio local server (OpenAI-compatible) — no key */
 const lmstudio = openAiStyle("lmstudio", "LM Studio (local)", "http://127.0.0.1:1234/v1", "local-model", TEXT_CAPS, undefined, { keyless: true });
 
@@ -345,6 +463,9 @@ const fishAudio: AIProviderAdapter = {
 // ---------- Google Gemini ----------
 const gemini: AIProviderAdapter = {
   id: "gemini",
+  tier: "free-key",
+  signupUrl: "https://aistudio.google.com/apikey",
+  hint: "Free key from Google AI Studio — the Flash models are free within per-minute and per-day limits.",
   name: "Google Gemini",
   kind: "text",
   needsKey: true,
@@ -623,6 +744,8 @@ export const PROVIDERS: AIProviderAdapter[] = [
   ...CLI_PROVIDERS,
   // 2.0: more APIs + local servers + voices
   xai, moonshot, kimiCoding, zai, zaiCoding, deepseek, mistral, groq, together, lmstudio, anthropicCompatible, fishAudio,
+  // free: no key at all, then free signups
+  freeAuto, llm7, kilo, pollinations, ovh, cerebras, sambanova, huggingface, nvidia,
   manualImport,
 ];
 
