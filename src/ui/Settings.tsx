@@ -249,6 +249,8 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
               <h3 className="section">AI features</h3>
               <Toggle on={aiEnabled} onChange={(v) => setAiEnabled(v)} label={aiEnabled ? "AI is on" : "AI is off: pure production mode"}
                 hint={aiEnabled ? AI_INFO.on : AI_INFO.off} />
+              <h3 className="section">Playback</h3>
+              <FollowPageToggle />
               <h3 className="section">Experience level</h3>
               <LevelSwitch />
               <p className="small dim" style={{ margin: "8px 0 0" }}>{LEVEL_INFO[level].blurb} Levels change how much is shown at once, never what the studio can do.</p>
@@ -326,5 +328,16 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
         </section>
       </div>
     </div>
+  );
+}
+
+/** Play follows the page: the Song page plays the song, Beat/Melody loop the pattern (stored per device). */
+function FollowPageToggle() {
+  const read = () => { try { return localStorage.getItem("pf_follow_page") !== "0"; } catch { return true; } };
+  const [on, setOn] = useState(read);
+  return (
+    <Toggle on={on} label={on ? "Play follows the page" : "Play mode is manual"}
+      hint={on ? "The Song page plays your arrangement; the Beat and Melody pages loop the pattern you're editing." : "Pattern / Song stays wherever you set it in the top bar, whichever page you're on."}
+      onChange={(v) => { try { localStorage.setItem("pf_follow_page", v ? "1" : "0"); } catch {} setOn(v); }} />
   );
 }

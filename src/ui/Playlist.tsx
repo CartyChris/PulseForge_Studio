@@ -8,6 +8,7 @@ import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
 import { ticksPerBar, snapTicks, clamp } from "../../shared/time";
 import { engine } from "../engine/engine";
+import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
 
 const RULER_H = 34;
 const COLORS = ["#e8663c", "#ffd166", "#4cc2ff", "#8ef58a", "#7b6cff", "#ff7bd5", "#5ad9c9"];
@@ -176,12 +177,53 @@ export function Playlist() {
     }
   };
 
-  const rulerSeek = (e: React.MouseEvent) => {
+  const rulerTickAt = (clientX: number) => {
     const rect = bodyRef.current!.getBoundingClientRect();
-    const x = e.clientX - rect.left + bodyRef.current!.scrollLeft;
-    const tick = Math.max(0, snapT(x / pxPerTick));
+    return Math.max(0, (clientX - rect.left + bodyRef.current!.scrollLeft) / pxPerTick);
+  };
+  const seekTo = (rawTick: number) => {
+    const tick = Math.max(0, snapT(rawTick));
     engine.seek(tick);
     usePlayhead.setState({ ticks: tick });
+  };
+  /** commit a loop region and make sure it is audible: loop regions apply in Song mode */
+  const setLoop = (r: LoopRange, why: string) => {
+    update((p) => ({ ...p, loop: { enabled: true, startTick: r.startTick, endTick: r.endTick } }));
+    if (useStudio.getState().playMode !== "song") useStudio.getState().setPlayMode("song");
+    toast(`${why}: bars ${Math.floor(r.startTick / tpb) + 1}–${Math.ceil(r.endTick / tpb)} (press L or the loop button to turn it off)`);
+  };
+  // Ruler gestures: click = seek · drag = new loop region · drag the loop strip = move · drag its ends = resize
+  const rulerGesture = useRef<{ mode: "new" | "move" | "start" | "end"; downX: number; downTick: number; orig: LoopRange; dragging: boolean } | null>(null);
+  const [loopGhost, setLoopGhost] = useState<LoopRange | null>(null);
+  const onRulerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const part = (e.target as HTMLElement).closest<HTMLElement>("[data-ruler-part]")?.dataset.rulerPart;
+    if (part === "section" || part === "marker") return; // their own click handlers
+    const mode = part === "loop-start" ? "start" : part === "loop-end" ? "end" : part === "loop" && project.loop.enabled ? "move" : "new";
+    e.currentTarget.setPointerCapture(e.pointerId);
+    rulerGesture.current = { mode, downX: e.clientX, downTick: rulerTickAt(e.clientX), orig: { startTick: project.loop.startTick, endTick: project.loop.endTick }, dragging: false };
+  };
+  const onRulerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = rulerGesture.current;
+    if (!g) return;
+    if (!g.dragging && !isDrag(g.downX, e.clientX)) return;
+    g.dragging = true;
+    const t = rulerTickAt(e.clientX);
+    const unit = snap === "none" ? 1 : grid;
+    setLoopGhost(g.mode === "new" ? dragRange(g.downTick, t, unit)
+      : g.mode === "move" ? moveRange(g.orig, t - g.downTick, unit)
+        : resizeRange(g.orig, g.mode, t, unit));
+  };
+  const onRulerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = rulerGesture.current;
+    rulerGesture.current = null;
+    if (!g) return;
+    if (g.dragging && loopGhost) setLoop(loopGhost, g.mode === "new" ? "Looping" : "Loop moved");
+    else if (!g.dragging) {
+      if (g.mode !== "new" && !project.loop.enabled) setLoop(g.orig, "Loop back on");
+      else seekTo(rulerTickAt(e.clientX));
+    }
+    setLoopGhost(null);
   };
 
   const menuClip = menu ? project.clips.find((c) => c.id === menu.clipId) : null;
@@ -279,34 +321,51 @@ export function Playlist() {
               } catch {}
             }}>
             {/* ruler */}
-            <div className="pl-ruler" style={{ height: RULER_H, width }} onClick={rulerSeek} title="Click to seek">
+            <div className="pl-ruler" style={{ height: RULER_H, width, touchAction: "none" }}
+              onPointerDown={onRulerPointerDown} onPointerMove={onRulerPointerMove} onPointerUp={onRulerPointerUp}
+              onPointerCancel={() => { rulerGesture.current = null; setLoopGhost(null); }}
+              title="Click to jump there · drag to loop a range (Song mode)">
               {Array.from({ length: Math.ceil(songEnd / tpb) + 1 }, (_, bar) => (
                 <span key={bar} className="mono" style={{ position: "absolute", left: bar * tpb * pxPerTick + 3, top: 16, fontSize: 9, color: "var(--faint)" }}>{bar + 1}</span>
               ))}
               {project.sections.map((s) => (
-                <div key={s.id} title={`${s.name} — click to rename, alt-click to delete`}
+                <div key={s.id} data-ruler-part="section" title={`${s.name} — click to loop this section · double-click to rename · ⌥-click to delete`}
                   style={{ position: "absolute", left: s.startTick * pxPerTick, width: s.lengthTicks * pxPerTick, top: 0, height: 14, background: `${s.color}44`, borderLeft: `2px solid ${s.color}`, fontSize: 9, paddingLeft: 3, overflow: "hidden", whiteSpace: "nowrap", cursor: "pointer" }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (e.altKey) return update((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) }));
+                    setLoop({ startTick: s.startTick, endTick: s.startTick + s.lengthTicks }, `Looping ${s.name}`);
+                    seekTo(s.startTick);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
                     const name = prompt("Section name", s.name);
                     if (name) update((p) => ({ ...p, sections: p.sections.map((x) => (x.id === s.id ? { ...x, name } : x)) }));
                   }}>{s.name}</div>
               ))}
               {project.markers.map((m) => (
-                <div key={m.id} title={`${m.name} — alt-click to delete`}
+                <div key={m.id} data-ruler-part="marker" title={`${m.name} — click to jump here · ⌥-click to delete`}
                   style={{ position: "absolute", left: m.tick * pxPerTick, top: 14, width: 1, height: 20, background: m.color, cursor: "pointer" }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (e.altKey) update((p) => ({ ...p, markers: p.markers.filter((x) => x.id !== m.id) }));
+                    else seekTo(m.tick);
                   }}>
                   <span style={{ fontSize: 8, color: m.color, position: "absolute", left: 2 }}>{m.name}</span>
                 </div>
               ))}
-              {project.loop.enabled && (
-                <div style={{ position: "absolute", left: project.loop.startTick * pxPerTick, width: Math.max(0, (project.loop.endTick - project.loop.startTick)) * pxPerTick, top: 28, height: 5, background: "var(--cyan)", opacity: 0.7, borderRadius: 2 }}
-                  title="Loop region (drag ends via ⌥-click ruler)" />
-              )}
+              {(() => {
+                const r = loopGhost ?? (project.loop.endTick > project.loop.startTick ? project.loop : null);
+                if (!r) return null;
+                const on = !!loopGhost || project.loop.enabled;
+                return (
+                  <div data-ruler-part="loop" className={`pl-loop ${on ? "on" : "off"}`}
+                    style={{ left: r.startTick * pxPerTick, width: Math.max(6, (r.endTick - r.startTick) * pxPerTick) }}
+                    title={on ? "Loop region (Song mode) — drag to move, drag an end to resize · press L to turn off" : "Loop region (off) — click to turn it back on"}>
+                    {on && <><span data-ruler-part="loop-start" className="pl-loop-h start" /><span data-ruler-part="loop-end" className="pl-loop-h end" /></>}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* lanes */}

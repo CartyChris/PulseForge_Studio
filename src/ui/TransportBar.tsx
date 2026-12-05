@@ -130,13 +130,16 @@ export function TransportBar() {
         <button className={`tbtn rec ${recording ? "active" : ""}`} title="Record (R) — opens the recording studio" aria-label="Record" onClick={() => setTab("recording")}>
           <Icon name="record" size={15} />
         </button>
-        <button className={`tbtn ${loopOn ? "active" : ""}`} title="Loop region on/off" aria-label="Toggle loop"
-          onClick={() => update((p) => ({
+        <button className={`tbtn ${loopOn ? "active" : ""}`} aria-label="Toggle loop" aria-pressed={loopOn}
+          title={playMode === "pattern" ? "Pattern mode always loops the pattern. Turning the loop region on switches to Song mode (L)" : loopOn ? "Loop region on: click to hear past it (L)" : "Loop a region of the song (L) — or drag across the Song page ruler"}
+          onClick={() => (!loopOn && playMode === "pattern" && setPlayMode("song"), update((p) => ({
             ...p,
             loop: p.loop.enabled
               ? { ...p.loop, enabled: false }
-              : { enabled: true, startTick: 0, endTick: p.loop.endTick > 0 ? p.loop.endTick : ticksPerBar(p.timeSignature) * 4 },
-          }))}><Icon name="loop" size={15} /></button>
+              : p.loop.endTick > p.loop.startTick
+                ? { ...p.loop, enabled: true } // keep the region you set, don't snap it back to bar 1
+                : { enabled: true, startTick: 0, endTick: ticksPerBar(p.timeSignature) * 4 },
+          })))}><Icon name="loop" size={15} /></button>
       </div>
 
       <button className={`position-display lcd ${playing ? "live" : ""}`} title="Now playing: Bar.Beat.Step · time. Click for the full-screen Visualizer" onClick={() => setTab("visualizer")}>

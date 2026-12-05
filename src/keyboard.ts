@@ -80,8 +80,10 @@ export function installKeyboardShortcuts(): () => void {
       s.update((p) => ({ ...p, metronome: !p.metronome }));
     } else if (e.key.toLowerCase() === "l" && !mod) {
       // loop region on/off (defaults to the first 4 bars when none is set)
-      s.update((p) => ({ ...p, loop: p.loop.enabled ? { ...p.loop, enabled: false } : { enabled: true, startTick: p.loop.endTick > p.loop.startTick ? p.loop.startTick : 0, endTick: p.loop.endTick > p.loop.startTick ? p.loop.endTick : 4 * 384 } }));
-      s.toast(useStudio.getState().project.loop.enabled ? "Loop on (Song mode)" : "Loop off");
+      s.update((p) => ({ ...p, loop: p.loop.enabled ? { ...p.loop, enabled: false } : p.loop.endTick > p.loop.startTick ? { ...p.loop, enabled: true } : { enabled: true, startTick: 0, endTick: 4 * 384 } }));
+      const on = useStudio.getState().project.loop.enabled;
+      if (on && useStudio.getState().playMode === "pattern") useStudio.getState().setPlayMode("song"); // loop regions play in Song mode
+      s.toast(on ? "Loop on (Song mode)" : "Loop off");
     } else if (e.key === "Home" && !mod) {
       engine.seek(0);
     } else if ((e.key === "+" || e.key === "=") && !mod) {
