@@ -514,7 +514,16 @@ export function PianoRoll() {
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onContextMenu={(e) => e.preventDefault()}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              // a mouse right-click already deleted on pointerdown; this is the touch long-press
+              if (e.nativeEvent.isTrusted) return;
+              const rect = canvasRef.current!.getBoundingClientRect();
+              const hit = noteAt(e.clientX - rect.left, e.clientY - rect.top);
+              movedRef.current = false;
+              setDrag(null);
+              if (hit) setNotes(notes.filter((n) => n.id !== hit.note.id));
+            }}
           />
         </div>
       </div>

@@ -14,3 +14,5 @@ playwright-report/
 
 wasm/beat-brain/target/
 wasm/beat-brain/Cargo.lock
+.vercel
+.env*

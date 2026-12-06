@@ -262,7 +262,7 @@ export function ChannelRack() {
                   <div
                     key={i}
                     className={`step ${st ? "on" : ""} ${i % 4 === 0 ? "beat-start" : ""} ${i === playheadStep ? "playing" : ""}`}
-                    title={st ? `Step ${i + 1}: vel ${Math.round(st.velocity * 100)}%, prob ${Math.round(st.probability * 100)}%, micro ${st.micro} ticks — right-click to edit` : `Step ${i + 1}`}
+                    title={st ? `Step ${i + 1}: vel ${Math.round(st.velocity * 100)}%, prob ${Math.round(st.probability * 100)}%, micro ${st.micro} ticks — right-click or press and hold to edit` : `Step ${i + 1}`}
                     onClick={(e) => { e.stopPropagation(); toggleStep(ch.id, i); }}
                     onContextMenu={(e) => {
                       e.preventDefault();

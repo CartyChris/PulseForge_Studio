@@ -71,7 +71,7 @@ export function Onboarding() {
         </div>
         <ul className="small dim" style={{ lineHeight: 1.7, paddingLeft: 18 }}>
           {aiEnabled && <li><b>AI Producer</b>: describe a beat and get a finished, mixed song. Works offline, and better with your AI subscriptions connected.</li>}
-          <li><b>Beat · Melody · Song · Mix</b>: build everything by hand, FL-style, with 22 drum kits and 100+ instruments.</li>
+          <li><b>Beat · Melody · Song · Mix</b>: build everything by hand, FL-style, with 25 drum kits and 100+ instruments.</li>
         </ul>
         <div className="row end">
           {aiEnabled && <button className="btn" onClick={() => { finishOnboarding(pick); setTab("connections"); }}><Icon name="plug" size={14} /> Connect my AI first</button>}

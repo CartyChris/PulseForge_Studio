@@ -149,7 +149,7 @@ export function BeatPage() {
     <div className="page-fill">
       <div className="page-bar">
         <h1><Icon name="pads" /> Beat</h1>
-        <span className="sub">Tap pads to hear sounds · click steps to program · right-click a step for velocity & timing</span>
+        <span className="sub">Tap pads to hear sounds · tap steps to program · press and hold (right-click) a step for velocity & timing</span>
         <div className="spacer" />
         <label className="small dim row">Kit
           <select className="sel" value={currentKit} onChange={(e) => toast(swapKit(e.target.value), "success")} aria-label="Drum kit">
@@ -166,7 +166,7 @@ export function BeatPage() {
           </select>
         </label>
       </div>
-      <div className="fill" style={{ display: "flex", flexDirection: "column" }}>
+      <div className="fill beat-fill" style={{ display: "flex", flexDirection: "column" }}>
         <Coach id="beat-pads" title="Make a beat:">
           pick a <b>Groove</b> to start from a genre beat, roll a fresh one with <b>Beat Brain</b>, or tap the pads and click the squares to place hits. Bright squares play. Press <span className="kbd">Space</span> to loop the pattern.
         </Coach>
@@ -206,7 +206,7 @@ export function BeatPage() {
             )}
           </div>
         )}
-        <div style={{ flex: 1, minHeight: 0 }}><ChannelRack /></div>
+        <div className="beat-rack" style={{ flex: 1, minHeight: 0 }}><ChannelRack /></div>
       </div>
       {libOpen && <GrooveLibrary onClose={() => setLibOpen(false)} />}
     </div>

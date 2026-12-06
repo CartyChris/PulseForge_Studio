@@ -1,6 +1,7 @@
 /** Left navigation rail — what you see depends on your experience level (KISS for beginners),
  * and anyone can pin or hide sections on top of that ("Customize"), from a four-page beat
  * station to the full studio. Hidden sections stay one ⌘K away; nothing is ever removed. */
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { useStudio, type Tab, type Level, levelRank } from "../../state/store";
 import { Icon, type IconName } from "./Icons";
@@ -74,9 +75,19 @@ export function NavRail({ onHelp }: { onHelp: () => void }) {
   const overrides = useNavCustom((s) => s.overrides);
   const ai = useStudio((s) => s.aiEnabled);
   const items = visibleNav(level, overrides, ai);
+  const railRef = useRef<HTMLElement>(null);
+  // phones: the rail is a horizontal tab bar, so keep the current tab in view
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || rail.scrollWidth <= rail.clientWidth + 1) return;
+    const el = rail.querySelector<HTMLElement>(".nav-item.active");
+    if (!el) return;
+    const target = el.offsetLeft - (rail.clientWidth - el.offsetWidth) / 2;
+    rail.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+  }, [tab, items.length]);
   let lastGroup = "";
   return (
-    <nav className="nav-rail" aria-label="Studio sections">
+    <nav className="nav-rail" aria-label="Studio sections" ref={railRef}>
       {items.map((n) => {
         const showGroup = level !== "beginner" && n.group !== lastGroup;
         lastGroup = n.group;

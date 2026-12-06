@@ -90,7 +90,7 @@ export function Mixer() {
             <div className="fx-list">
               {c.effects.map((fx) => (
                 <div key={fx.id} className={`fx-chip ${fx.enabled ? "" : "bypassed"}`}
-                  title={`${EFFECT_DEFS[fx.type].name}${fx.presetName ? ` (${fx.presetName})` : ""} — click to edit, right-click to bypass`}
+                  title={`${EFFECT_DEFS[fx.type].name}${fx.presetName ? ` (${fx.presetName})` : ""} — click to edit, right-click or press and hold to bypass`}
                   onClick={(e) => { e.stopPropagation(); setFxEditor({ channelId: c.id, effectId: fx.id }); }}
                   onContextMenu={(e) => {
                     e.preventDefault();
@@ -192,7 +192,7 @@ export function Mixer() {
                 {c.sends.map((s) => {
                   const target = project.mixer.channels.find((x) => x.id === s.toChannelId);
                   return (
-                    <div key={s.toChannelId} className="row" style={{ width: "100%", gap: 2 }} title={`Send to ${target?.name}: ${s.levelDb} dB (right-click removes)`}
+                    <div key={s.toChannelId} className="row" style={{ width: "100%", gap: 2 }} title={`Send to ${target?.name}: ${s.levelDb} dB (right-click or press and hold removes)`}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         patchChannel(c.id, { sends: c.sends.filter((x) => x.toChannelId !== s.toChannelId) });

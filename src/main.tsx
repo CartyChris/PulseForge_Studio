@@ -2,6 +2,8 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
+import { installViewportFix, isIOS } from "./ui/shell/viewport";
+import { installLongPress } from "./ui/shell/longpress";
 import { useStudio, usePlayhead } from "./state/store";
 import { engine } from "./engine/engine";
 import { insertComposition, projectSummary } from "./state/composition";
@@ -36,6 +38,10 @@ import * as patterntools from "../shared/patterntools";
   parseWavHeader, decodeWavSamples, peakLevel,
   saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES,
 };
+
+installViewportFix();
+// iOS never fires contextmenu on a long press; everywhere else the platform already does
+if (isIOS()) installLongPress();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

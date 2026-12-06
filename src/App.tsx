@@ -65,7 +65,7 @@ const isDesktop = typeof window !== "undefined" && !!(window as unknown as { pul
 function Library() {
   const level = useStudio((s) => s.level);
   return (
-    <PageFrame title="Sounds" icon="library" sub="22 drum kits, 100+ instruments, factory one-shots, your imports and sound packs"
+    <PageFrame title="Sounds" icon="library" sub="25 drum kits, 100+ instruments, factory one-shots, your imports and sound packs"
       tip={<>Click <b>+rack</b> on any sound to add it to your beat, drag samples onto Song lanes, or star favorites. Use <b>+ zip</b> / <b>+ folder</b> to import packs.</>}>
       <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
         <div className="side-panel" style={{ width: levelRank(level) >= 1 ? 420 : "100%", maxWidth: "100%" }}><Browser /></div>
@@ -99,7 +99,7 @@ function MelodyPage() {
   }, []);
   const [progOpen, setProgOpen] = useState(false);
   return (
-    <PageFrame title="Melody" icon="keys" sub="Piano roll" tip={<>Click the grid to add notes, drag to move, drag a note's right edge to lengthen, right-click to delete. Stuck? <b>Chord progressions</b> writes a whole progression in your key.</>}>
+    <PageFrame title="Melody" icon="keys" sub="Piano roll" tip={<>Click the grid to add notes, drag to move, drag a note's right edge to lengthen, right-click (or press and hold) to delete. Stuck? <b>Chord progressions</b> writes a whole progression in your key.</>}>
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <div className="row" style={{ padding: "6px 12px 0" }}>
           <button className="btn small primary" onClick={() => setProgOpen(true)}><Icon name="keys" size={14} /> Chord progressions</button>

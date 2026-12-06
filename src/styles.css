@@ -81,7 +81,7 @@
 
 * { box-sizing: border-box; user-select: none; }
 input, textarea, [contenteditable] { user-select: text; }
-html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+html, body, #root { height: 100%; height: var(--app-h, 100dvh); margin: 0; overflow: hidden; }
 body { background: var(--bg0); color: var(--text); font-family: var(--font); font-size: var(--fs); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; letter-spacing: -0.003em; }
 button { font-family: inherit; color: inherit; }
 a { color: var(--cyan); }
@@ -281,6 +281,7 @@ select.sel option { background: var(--bg2); color: var(--text); }
 .page-bar .sub { color: var(--dim); font-size: 12px; }
 .page-fill { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .page-fill > .fill { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.page-fill > .fill.page { overflow-y: auto; } /* a scrolling page inside a page frame (Connections) */
 
 /* page crash card + lazy-page loading (ui/shell/ErrorBoundary.tsx) */
 .page-crash { height: 100%; display: grid; place-items: center; padding: 24px; }
@@ -752,7 +753,8 @@ body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
   .main-row { flex-direction: column-reverse; }
   .workspace { min-height: 0; } /* column flex: without this the page grows past the screen and paints over the top bar */
   .nav-rail { width: auto; flex-direction: row; overflow-x: auto; padding: 6px; border-right: 0; border-top: 1px solid var(--line); }
-  .nav-group-label, .nav-bottom { display: none; }
+  .nav-group-label { display: none; }
+  .nav-bottom { display: contents; } /* Customize + Help stay reachable at the end of the tab bar */
   .nav-item { min-width: 66px; }
   .nav-item.active::before { left: 18px; right: 18px; top: auto; bottom: -6px; width: auto; height: 3px; border-radius: 3px 3px 0 0; }
   .side-panel { display: none; }
@@ -823,3 +825,79 @@ body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 .brain-pop .chip { padding: 5px 10px; }
 .brain-pop .field { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 0; }
 .brain-pop input[type=range] { width: 100%; }
+
+/* ── Phones & home-screen app: touch-first pass ────────────────────────────
+   Same layout, bigger and safer targets. Desktop (fine pointer) is untouched. */
+.pad, .step, .nav-item, .tbtn, .btn, .chip, .seg button, .ms-btn, .mini-btn, .tab, .pl-ruler, .pr-canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+@media (pointer: coarse) {
+  .btn.small { min-height: 34px; }
+  .chip { min-height: 34px; }
+  .seg button { min-height: 34px; min-width: 34px; justify-content: center; }
+  /* tiny rack/mixer buttons keep their look but get a 36px+ invisible hit area */
+  .ms-btn, .mini-btn { position: relative; }
+  .ms-btn::after, .mini-btn::after { content: ""; position: absolute; inset: -7px -4px; }
+  input[type=range] { min-height: 28px; }
+  /* iOS zooms the page when a field under 16px gets focus; keep fields readable instead */
+  input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea { font-size: max(16px, 1em); }
+}
+/* touch has no hover: stop "stuck" highlights after a tap */
+@media (hover: none) {
+  .nav-item:hover { color: inherit; }
+  .nav-item:hover .nav-ico { background: none; }
+  .nav-item.active:hover .nav-ico { background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06)); }
+  .chip:hover { transform: none; }
+  .chip:not(.on):hover { color: var(--dim); border-color: var(--line); background: rgba(255,255,255,.04); }
+  .groove-card:hover { transform: none; box-shadow: none; }
+}
+
+@media (max-width: 760px) {
+  /* bottom tab bar: fade the edges so it is obvious more tabs scroll in */
+  .nav-rail { scroll-snap-type: x proximity; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 26px), transparent); padding-left: 10px; padding-right: 18px; }
+  .nav-rail::-webkit-scrollbar { display: none; }
+  .nav-item { scroll-snap-align: center; min-height: 54px; }
+  /* status bar: every item reachable by a swipe instead of being clipped */
+  .statusbar { overflow-x: auto; scrollbar-width: none; gap: 10px; height: 28px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); }
+  .statusbar::-webkit-scrollbar { display: none; }
+  .statusbar > * { flex-shrink: 0; }
+  .statusbar > .btn { display: none; } /* Browser/Inspector panels are desktop-only */
+  /* segmented controls inside cards scroll rather than run off the screen */
+  .card .seg, .page .seg, .fill .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  /* toasts sit above the tab bar, full width */
+  .toasts { left: 12px; right: 12px; max-width: none; bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+  .modal-backdrop { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+  .modal { max-height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px); }
+  .settings-window { height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px); }
+}
+
+/* Fixed-height editor pages (Beat, Mix, Melody, Song, Producer…) split the screen between a
+   header and an editor that fills the rest. On a phone the header (pads, coach tip, controls)
+   can eat nearly all of it and the editor shrinks to a sliver you cannot reach. There the page
+   scrolls instead, and the editor keeps a usable minimum height. */
+@media (max-width: 760px), (max-height: 500px) {
+  .page-fill { overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  .page-fill > * { flex-shrink: 0; }
+  .page-fill > .fill { flex: 1 0 0%; min-height: min(520px, calc(var(--app-h, 100dvh) * .62)); }
+}
+@media (max-width: 760px), (max-height: 500px) {
+  /* Beat: pads + step grid share one area; on a phone let it grow so the grid keeps real rows */
+  .page-fill > .fill.beat-fill { flex: 1 0 auto; overflow: visible; }
+  .beat-rack { min-height: min(440px, calc(var(--app-h, 100dvh) * .6)) !important; }
+  .pad { aspect-ratio: 1.6; }
+}
+@media (max-width: 760px) {
+  /* Channel rack: the name was squeezed to 0 px and the whole column scrolled away with the
+     steps. Pin the channel column on the left and give the name room. */
+  .rack-row { min-width: max-content; }
+  .rack-chan { width: 204px; min-width: 204px; position: sticky; left: 0; z-index: 3; background-color: #151925; }
+  .chan-name { min-width: 58px; }
+}
+@media (max-width: 760px) {
+  .rack-toolbar { position: sticky; left: 0; z-index: 4; }
+  /* cover the strip of steps that would peek out left of the pinned column */
+  .rack-chan::after { content: ""; position: absolute; top: -2px; bottom: -2px; right: calc(100% + 1px); width: 15px; background: #090b11; pointer-events: none; }
+}
+/* Landscape phones get the desktop layout at ~400 px tall: give editors most of the height */
+@media (max-height: 500px) and (min-width: 761px) {
+  .page-fill > .fill { min-height: max(240px, calc(var(--app-h, 100dvh) - 110px)); }
+}
