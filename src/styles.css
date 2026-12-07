@@ -745,7 +745,7 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 button, .step, .tab, .tbtn, .btn, .mini-btn, .ms-btn, .fx-chip, .tree-item, .result, .pad, .nav-item, .chip { touch-action: manipulation; }
 .pr-canvas, .velocity-lane canvas, .ae-canvas-wrap canvas, .pl-body canvas { touch-action: none; }
 body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
-.app { padding-top: env(safe-area-inset-top, 0); padding-left: env(safe-area-inset-left, 0); padding-right: env(safe-area-inset-right, 0); padding-bottom: env(safe-area-inset-bottom, 0); }
+.app { padding-top: env(safe-area-inset-top, 0); padding-left: env(safe-area-inset-left, 0); padding-right: env(safe-area-inset-right, 0); padding-bottom: calc(env(safe-area-inset-bottom, 0px) * .4); } /* the home-indicator bar needs only the bottom ~13pt of the 34pt inset; the status bar may sit beside it */
 
 /* phones: nav rail becomes a bottom tab bar, side panels hide, targets grow */
 @media (max-width: 760px) {
@@ -901,3 +901,4 @@ body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 @media (max-height: 500px) and (min-width: 761px) {
   .page-fill > .fill { min-height: max(240px, calc(var(--app-h, 100dvh) - 110px)); }
 }
+hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }

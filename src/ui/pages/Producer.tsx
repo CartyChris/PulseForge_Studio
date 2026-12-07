@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useStudio } from "../../state/store";
 import { useProducer } from "../../ai/useProducer";
+import { OnDeviceAI } from "../OnDeviceAI";
 import { GENRES, GENRE_IDS, type GenreId, type ProductionSpec } from "../../../shared/producer";
 import { NOTE_NAMES, SCALES } from "../../../shared/time";
 import { engine } from "../../engine/engine";
@@ -92,6 +93,7 @@ export function Producer() {
           the planner (your AI, or the offline producer) picks genre, tempo, key, chords, form and sounds. Then the engine writes every note in key, builds the session on real mixer tracks, and checks loudness on a test render. Every step can be undone.
         </Coach>
         <div className="grid two" style={{ padding: 16, alignItems: "start" }}>
+          <div style={{ gridColumn: "1 / -1" }}><OnDeviceAI /></div>
           {/* ── request ── */}
           <div className="card">
             <h3><Icon name="wand" /> Describe your beat</h3>

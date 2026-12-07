@@ -15,6 +15,8 @@ import { engine } from "../engine/engine";
 import { DRUM_KITS } from "../engine/kits";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
 import { DRUM_ROLES } from "../../shared/composition";
+import { ONDEVICE_ID, NANO_ID, isClientBrain, planOnDevice, useOnDevice, LOCAL_MODELS } from "./ondevice";
+import type { GenreId } from "../../shared/producer";
 
 /** Preference order for "Auto": subscriptions via CLI first, then keys, then local models. */
 const AUTO_ORDER = [
@@ -23,7 +25,25 @@ const AUTO_ORDER = [
   // free signups, then the keyless auto-chain (always configured, so AI works with no setup at all)
   "cerebras", "sambanova", "huggingface", "nvidia",
   "openai-compatible", "free-ai", "ollama", "lmstudio",
+  // in this browser: only once their model is downloaded (never starts a download on its own)
+  NANO_ID, ONDEVICE_ID,
 ];
+
+/** The two brains that run in the browser, listed beside the server ones. */
+export function clientBrains(): ProviderInfo[] {
+  const od = useOnDevice.getState();
+  const model = LOCAL_MODELS.find((m) => m.id === od.modelId);
+  return [
+    { id: ONDEVICE_ID, name: `On-device AI (${model?.name.split(" ·")[0] ?? "LFM"})`, kind: "text", capabilities: ["plan"], configured: od.phase === "ready", hasKey: false, needsKey: false, configFields: [], config: {}, tier: "local", hint: "Runs in this browser: download once on the AI Producer page" },
+    { id: NANO_ID, name: "Gemini Nano (Chrome)", kind: "text", capabilities: ["plan"], configured: od.nano === "available", hasKey: false, needsKey: false, configFields: [], config: {}, tier: "local", hint: "Chrome's built-in model (desktop Chrome)" },
+  ];
+}
+
+/** Plan with any brain: a server provider through the API, a browser brain right here. */
+async function planWith(id: string, prompt: string, catalog: string, genre?: GenreId, signal?: AbortSignal): Promise<ProductionSpec> {
+  if (isClientBrain(id)) return (await planOnDevice(id, prompt, { pinnedGenre: genre, signal })).spec;
+  return (await api.producePlan(id, prompt, catalog)).spec;
+}
 
 export type ProviderChoice = "auto" | "offline" | string;
 
@@ -80,7 +100,9 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   setAutoApply(v) { save("pf_producer_autoapply", v ? "1" : "0"); set({ autoApply: v }); },
 
   async refreshProviders() {
-    try { set({ providers: (await api.providers()).providers.filter((p) => p.kind === "text"), failed: {} }); } catch { set({ providers: [] }); }
+    let server: ProviderInfo[] = [];
+    try { server = (await api.providers()).providers.filter((p) => p.kind === "text"); } catch {}
+    set({ providers: [...server, ...clientBrains()], failed: {} });
   },
 
   resolvedProvider() {
@@ -106,7 +128,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     let last: unknown = null;
     for (const p of tries) {
       try {
-        return { spec: (await api.producePlan(p.id, prompt, catalogText())).spec, brain: p.name };
+        return { spec: await planWith(p.id, prompt, catalogText()), brain: p.name };
       } catch (e) {
         last = e;
         set({ failed: { ...get().failed, [p.id]: errText(e) } });
@@ -127,6 +149,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
 
     // Auto: try connected brains in order until one answers; remember failures for this session
     const tries = get().candidates().slice(0, MAX_AUTO_TRIES);
+    const serverTries = get().candidates().filter((p) => !isClientBrain(p.id) && !get().failed[p.id]).slice(0, 2);
     const brainNotes: string[] = [];
     let used: ProviderInfo | null = null;
     const withBrains = async <T,>(call: (id: string) => Promise<T>): Promise<T> => {
@@ -148,8 +171,13 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     };
 
     const deps: ProducerDeps = {
-      planWithAI: tries.length ? async (prompt, catalog) => withBrains(async (id) => (await api.producePlan(id, prompt, catalog)).spec) : undefined,
-      critiqueWithAI: tries.length ? async (goal, spec, metrics, summary) => withBrains(async (id) => (await api.produceCritique(id, goal, spec, metrics, summary)).critique) : undefined,
+      planWithAI: tries.length ? async (prompt, catalog) => withBrains(async (id) => planWith(id, prompt, catalog, req.overrides?.genre, controller.signal)) : undefined,
+      // a browser brain plans; the review needs a bigger model, so it uses the first server brain if there is one
+      critiqueWithAI: serverTries.length ? async (goal, spec, metrics, summary) => {
+        let last: unknown = null;
+        for (const p of serverTries) { try { return (await api.produceCritique(p.id, goal, spec, metrics, summary)).critique; } catch (e) { last = e; } }
+        throw last;
+      } : undefined,
       getProject: () => useStudio.getState().project,
       commit: (next) => useStudio.getState().update(() => next),
       dispatchMany: (cmds) => useStudio.getState().dispatchMany(cmds),
@@ -192,7 +220,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     const spec = get().run?.spec;
     if (!spec || !text.trim()) return;
     const studio = useStudio.getState();
-    const provider = get().resolvedProvider();
+    const provider = get().candidates().find((p) => !isClientBrain(p.id)) ?? null; // revisions need a server brain; else the offline reviser
     if (provider) {
       try {
         set({ running: true });
@@ -226,3 +254,10 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     }
   },
 }));
+
+// a model finishing its download (or Chrome's) makes that brain usable right away
+useOnDevice.subscribe((s, prev) => {
+  if (s.phase === prev.phase && s.nano === prev.nano && s.modelId === prev.modelId) return;
+  const { providers } = useProducer.getState();
+  useProducer.setState({ providers: [...providers.filter((p) => !isClientBrain(p.id)), ...clientBrains()] });
+});
