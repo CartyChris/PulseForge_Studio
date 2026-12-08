@@ -67,8 +67,22 @@ export function Mixer() {
   const feeding = (chanId: string) =>
     project.tracks.filter((t) => t.mixerChannelId === chanId).map((t) => t.name).join(", ");
 
+  // one-tap "duck bass under kick": finds the channels by name (Kick/808/Drums → Bass/Sub/808 bass)
+  const findCh = (re: RegExp) => project.mixer.channels.find((c) => c.kind !== "master" && re.test(c.name));
+  const kickCh = findCh(/kick|bd\b/i) ?? findCh(/drum/i);
+  const bassCh = findCh(/bass|sub/i);
+  const canDuck = !!kickCh && !!bassCh && kickCh.id !== bassCh.id;
+  const ducked = canDuck && bassCh!.sidechainFromId === kickCh!.id;
+
   return (
     <div className="mixer">
+      {canDuck && (
+        <button className={`btn sm ${ducked ? "primary" : ""}`} style={{ alignSelf: "flex-start", flex: "0 0 auto", writingMode: "vertical-rl", padding: "8px 4px" }}
+          title={ducked ? `${bassCh!.name} ducks under ${kickCh!.name}. Click to turn off.` : `Make ${bassCh!.name} duck under ${kickCh!.name} (pumping sidechain, keeps the low end clean)`}
+          onClick={() => dispatch({ type: "setSidechain", mixerChannelId: bassCh!.id, fromMixerChannelId: ducked ? null : kickCh!.id })}>
+          {ducked ? "✓ bass ducks kick" : "Duck bass ↓ kick"}
+        </button>
+      )}
       {channels.map((c) => {
         const db = meters[c.id] ?? -Infinity;
         const pct = db === -Infinity ? 0 : Math.max(0, Math.min(100, ((db + 60) / 66) * 100));
@@ -212,6 +226,20 @@ export function Mixer() {
                     <option key={x.id} value={x.id}>duck by {x.name}</option>
                   ))}
                 </select>
+                {c.sidechainFromId && (
+                  <div className="col" style={{ width: "100%", gap: 1 }} onClick={(e) => e.stopPropagation()}>
+                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Duck depth: down to ${Math.round((1 - c.sidechainDepth) * 100)}% when the source hits`}>
+                      <span className="dim" style={{ width: 22 }}>depth</span>
+                      <input type="range" style={{ flex: 1, height: 10 }} min={0.2} max={1} step={0.05} value={c.sidechainDepth}
+                        onChange={(e) => patchChannel(c.id, { sidechainDepth: Number(e.target.value) }, false)} />
+                    </label>
+                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Release: back to full in ${Math.round(c.sidechainRelease * 1000)} ms`}>
+                      <span className="dim" style={{ width: 22 }}>rel</span>
+                      <input type="range" style={{ flex: 1, height: 10 }} min={0.03} max={0.6} step={0.01} value={c.sidechainRelease}
+                        onChange={(e) => patchChannel(c.id, { sidechainRelease: Number(e.target.value) }, false)} />
+                    </label>
+                  </div>
+                )}
               </>
             )}
           </div>

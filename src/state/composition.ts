@@ -168,7 +168,7 @@ export function insertComposition(project: Project, comp: Composition, opts: Ins
   if (!trackId) {
     const mixerChannel = {
       id: newId("mx"), name: "AI Arrangement", color: "#7b6cff", kind: "track" as const,
-      volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null,
+      volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12,
     };
     const track = {
       id: newId("trk"), name: "AI Arrangement", color: "#7b6cff", kind: "pattern" as const,

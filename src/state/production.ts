@@ -76,7 +76,7 @@ export function makeEffect(type: string, params: Record<string, number>): Effect
 }
 
 function mixerChannel(name: string, color: string, kind: MixerChannel["kind"], volumeDb = 0, outputId: string | null = MASTER_ID): MixerChannel {
-  return { id: newId("mx"), name, color, kind, volumeDb, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId, sidechainFromId: null };
+  return { id: newId("mx"), name, color, kind, volumeDb, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId, sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12 };
 }
 
 function track(name: string, color: string, kind: Track["kind"], mixerChannelId: string | null): Track {
@@ -117,7 +117,7 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   const master = project.mixer.channels.find((c) => c.id === MASTER_ID)!;
   const mixer: MixerChannel[] = replace
     // a fresh session starts from a neutral master strip: never inherit the previous beat's fader/pan/sends
-    ? [{ ...master, volumeDb: 0, pan: 0, muted: false, soloed: false, sends: [], sidechainFromId: null, effects: prod.mix.master.map((e) => makeEffect(e.type, e.params)) }]
+    ? [{ ...master, volumeDb: 0, pan: 0, muted: false, soloed: false, sends: [], sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12, effects: prod.mix.master.map((e) => makeEffect(e.type, e.params)) }]
     : [...project.mixer.channels];
   const channels: Channel[] = replace ? [] : [...project.channels];
   const patterns: Pattern[] = replace ? [] : [...project.patterns];

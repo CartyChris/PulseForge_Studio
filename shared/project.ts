@@ -137,6 +137,9 @@ export const MixerChannelSchema = z.object({
   outputId: z.string().nullable().default(null),
   /** sidechain source mixer channel (used by compressor's sidechain mode) */
   sidechainFromId: z.string().nullable().default(null),
+  /** how far the channel ducks (0–1: 0.85 = down to 15%) and how fast it comes back, seconds */
+  sidechainDepth: z.number().min(0).max(1).default(0.85),
+  sidechainRelease: z.number().min(0.02).max(1).default(0.12),
 });
 export type MixerChannel = z.infer<typeof MixerChannelSchema>;
 
@@ -303,7 +306,7 @@ export function createEmptyProject(name = "Untitled", bpm = 120): Project {
     bpm,
     mixer: {
       channels: [
-        { id: MASTER_ID, name: "Master", kind: "master", color: "#e8663c", volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null },
+        { id: MASTER_ID, name: "Master", kind: "master", color: "#e8663c", volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12 },
       ],
     },
   });

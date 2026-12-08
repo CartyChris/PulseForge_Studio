@@ -77,8 +77,8 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     let duck: MixerNodes["duck"];
     if (ch.sidechainFromId) {
       const duckGain = new Tone.Gain(0); // signal-driven: follower adds (1-env)
-      const follower = new Tone.Follower(0.06);
-      const scale = new Tone.Scale(1, 0.15); // env 0..1 -> gain 1..0.15
+      const follower = new Tone.Follower(ch.sidechainRelease ?? 0.12);
+      const scale = new Tone.Scale(1, 1 - (ch.sidechainDepth ?? 0.85)); // env 0..1 -> gain 1..floor
       follower.connect(scale);
       scale.connect(duckGain.gain);
       head.connect(duckGain);

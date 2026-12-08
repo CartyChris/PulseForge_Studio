@@ -98,7 +98,7 @@ export function structuralSignature(project: Project): string {
       return [c.id, i.type, what, c.mixerChannelId];
     }),
     project.mixer.channels.map((m) => [
-      m.id, m.kind, m.outputId, m.sidechainFromId,
+      m.id, m.kind, m.outputId, m.sidechainFromId, m.sidechainFromId ? `${m.sidechainDepth}/${m.sidechainRelease}` : "",
       m.effects.map((f) => [f.id, f.type, f.enabled]),
       m.sends.map((s) => [s.toChannelId, s.preFader]),
     ]),

@@ -36,7 +36,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
     case "createTrack": {
       const mixerChannel = {
         id: newId("mx"), name: cmd.name, color: cmd.color ?? "#5a6478", kind: "track" as const,
-        volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null,
+        volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: null, sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12,
       };
       const track = {
         id: newId("trk"), name: cmd.name, color: cmd.color ?? "#5a6478", kind: cmd.kind,
@@ -200,7 +200,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
     case "createBus": {
       const bus = {
         id: newId("bus"), name: cmd.name, color: "#8a93a6", kind: "bus" as const,
-        volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: MASTER_ID, sidechainFromId: null,
+        volumeDb: 0, pan: 0, muted: false, soloed: false, effects: [], sends: [], outputId: MASTER_ID, sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12,
       };
       return { ...p, mixer: { channels: [...p.mixer.channels, bus] } };
     }
