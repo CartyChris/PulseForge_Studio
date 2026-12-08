@@ -161,12 +161,6 @@ export function ChannelRack() {
           const latest = useStudio.getState().project.patterns.at(-1);
           if (latest) select({ patternId: latest.id });
         }}>+ New</button>
-        <ShowAt min="intermediate">
-        <button className="btn small" title="Clone pattern with contents" onClick={() => {
-          const clone = { ...pattern, id: newId("pat"), name: `${pattern.name} clone`, steps: { ...pattern.steps }, notes: { ...pattern.notes } };
-          update((p) => ({ ...p, patterns: [...p.patterns, clone] }));
-          select({ patternId: clone.id });
-        }}>Clone</button>
         <button className="btn small" title="Continue: write the next pattern as an answer to this one (same groove, hats and fill varied, melody answered in key). Undo with ⌘Z." onClick={() => {
           const next = continuePattern(pattern, project.channels, Date.now(), TICKS_PER_STEP);
           update((p) => {
@@ -178,6 +172,12 @@ export function ChannelRack() {
           select({ patternId: next.id });
           toast(`“${next.name}” written. Press again for another take.`, "success");
         }}>Continue ▸</button>
+        <ShowAt min="intermediate">
+        <button className="btn small" title="Clone pattern with contents" onClick={() => {
+          const clone = { ...pattern, id: newId("pat"), name: `${pattern.name} clone`, steps: { ...pattern.steps }, notes: { ...pattern.notes } };
+          update((p) => ({ ...p, patterns: [...p.patterns, clone] }));
+          select({ patternId: clone.id });
+        }}>Clone</button>
         <button className="btn small" onClick={() => {
           const name = prompt("Pattern name", pattern.name);
           if (name) patchPattern((p) => ({ ...p, name }));
