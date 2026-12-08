@@ -1,11 +1,12 @@
 /** 🎤 Hum: sing or hum a line, get piano-roll notes (YIN pitch tracking, quantized, snapped to key). */
+import { isClaudeArtifactHost } from "../ai/claude-host";
 import { useRef, useState } from "react";
 import { useStudio } from "../state/store";
 import { humToNotes } from "../../shared/hum";
 
 const MAX_SEC = 12;
 
-export function HumButton({ channelId, patternId }: { channelId: string; patternId: string }) {
+function HumButtonInner({ channelId, patternId }: { channelId: string; patternId: string }) {
   const { project, dispatch, toast } = useStudio();
   const [rec, setRec] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
@@ -56,4 +57,9 @@ export function HumButton({ channelId, patternId }: { channelId: string; pattern
       {rec ? "■ Stop" : "🎤 Hum"}
     </button>
   );
+}
+
+/** Hidden inside a Claude artifact, whose frame refuses the microphone. */
+export function HumButton(props: { channelId: string; patternId: string }) {
+  return isClaudeArtifactHost() ? null : <HumButtonInner {...props} />;
 }

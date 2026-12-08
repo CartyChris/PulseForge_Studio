@@ -1,11 +1,12 @@
 /** On-device AI card: download a small model into this browser, or use Chrome's Gemini Nano. */
+import { isClaudeArtifactHost } from "../ai/claude-host";
 import { useEffect } from "react";
 import { useOnDevice, LOCAL_MODELS, ensureLocalModel, refreshCached, removeCached, nanoCheck, nanoDownload, nanoSupport, ONDEVICE_ID, NANO_ID, isPhone } from "../ai/ondevice";
 import { useProducer } from "../ai/useProducer";
 import { useStudio } from "../state/store";
 import { Icon } from "./shell/Icons";
 
-export function OnDeviceAI() {
+function OnDeviceAIInner() {
   const s = useOnDevice();
   const p = useProducer();
   const toast = useStudio((x) => x.toast);
@@ -63,3 +64,8 @@ export function OnDeviceAI() {
   );
 }
 
+
+/** Hidden inside a Claude artifact: it may not download model weights from other hosts, and Claude is the brain there. */
+export function OnDeviceAI() {
+  return isClaudeArtifactHost() ? null : <OnDeviceAIInner />;
+}

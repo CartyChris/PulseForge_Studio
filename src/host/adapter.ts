@@ -3,6 +3,7 @@
  * future host (the AI OS) may supply. StandaloneHostAdapter is the browser
  * implementation; integrations/aios-adapter holds the documented future stub.
  */
+import { isClaudeArtifactHost, getDownloads } from "../ai/claude-host";
 export interface HostEnvironment {
   hostName: string;
   hostVersion: string;
@@ -86,6 +87,16 @@ export class StandaloneHostAdapter implements HostPlatformAdapter {
   }
 
   async exportFiles(files: ExportedFile[]): Promise<void> {
+    // Claude artifact frames block <a download>; the platform's downloads capability saves instead
+    if (isClaudeArtifactHost()) {
+      const dl = await getDownloads();
+      if (!dl) throw new Error("Downloads aren't available in this view");
+      for (const f of files) {
+        const data = f.data instanceof Blob ? f.data : new Blob([f.data], { type: f.mime });
+        await dl.save({ filename: f.name, data });
+      }
+      return;
+    }
     for (const f of files) {
       const blob = f.data instanceof Blob ? f.data : new Blob([f.data], { type: f.mime });
       const url = URL.createObjectURL(blob);

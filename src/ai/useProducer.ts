@@ -3,6 +3,7 @@
  * project store, the offline renderer, the live sound catalog and whichever AI is connected.
  * Module-level store so a run survives page navigation (start on Home, watch on Producer).
  */
+import { CLAUDE_SUB_ID } from "./claude-host";
 import { create } from "zustand";
 import { useStudio } from "../state/store";
 import { api, type ProviderInfo } from "../api";
@@ -20,6 +21,7 @@ import type { GenreId } from "../../shared/producer";
 
 /** Preference order for "Auto": subscriptions via CLI first, then keys, then local models. */
 const AUTO_ORDER = [
+  CLAUDE_SUB_ID, // only exists inside the Claude artifact: the viewer's own subscription
   "cli-claude", "cli-codex", "cli-kimi", "cli-grok", "anthropic", "openai", "openrouter", "gemini", "xai",
   "zai-coding", "kimi-coding", "moonshot", "zai", "deepseek", "mistral", "groq", "together", "anthropic-compatible",
   // free signups, then the keyless auto-chain (always configured, so AI works with no setup at all)

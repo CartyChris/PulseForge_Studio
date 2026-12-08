@@ -1,4 +1,5 @@
 /** Typed client for the PulseForge backend. All AI traffic goes through here. */
+import { isClaudeArtifactHost, artifactCall } from "./ai/claude-host";
 import type { Composition } from "../shared/composition";
 import type { EditPlan } from "../shared/commands";
 
@@ -68,11 +69,14 @@ const b64 = (o: unknown) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))
 export let serverMode: "local" | "serverless" = "local";
 let modeKnown: Promise<void> | null = null;
 export function detectServerMode(): Promise<void> {
+  if (isClaudeArtifactHost()) { modeKnown ??= Promise.resolve(); return modeKnown; }
   modeKnown ??= fetch("/api/health").then((r) => r.json()).then((h: { mode?: string }) => { serverMode = h.mode === "serverless" ? "serverless" : "local"; }).catch(() => {});
   return modeKnown;
 }
 
 async function call<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+  // inside a Claude artifact there is no server: AI routes run on the viewer's Claude plan
+  if (isClaudeArtifactHost()) return artifactCall<T>(path, body);
   await detectServerMode();
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -149,6 +153,7 @@ export const api = {
 
 /** Subscribe to backend SSE job updates. Returns unsubscribe. */
 export function subscribeJobs(onJob: (job: JobInfo) => void): () => void {
+  if (isClaudeArtifactHost()) return () => {};
   const es = new EventSource("/api/events");
   es.addEventListener("job", (e) => {
     try {
