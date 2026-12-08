@@ -1,5 +1,6 @@
 /** Piano Roll: canvas note editor — draw/select/drag/resize, velocity lane, scale
  * highlighting, chord stamp, arpeggiate, quantize/humanize/legato, ghost notes, MIDI I/O. */
+import { HumButton } from "./HumButton";
 import { NoteBrainButtons } from "./BeatBrain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canvasTheme, rgba } from "./theme";
@@ -453,6 +454,7 @@ export function PianoRoll() {
           {Object.keys(SCALES).map((s) => <option key={s}>{s}</option>)}
         </select>
         <NoteBrainButtons channelId={channel.id} patternId={pattern.id} />
+        <HumButton channelId={channel.id} patternId={pattern.id} />
         <button className="btn small" onClick={actions.quantize} title="Quantize to step grid">Quantize</button>
         <button className="btn small" onClick={actions.duplicate} title="Duplicate selection (⌘D)">Dup</button>
         <button className="btn small" onClick={() => editTargets((n) => ({ ...n, pitch: clamp(n.pitch + 12, 0, 127) }))} title="Octave up">+8va</button>
