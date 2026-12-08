@@ -53,6 +53,7 @@ export function MixPage() {
   const { project, update, dispatchMany, toast } = useStudio();
   const [busy, setBusy] = useState(false);
   const [metrics, setMetrics] = useState<MixMetrics | null>(null);
+  const [why, setWhy] = useState<{ notes: string[]; target: number; at: number } | null>(null);
   const byName = (re: RegExp) => project.mixer.channels.filter((c) => c.kind !== "master" && re.test(c.name));
   const master = project.mixer.channels.find((c) => c.id === MASTER_ID)!;
   const nudge = (chs: MixerChannel[], delta: number) => {
@@ -74,7 +75,9 @@ export function MixPage() {
       const m = mixMetrics(r.channelData, r.sampleRate);
       setMetrics(m);
       const genre = ((project.ui as { production?: { genre?: GenreId } }).production?.genre) ?? "trap";
-      const { commands, notes } = autoMixCommands(project, m, loudnessTarget({ genre }));
+      const target = loudnessTarget({ genre });
+      const { commands, notes } = autoMixCommands(project, m, target);
+      setWhy({ notes: commands.length ? notes : [m.lufs <= -69 ? "Nothing audible to measure yet." : `Already within range of the ${target} LUFS target for ${genre}, so nothing was changed.`], target, at: Date.now() });
       if (!commands.length) toast(m.lufs <= -69 ? "Nothing audible to measure — add some sounds first" : `Mix measures ≈${m.lufs} LUFS — already in a good place`, "success");
       else if (dispatchMany(commands)) toast(`${notes.join(" · ")} (undo with ⌘Z)`, "success");
     } catch (e) {
@@ -108,7 +111,23 @@ export function MixPage() {
           <Macro label="Space" hint="Reverb & delay returns" channels={byName(/^(reverb|delay)\b/i)} onChange={(d) => nudge(byName(/^(reverb|delay)\b/i), d)} />
         </div>
         {metrics && (
-          <p className="small dim mono" style={{ margin: "8px 16px 0" }}>Measured: ≈{metrics.lufs} LUFS · peak {metrics.peakDb} dBFS · low {(metrics.low * 100).toFixed(0)}% · mid {(metrics.mid * 100).toFixed(0)}% · high {(metrics.high * 100).toFixed(0)}%</p>
+          <div className="card" style={{ margin: "10px 14px 0", padding: "10px 12px" }} aria-live="polite">
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
+              <b className="small">Why Auto-mix did this</b>
+              <span className="small dim mono">≈{metrics.lufs} LUFS{why ? ` → target ${why.target}` : ""} · peak {metrics.peakDb} dBFS</span>
+              <div className="spacer" />
+              <button className="mini-btn" onClick={() => { setMetrics(null); setWhy(null); }} title="Hide this panel">✕</button>
+            </div>
+            {why && <ul className="small" style={{ margin: "6px 0 8px", paddingLeft: 18 }}>{why.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            <div className="row" style={{ gap: 8 }} title="Share of energy in each band of the measured section. A rough guide: modern hip-hop and EDM sit bass-heavy, acoustic styles flatter.">
+              {([["Low", metrics.low], ["Mid", metrics.mid], ["High", metrics.high]] as const).map(([label, v]) => (
+                <div key={label} style={{ flex: 1 }}>
+                  <div className="small dim" style={{ display: "flex", justifyContent: "space-between" }}><span>{label}</span><span className="mono">{Math.round(v * 100)}%</span></div>
+                  <div style={{ height: 6, background: "var(--bg2)", borderRadius: 3 }}><div style={{ width: `${Math.round(v * 100)}%`, height: "100%", borderRadius: 3, background: "var(--ember)" }} /></div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
         <div style={{ flex: 1, minHeight: 0 }}><Mixer /></div>
       </div>
