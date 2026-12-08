@@ -1,4 +1,5 @@
 /** Project menu: new/templates, open, save as, duplicate, portable import/export, WAV/MIDI export. */
+import { sessionSheet } from "../../shared/session-sheet";
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
@@ -101,6 +102,13 @@ export function ProjectMenu() {
             {item("Export Pattern MIDI (.mid)", async () => {
               try { await exportMidi(project); toast("MIDI exported", "success"); }
               catch (e) { toast(String(e), "error"); }
+            })}
+            {item("Export Session Sheet with comments (.md)", async () => {
+              try {
+                const md = sessionSheet(project, { exportedFile: `${project.name}.wav` });
+                await getHost().exportFiles([{ name: `${project.name} - session sheet.md`, mime: "text/markdown", data: new Blob([md], { type: "text/markdown" }) }]);
+                toast("Session sheet exported: send it with your WAV so collaborators can comment by bar and time", "success");
+              } catch (e) { toast(String(e), "error"); }
             })}
           </div>
         </div>
