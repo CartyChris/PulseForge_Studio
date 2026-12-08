@@ -61,7 +61,7 @@ export function InstrumentEditor() {
               const name = prompt("Preset name?", `${channel.name} patch`);
               if (!name) return;
               const next = [...userPresets.filter((u) => u.name !== name), { name, engineId: inst.synthId, params: { ...inst.params } }];
-              await idb.put("kv", next, USER_PRESETS_KEY);
+              await idb.put("kv", next, USER_PRESETS_KEY); window.dispatchEvent(new Event("pf-user-presets"));
               setUserPresets(next);
               toast(`Preset "${name}" saved`, "success");
             }}>Save Preset</button>

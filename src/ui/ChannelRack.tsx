@@ -1,5 +1,6 @@
 /** Channel Rack: FL-style step sequencer — steps, velocity, probability, micro-timing,
  * swing, euclidean/random/humanize generators, pattern management. */
+import { continuePattern } from "../../shared/continue-pattern";
 import { useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
 import { useStudio, usePlayhead } from "../state/store";
@@ -166,6 +167,17 @@ export function ChannelRack() {
           update((p) => ({ ...p, patterns: [...p.patterns, clone] }));
           select({ patternId: clone.id });
         }}>Clone</button>
+        <button className="btn small" title="Continue: write the next pattern as an answer to this one (same groove, hats and fill varied, melody answered in key). Undo with ⌘Z." onClick={() => {
+          const next = continuePattern(pattern, project.channels, Date.now(), TICKS_PER_STEP);
+          update((p) => {
+            const at = p.patterns.findIndex((x) => x.id === pattern.id);
+            const list = [...p.patterns];
+            list.splice(at + 1, 0, next);
+            return { ...p, patterns: list };
+          });
+          select({ patternId: next.id });
+          toast(`“${next.name}” written. Press again for another take.`, "success");
+        }}>Continue ▸</button>
         <button className="btn small" onClick={() => {
           const name = prompt("Pattern name", pattern.name);
           if (name) patchPattern((p) => ({ ...p, name }));

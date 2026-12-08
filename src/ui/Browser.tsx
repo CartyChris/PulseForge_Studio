@@ -1,6 +1,7 @@
 /** Left browser: drum kits, factory sounds, instruments, patterns, project assets,
  * audio import and sample-pack import (folder/ZIP via backend safety checks). */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { idb } from "../storage/db";
 import { useStudio } from "../state/store";
 import { DRUM_KITS } from "../engine/kits";
 import { FACTORY_SAMPLES } from "../engine/kits";
@@ -15,6 +16,14 @@ export function Browser() {
   const { project, selection, select, update, addAsset, dispatch, toast, setTab } = useStudio();
   const [open, setOpen] = useState<Record<string, boolean>>({ kits: true, assets: true });
   const [query, setQuery] = useState("");
+  // presets saved from the Instrument Editor ("Save preset") — listed here so they are one tap away
+  const [userPresets, setUserPresets] = useState<{ name: string; engineId: string; params: Record<string, number> }[]>([]);
+  useEffect(() => {
+    const load = () => idb.get<typeof userPresets>("kv", "userPresets").then((v) => setUserPresets(v ?? [])).catch(() => {});
+    load();
+    window.addEventListener("pf-user-presets", load);
+    return () => window.removeEventListener("pf-user-presets", load);
+  }, []);
   const [importing, setImporting] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
 
@@ -185,6 +194,23 @@ export function Browser() {
             </div>
           ))}
         </div>
+
+        {userPresets.length > 0 && (
+          <div className="tree-group">
+            <div className="tree-title" onClick={() => toggle("mypresets")}>{open.mypresets === false ? "▸" : "▾"} My presets ({userPresets.length})</div>
+            {open.mypresets !== false && userPresets.filter((p) => !q || p.name.toLowerCase().includes(q)).map((p) => (
+              <div key={`${p.engineId}:${p.name}`} className="tree-item" title={`${p.name} — your saved ${p.engineId} preset`}>
+                <span>★ {p.name}</span>
+                <span className="actions">
+                  <button className="mini-btn" onClick={() => {
+                    dispatch({ type: "createChannel", name: p.name, instrument: { type: "synth", synthId: p.engineId, presetId: `user:${p.name}`, params: p.params } });
+                    toast(`${p.name} added — open Piano Roll to play it`, "success");
+                  }}>+rack</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="tree-group">
           <div className="tree-title" onClick={() => toggle("patterns")}>{open.patterns ? "▾" : "▸"} Patterns</div>
