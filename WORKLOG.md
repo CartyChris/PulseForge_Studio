@@ -408,3 +408,22 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - Verify: typecheck ✓ · lint ✓ · 452 tests ✓ (serverless suite run outside the sandbox) · build ✓ ·
   browser: screenshot scenario passes bar 9, loop kept when starting inside, 0 console errors.
 
+
+## 2026-12-08: Astra upgrades, on-device AI, Claude Artifact edition
+- Mobile: iPhone home-screen bottom inset cut to 40% of the safe-area (gap more than halved).
+- On-device AI: LFM2.5-350M / 1.2B and LFM3-1.7B via wllama (WebGPU → CPU), plus Chrome Gemini Nano.
+  Output is schema-constrained and clamped to the genre templates (`shared/local-plan.ts`, 10 tests).
+- Mixer: sidechain depth and release per channel; one-tap "Duck bass ↓ kick".
+- Beat: "Continue ▸" writes an answer pattern (kick kept, hats varied, fill, melody answered in key;
+  `shared/continue-pattern.ts`, 6 tests). Browser lists your saved instrument presets.
+- Piano Roll: 🎤 Hum to melody (YIN pitch tracking, quantized and key-snapped; `shared/hum.ts`, 4 tests).
+- Mix: persistent "Why Auto-mix did this" panel with band balance.
+- Project menu: Export Session Sheet (.md) with timestamped marker comments, arrangement, notes and mix.
+- Claude Artifact edition (`src/ai/claude-host.ts`): inside a Claude artifact, the AI routes run on the
+  viewer's own Claude plan via the `sample` capability (Opus 5.5 / Sonnet 5.5 / Haiku 5.5 / Fable 5.2),
+  using the server's own prompts, JSON repair and validators. Exports use the `downloads` capability.
+  Build with `npx vite build --base ./`; publish without public/samples (sampled pianos/strings fall
+  back to synth voices there) or the PWA icons/manifest. Server-only features (AI audio generation,
+  stem separation, pack downloads) say so instead of failing silently.
+- Verify: typecheck ✓ · lint ✓ · 494 tests ✓ · build ✓ · artifact build booted with a stubbed
+  `window.claude`: full beat produced on the chosen model, export saved through downloads, 0 console errors.
