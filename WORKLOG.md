@@ -427,3 +427,11 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
   stem separation, pack downloads) say so instead of failing silently.
 - Verify: typecheck ✓ · lint ✓ · 494 tests ✓ · build ✓ · artifact build booted with a stubbed
   `window.claude`: full beat produced on the chosen model, export saved through downloads, 0 console errors.
+
+## 2026-12-11: Choose the AI and model anywhere; your own .gguf on the device; app-like touch
+- One "Choose your AI" sheet, opened from the status bar, Home, AI Producer, AI Chat, Sample, Connections and the command palette. Provider and model together, with search across every connected provider's live model list. Ollama models show size, parameters, quantization and an in-memory dot, with Load/Unload. Typed model ids work too. AI Chat now shares that choice.
+- With no model chosen, Ollama never starts a model over 10 GB by itself (a 35B model pulled last used to be the default).
+- Hosted / iPhone app: add your own .gguf (file or link). It is stored in this browser (OPFS), then Load / Unload / Delete, with context-size and CPU-only options and a fit warning for phones. The engine (wllama) is cached so it works offline once loaded. Engine errors now say what happened (memory vs. engine) and free the dead worker.
+- Sound Lab: model and voice pickers for ElevenLabs / Fish Audio.
+- Phones: no pinch or double-tap zoom, and a sideways drag moves only the strip under the finger, never the whole app.
+- Verified: Chromium end-to-end with a synthetic GGUF (add, store, load on GPU, plan, unload, reload, reject non-GGUF, delete); iOS 27 simulator Safari (no pinch zoom, no page slide). Not verified: a real .gguf on a real iPhone.

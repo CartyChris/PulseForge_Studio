@@ -82,12 +82,18 @@ export function installViewportFix(): () => void {
   };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(apply); };
   apply();
+  // iOS Safari (outside the home-screen app) ignores user-scalable=no; its own pinch events can be refused
+  const noZoom = (e: Event) => e.preventDefault();
+  document.addEventListener("gesturestart", noZoom);
+  document.addEventListener("gesturechange", noZoom);
   window.addEventListener("resize", schedule);
   window.addEventListener("orientationchange", schedule);
   window.visualViewport?.addEventListener("resize", schedule);
   // iOS settles the viewport a moment after launch and after rotation.
   const t1 = setTimeout(apply, 300), t2 = setTimeout(apply, 1200);
   return () => {
+    document.removeEventListener("gesturestart", noZoom);
+    document.removeEventListener("gesturechange", noZoom);
     window.removeEventListener("resize", schedule);
     window.removeEventListener("orientationchange", schedule);
     window.visualViewport?.removeEventListener("resize", schedule);
