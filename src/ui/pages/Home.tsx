@@ -9,6 +9,7 @@ import { backUpEverything } from "../backup-actions";
 import { importBackup } from "../../storage/backup";
 import { ensureProjectAssetsLoaded } from "../../audio/assets";
 import { engine } from "../../engine/engine";
+import { BrainButton } from "../BrainPicker";
 import { Icon } from "../shell/Icons";
 import { LevelSwitch, LEVEL_INFO, ShowAt, useAi, AiSwitch } from "../shell/Level";
 import { VizBackdrop } from "../viz/LiveVisuals";
@@ -96,10 +97,8 @@ function AiHome() {
           <div className="idea-row">
             {IDEAS.slice(0, level === "beginner" ? 6 : 8).map((i) => <button key={i} className="chip" onClick={() => setPrompt(i)}>{i}</button>)}
           </div>
-          <p className="small" style={{ margin: "14px 0 0" }}>
-            {provider
-              ? <><span className="pill ai"><Icon name="bolt" size={12} /> {provider.name}</span> plans your beats. </>
-              : <><span className="pill">Offline producer</span> No AI needed. Connect a subscription or key for smarter plans. </>}
+          <p className="small row wrap" style={{ margin: "14px 0 0", gap: 6 }}>
+            <BrainButton /> <span className="dim">{provider ? "plans your beats." : "No AI needed. Pick one for smarter plans."}</span>
             <button className="btn small ghost" onClick={() => setTab("connections")}><Icon name="plug" size={13} /> {connected ? `${connected} connected` : "Connect AI"}</button>
           </p>
         </section>

@@ -8,6 +8,8 @@ import { base64ToArrayBuffer } from "../audio/base64";
 import { renderRegionToChannelData } from "../audio/export";
 import { assetFromChannelData } from "../audio/assets";
 import { ProviderSetup } from "./AIAssistant";
+import { AudioModelPicker } from "./BrainPicker";
+import { useModels } from "../ai/models";
 import { StemExtractor } from "./StemExtractor";
 
 const KIND_PRESETS = [
@@ -31,6 +33,8 @@ export function SoundLab() {
   const [kind, setKind] = useState<"sound" | "music" | "speech">("sound");
   const [jobs, setJobs] = useState<JobInfo[]>([]);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [voice, setVoice] = useState("");
+  const chosen = useModels((s) => s.chosen);
   const [imported, setImported] = useState<Record<string, string>>({}); // jobId -> assetId
 
   useEffect(() => {
@@ -59,7 +63,7 @@ export function SoundLab() {
     if (!prompt.trim()) return;
     try {
       setFlags({ cloudActive: true });
-      const r = await api.generateSound(provider.id, prompt.trim(), duration, kind);
+      const r = await api.generateSound(provider.id, prompt.trim(), duration, kind, chosen[`${provider.id}:${kind}`], voice || undefined);
       if (r.audioBase64) {
         // hosted build: the audio came back inline, so save it straight into this browser's library
         const asset = await importAudioData(`AI ${prompt.trim().slice(0, 32)}`, base64ToArrayBuffer(r.audioBase64), "ai", {
@@ -141,8 +145,8 @@ export function SoundLab() {
               <button key={label} className="btn small" onClick={() => { setPrompt(pr); setKind(k); setDuration(d); }}>{label}</button>
             ))}
           </div>
-          <div className="row">
-            <select className="sel" value={providerId} onChange={(e) => setProviderId(e.target.value)} aria-label="Audio provider">
+          <div className="row wrap">
+            <select className="sel" value={providerId} onChange={(e) => { setProviderId(e.target.value); setVoice(""); }} aria-label="Audio provider">
               <option value="">— audio provider —</option>
               {audioProviders.map((p) => <option key={p.id} value={p.id}>{p.name}{p.configured ? " ✓" : ""}</option>)}
             </select>
@@ -153,7 +157,8 @@ export function SoundLab() {
             </select>
             <input className="num-input" type="number" min={0.5} max={120} value={duration} onChange={(e) => setDuration(Number(e.target.value))} title="Duration (seconds)" />
             <span className="dim small">sec</span>
-            <button className="btn small" onClick={() => setSetupOpen(true)}>⚙</button>
+            {provider && provider.kind === "audio" && <AudioModelPicker provider={provider} kind={kind} voice={voice} onVoice={setVoice} />}
+            <button className="btn small" onClick={() => setSetupOpen(true)} aria-label="Set up audio providers">⚙</button>
           </div>
           <div className="row" style={{ marginTop: 8 }}>
             <textarea style={{ flex: 1, minHeight: 44 }} className="search-box" placeholder="Describe the sound…" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
@@ -190,7 +195,7 @@ export function SoundLab() {
                 <button className="btn small danger" onClick={() => api.cancelJob(job.id).catch(() => {})}>Cancel</button>
               )}
               {job.status === "failed" && (
-                <button className="btn small" onClick={() => api.generateSound(job.providerId, job.prompt, job.durationSec ?? 5, "sound").then(() => toast("Retrying…"))}>Retry</button>
+                <button className="btn small" onClick={() => api.generateSound(job.providerId, job.prompt, job.durationSec ?? 5, (["sound", "music", "speech"] as const).find((k) => job.kind.includes(k)) ?? "sound", job.model || undefined).then(() => toast("Retrying…"))}>Retry</button>
               )}
               {job.status === "completed" && job.assetId && (
                 <>

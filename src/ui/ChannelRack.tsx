@@ -1,5 +1,6 @@
 /** Channel Rack: FL-style step sequencer — steps, velocity, probability, micro-timing,
  * swing, euclidean/random/humanize generators, pattern management. */
+import { useChatDraft } from "../ai/chat-draft";
 import { continuePattern } from "../../shared/continue-pattern";
 import { useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
@@ -224,10 +225,7 @@ export function ChannelRack() {
               .filter(Boolean)
               .join("; ");
             setTab("ai-assistant");
-            // assistant listens for this event and prefills its prompt box
-            setTimeout(() => window.dispatchEvent(new CustomEvent("pf-ai-prefill", {
-              detail: `Continue this ${pattern.lengthSteps}-step drum pattern with a complementary variation as a new pattern. Current pattern "${pattern.name}" (${project.bpm} BPM): ${desc || "empty"}`,
-            })), 50);
+            useChatDraft.setState({ mode: "edit", text: `Continue this ${pattern.lengthSteps}-step drum pattern with a complementary variation as a new pattern. Current pattern "${pattern.name}" (${project.bpm} BPM): ${desc || "empty"}` });
           }}>AI ▸ Continue</button></AiOnly>
         </MoreTools>
         <div className="spacer" />

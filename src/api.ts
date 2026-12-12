@@ -1,7 +1,13 @@
 /** Typed client for the PulseForge backend. All AI traffic goes through here. */
 import { isClaudeArtifactHost, artifactCall } from "./ai/claude-host";
+import { withChosenModel } from "./ai/model-choice";
+import { runAiRoute, type PageChat } from "./ai/ai-routes";
+import { isLocalServer, localServerChat, localServerModels, localServerOn } from "./ai/local-servers";
+import type { ModelInfo, ModelList } from "../server/models";
 import type { Composition } from "../shared/composition";
 import type { EditPlan } from "../shared/commands";
+
+export type { ModelInfo, ModelList };
 
 export interface ProviderInfo {
   id: string;
@@ -74,10 +80,28 @@ export function detectServerMode(): Promise<void> {
   return modeKnown;
 }
 
+/** True when this page reaches the model server itself: the hosted app with your own Ollama / LM Studio. */
+export const isPageLocal = (id: string): boolean => serverMode === "serverless" && isLocalServer(id);
+
+/** AI that runs in (or is called from) this page rather than through our server. */
+async function pageChat(providerId: string): Promise<PageChat | null> {
+  if (isPageLocal(providerId)) return (req) => localServerChat(providerId as "ollama", req);
+  if (providerId === "ondevice" || providerId === "chrome-nano") return (await import("./ai/ondevice")).onDeviceChat(providerId);
+  return null;
+}
+
 async function call<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
   // inside a Claude artifact there is no server: AI routes run on the viewer's Claude plan
   if (isClaudeArtifactHost()) return artifactCall<T>(path, body);
   await detectServerMode();
+  if (path.startsWith("/ai/")) {
+    body = withChosenModel(body);
+    const chat = await pageChat(String((body as { providerId?: unknown } | undefined)?.providerId ?? ""));
+    if (chat) {
+      const r = await runAiRoute(path, body, chat);
+      if (r !== undefined) return r as T;
+    }
+  }
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   if (serverMode === "serverless") {
@@ -101,8 +125,36 @@ export interface ConnectionsReport {
 
 export const api = {
   health: () => call<{ ok: boolean; mode?: string; version?: string }>("/health"),
-  providers: () => call<{ providers: ProviderInfo[] }>("/providers"),
-  testProvider: (providerId: string) => call<{ ok: boolean; message: string; models?: string[] }>("/providers/test", { providerId }),
+  providers: async () => {
+    const r = await call<{ providers: ProviderInfo[] }>("/providers");
+    // hosted: your own Ollama / LM Studio count as connected only once you've pointed this page at one
+    return serverMode === "serverless" ? { providers: r.providers.map((p) => (isLocalServer(p.id) ? { ...p, configured: localServerOn(p.id), tier: "local" as const } : p)) } : r;
+  },
+  testProvider: async (providerId: string): Promise<{ ok: boolean; message: string; models?: string[] }> => {
+    await detectServerMode();
+    if (isLocalServer(providerId) && isPageLocal(providerId)) {
+      try {
+        const models = (await localServerModels(providerId)).map((m) => m.id);
+        return { ok: models.length > 0, message: models.length ? `Connected · ${models.length} models` : "Connected, but it has no models yet", models };
+      } catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    }
+    return call("/providers/test", { providerId });
+  },
+  /** Models you can pick for a provider (live where possible). */
+  providerModels: async (providerId: string): Promise<ModelList> => {
+    await detectServerMode();
+    if (isLocalServer(providerId) && isPageLocal(providerId)) {
+      if (!localServerOn(providerId)) return { models: [], source: "suggested", message: "Not connected yet" };
+      return { models: await localServerModels(providerId), source: "live" };
+    }
+    return call<ModelList>(`/providers/${encodeURIComponent(providerId)}/models`);
+  },
+  voices: (providerId: string) => call<{ voices: Array<{ id: string; name: string; note?: string }> }>(`/providers/${encodeURIComponent(providerId)}/voices`),
+  setOllamaLoaded: async (model: string, loaded: boolean): Promise<void> => {
+    await detectServerMode();
+    if (isPageLocal("ollama")) return (await import("./ai/local-servers")).localServerLoad(model, loaded);
+    await call("/ollama/load", { model, loaded });
+  },
   setSecret: async (providerId: string, apiKey: string) => {
     await detectServerMode();
     if (serverMode === "serverless") { byok.setKey(providerId, apiKey); return { ok: true }; }
@@ -137,9 +189,9 @@ export const api = {
     call<{ text: string }>("/ai/analyze-project", { providerId, prompt, context, model }),
   analyzeAudio: (providerId: string, prompt: string, features: string, audioBase64?: string, audioMime?: string, model?: string) =>
     call<{ text: string; audioWasSent: boolean }>("/ai/analyze-audio", { providerId, prompt, features, audioBase64, audioMime, model }),
-  generateSound: (providerId: string, prompt: string, durationSec: number, kind: "sound" | "music" | "speech", model?: string) =>
+  generateSound: (providerId: string, prompt: string, durationSec: number, kind: "sound" | "music" | "speech", model?: string, voiceId?: string) =>
     // the hosted build answers synchronously with the audio inline (no server-side asset store)
-    call<{ job: JobInfo; audioBase64?: string; mime?: string }>("/ai/generate-sound", { providerId, prompt, durationSec, kind, model }),
+    call<{ job: JobInfo; audioBase64?: string; mime?: string }>("/ai/generate-sound", { providerId, prompt, durationSec, kind, model, voiceId }),
   separateStems: (providerId: string, audioBase64: string, audioMime: string, sourceName: string) =>
     call<{ job: JobInfo }>("/ai/separate-stems", { providerId, audioBase64, audioMime, sourceName }),
   jobs: () => call<{ jobs: JobInfo[] }>("/jobs"),

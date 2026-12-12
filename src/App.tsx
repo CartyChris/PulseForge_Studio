@@ -10,6 +10,7 @@ import { CommandPalette } from "./ui/CommandPalette";
 import { NavRail, NAV, visibleNav, levelNav, useNavCustom } from "./ui/shell/NavRail";
 import { AmbientGlow } from "./ui/viz/LiveVisuals";
 import { Icon } from "./ui/shell/Icons";
+import { BrainPicker } from "./ui/BrainPicker";
 import { PageFrame, StatusBar, Onboarding, HelpSheet } from "./ui/shell/Chrome";
 import { Home } from "./ui/pages/Home";
 import { BeatPage } from "./ui/pages/Beat";
@@ -320,6 +321,7 @@ export function App() {
 
       {paletteOpen && <CommandPalette />}
       <HelpSheet />
+      {aiEnabled && <BrainPicker />}
       <Onboarding />
 
       <div className="toasts" role="status" aria-live="polite">

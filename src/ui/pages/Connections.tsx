@@ -8,6 +8,9 @@ import { getHost } from "../../host/adapter";
 import { Icon } from "../shell/Icons";
 import { Coach, ShowAt } from "../shell/Level";
 import { ProviderSetup } from "../AIAssistant";
+import { BrainButton } from "../BrainPicker";
+import { OnDeviceAI } from "../OnDeviceAI";
+import { useModels, modelLabel } from "../../ai/models";
 
 const LOGIN_HINT: Record<string, string> = {
   "cli-claude": "Run `claude` in Terminal and use /login once.",
@@ -76,7 +79,14 @@ export function Connections() {
     void refresh();
   };
 
-  const use = (id: string, name: string) => { producer.setChoice(id); toast(`The AI Producer now uses ${name}`, "success"); };
+  const { pick, chosen, setOpen } = useModels();
+  const use = (id: string, name: string) => { pick(id); toast(`AI features now use ${name}`, "success"); };
+  /** "Model: …" beside each connected provider; opens the picker on it. */
+  const model = (id: string, always = true) => {
+    const p = providers.find((x) => x.id === id);
+    if (!p || (!p.configured && !always)) return null;
+    return <button className="btn small ghost" title="Choose the model" onClick={() => { if (producer.choice !== id) pick(id); setOpen(true); }}>{modelLabel(p, chosen) || "Default model"} <Icon name="chevronDown" size={12} /></button>;
+  };
   const status = (id: string) => {
     const t = tests[id];
     if (t === "testing") return <span className="pill">testing…</span>;
@@ -95,7 +105,7 @@ export function Connections() {
         <h1><Icon name="plug" /> Connections</h1>
         <span className="sub">{mode === "local" ? "Use the AI subscriptions and keys you already have." : "Hosted version: bring your own key (stored only in this browser)."}</span>
         <div className="spacer" />
-        <span className="small dim">AI Producer uses: <b>{producer.resolvedProvider()?.name ?? "Offline producer"}</b></span>
+        <BrainButton label="Using" />
         <button className="btn small" onClick={async () => { if (mode === "local") await api.connectionsRescan().catch(() => {}); await refresh(); }}><Icon name="loop" size={13} /> Rescan</button>
       </div>
       <div className="fill page">
@@ -120,6 +130,7 @@ export function Connections() {
                     <div className="meta">{c.installed ? c.path : `Install the ${c.binary} CLI to use your subscription`}{tests[c.id] && tests[c.id] !== "testing" && !(tests[c.id] as { ok: boolean }).ok ? ` — ${(tests[c.id] as { message: string }).message.slice(0, 140)} ${LOGIN_HINT[c.id] ?? ""}` : !tests[c.id] && producer.failed[c.id] ? ` — ${producer.failed[c.id]!.slice(0, 180)}` : ""}</div>
                   </div>
                   {c.installed && c.supported && <>
+                    {model(c.id)}
                     <button className="btn small" onClick={() => test(c.id)}>Test</button>
                     <button className="btn small primary" onClick={() => use(c.id, c.name)}>Use</button>
                   </>}
@@ -129,7 +140,8 @@ export function Connections() {
           ) : (
             <div className="card">
               <h3><Icon name="terminal" /> AI subscriptions (desktop app)</h3>
-              <p className="small dim" style={{ margin: 0 }}>Using your Claude, Codex, Kimi or Grok subscriptions through their CLIs needs the PulseForge Mac app, which runs them on your machine. In this hosted version, use an API key or OpenRouter sign-in below.</p>
+              <p className="small dim" style={{ margin: 0 }}>Using your Claude, Codex, Kimi or Grok subscriptions through their CLIs needs the PulseForge Mac app, which runs them on your machine. In this hosted version, use an API key or OpenRouter sign-in below, run a model <b>on this device</b>, or point it at the Ollama on your own computer.</p>
+              <button className="btn small" style={{ marginTop: 10 }} onClick={() => setOpen(true)}><Icon name="bolt" size={13} /> Connect Ollama or LM Studio</button>
             </div>
           )}
 
@@ -140,7 +152,7 @@ export function Connections() {
               <div className="grow"><div className="title">OpenRouter {providers.find((p) => p.id === "openrouter")?.configured && <span className="pill ok">connected</span>}</div>
                 <div className="meta">One login gives you hundreds of models (Claude, GPT, Gemini, Grok, Kimi, GLM, DeepSeek…) on one bill. Uses OAuth (PKCE), so you never copy a key.</div></div>
               <button className="btn small primary" disabled={busy} onClick={connectOpenRouter}>{busy ? "Waiting…" : "Connect with OpenRouter"}</button>
-              {providers.find((p) => p.id === "openrouter")?.configured && <button className="btn small" onClick={() => use("openrouter", "OpenRouter")}>Use</button>}
+              {providers.find((p) => p.id === "openrouter")?.configured && <>{model("openrouter")}<button className="btn small" onClick={() => use("openrouter", "OpenRouter")}>Use</button></>}
             </div>
             <p className="small faint" style={{ marginBottom: 0 }}>Other providers (Anthropic, OpenAI, xAI, Moonshot/Kimi, Z.ai, Google) don't offer third-party sign-in for apps. Use their CLI subscription above or an API key below.</p>
           </div>
@@ -152,12 +164,17 @@ export function Connections() {
                 <div key={l.id} className="list-row">
                   <Icon name="bolt" />
                   <div className="grow"><div className="title">{l.id === "ollama" ? "Ollama" : "LM Studio"} {l.reachable ? <span className="pill ok">running · {l.models.length} models</span> : <span className="pill">not running</span>}</div>
-                    <div className="meta">{l.reachable ? l.models.slice(0, 6).join(", ") || "no models pulled yet" : `Start ${l.id === "ollama" ? "Ollama" : "LM Studio's local server"} to use it. Nothing leaves your Mac.`}</div></div>
+                    <div className="meta">{l.reachable ? (l.models.length ? <span className="row wrap" style={{ gap: 5, marginTop: 4 }}>{l.models.slice(0, 24).map((m) => {
+                      const on = producer.choice === l.id && chosen[l.id] === m;
+                      return <button key={m} className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={() => { pick(l.id, m); toast(`AI features now use ${m}`, "success"); }}>{m}</button>;
+                    })}{l.models.length > 24 && <button className="chip" onClick={() => setOpen(true)}>+{l.models.length - 24} more</button>}</span> : "no models pulled yet") : `Start ${l.id === "ollama" ? "Ollama" : "LM Studio's local server"} to use it. Nothing leaves your Mac.`}</div></div>
                   {l.reachable && <><button className="btn small" onClick={() => test(l.id)}>Test</button><button className="btn small primary" onClick={() => use(l.id, l.id === "ollama" ? "Ollama" : "LM Studio")}>Use</button></>} {status(l.id)}
                 </div>
               ))}
             </div>
           )}
+
+          <OnDeviceAI />
 
           <div className="card">
             <h3><Icon name="bolt" /> Free AI — no key, no signup</h3>
@@ -183,7 +200,7 @@ export function Connections() {
                 <div className="grow"><div className="title">{p.name} {p.configured ? <span className="pill ok">ready</span> : <span className="pill">free key</span>} {status(p.id)}</div>
                   <div className="meta">{p.hint} {p.signupUrl && <a href={p.signupUrl} target="_blank" rel="noopener noreferrer">Get a free key ↗</a>}</div></div>
                 <button className="btn small" onClick={() => setSetupFor(p.id)}>{p.configured ? "Edit" : "Add key"}</button>
-                {p.configured && <><button className="btn small" onClick={() => test(p.id)}>Test</button><button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button></>}
+                {p.configured && <>{model(p.id)}<button className="btn small" onClick={() => test(p.id)}>Test</button><button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button></>}
               </div>
             ))}
           </div>
@@ -200,7 +217,7 @@ export function Connections() {
                 <div className="grow"><div className="title">{p.name} {p.configured ? <span className="pill ok">ready</span> : <span className="pill">not set</span>} {status(p.id)}</div>
                   <div className="meta">{p.capabilities.slice(0, 5).join(" · ")}</div></div>
                 <button className="btn small" onClick={() => setSetupFor(p.id)}>{p.configured ? "Edit" : "Add key"}</button>
-                {p.configured && <><button className="btn small" onClick={() => test(p.id)}>Test</button><button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button></>}
+                {p.configured && <>{model(p.id)}<button className="btn small" onClick={() => test(p.id)}>Test</button><button className="btn small primary" onClick={() => use(p.id, p.name)}>Use</button></>}
               </div>
             ))}
             <ShowAt min="intermediate">

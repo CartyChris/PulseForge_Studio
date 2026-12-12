@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStudio, type Tab, LEVELS, levelRank } from "../state/store";
 import { NAV } from "./shell/NavRail";
 import { GENRES, GENRE_IDS } from "../../shared/producer";
+import { useModels } from "../ai/models";
 import { useProducer } from "../ai/useProducer";
 import { engine } from "../engine/engine";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
@@ -22,6 +23,7 @@ export function CommandPalette() {
     const tabs = NAV.map((n) => [n.tab, n.label, n.min] as const);
     return [
       ...tabs.filter(([tab]) => studio.aiEnabled || !NAV.find((n) => n.tab === tab)?.ai).map(([tab, name, min]) => ({ name: `Go to ${name}`, kbd: "", run: () => { if (levelRank(studio.level) < levelRank(min)) studio.setLevel(min); studio.setTab(tab as Tab); } })),
+      ...(studio.aiEnabled ? [{ name: "Choose the AI and model (Ollama, on-device, Claude…)", kbd: "", run: () => useModels.getState().setOpen(true) }] : []),
       { name: studio.aiEnabled ? "Turn AI features off (pure production mode)" : "Turn AI features on", kbd: "", run: () => studio.setAiEnabled(!studio.aiEnabled) },
       ...(!studio.aiEnabled ? [] : GENRE_IDS).map((g) => ({ name: `Produce a ${GENRES[g].name} beat`, kbd: "", run: () => { studio.setTab("producer"); void useProducer.getState().start({ prompt: GENRES[g].name, overrides: { genre: g } }); } })),
       ...LEVELS.map((l) => ({ name: `Switch to ${l} mode`, kbd: "", run: () => studio.setLevel(l) })),

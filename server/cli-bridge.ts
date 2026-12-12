@@ -624,6 +624,14 @@ export function clearCliCaches(): void {
 // ---------------------------------------------------------------------------
 // provider adapters
 // ---------------------------------------------------------------------------
+/** Suggestions for the model picker. Any other id the CLI accepts can be typed. */
+const CLI_MODELS: Record<CliProviderId, string[]> = {
+  "cli-claude": ["opus", "sonnet", "haiku", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
+  "cli-codex": [],
+  "cli-kimi": ["kimi-k3", "kimi-for-coding"],
+  "cli-grok": ["grok-4.7"],
+};
+
 function cliAdapter(id: CliProviderId): AIProviderAdapter {
   const spec = CLI_SPECS[id];
   return {
@@ -632,6 +640,7 @@ function cliAdapter(id: CliProviderId): AIProviderAdapter {
     kind: "text",
     needsKey: false,
     configFields: ["model", "timeoutSec"],
+    models: CLI_MODELS[id],
     capabilities: ["composition", "lyrics", "project-analysis"],
     configured: () => !isServerless() && findBinarySync(spec.binary) !== null,
     async testConnection(): Promise<ConnectionTestResult> {

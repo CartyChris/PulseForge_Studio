@@ -3,6 +3,8 @@
  * declared per adapter and only advertised when the adapter actually implements
  * them. Endpoints used are each provider's documented public API — nothing invented.
  */
+import { ollamaBase, ollamaChat, ollamaModels, resolveOllamaModel } from "./ollama";
+import { parseModelList, rankModels, type ModelInfo } from "./models";
 import { getSecret, getProviderConfig } from "./secrets";
 import { CLI_PROVIDERS } from "./cli-bridge";
 
@@ -51,6 +53,8 @@ export interface AudioGenRequest {
   durationSec?: number;
   model?: string;
   kind: "sound" | "music" | "speech";
+  /** speech voice (ElevenLabs voice id / Fish Audio reference id) */
+  voiceId?: string;
 }
 export interface AudioGenResult {
   audio: Buffer;
@@ -83,6 +87,10 @@ export interface AIProviderAdapter {
   models?: string[];
   /** keyless provider that also accepts an optional key (raises its limits) */
   optionalKey?: boolean;
+  /** live list of pickable models (throws when it can't be reached) */
+  listModels?(): Promise<ModelInfo[]>;
+  /** voices for speech (id + name) */
+  listVoices?(): Promise<Array<{ id: string; name: string; note?: string }>>;
   /** Split a mixed audio file into stems (vocals/drums/bass/other…). */
   separateStems?(audio: Buffer, mime: string, onProgress?: (p: number) => void): Promise<StemSeparationResult>;
 }
@@ -118,6 +126,14 @@ const anthropic: AIProviderAdapter = {
   configFields: ["model"],
   capabilities: ["composition", "lyrics", "project-analysis", "audio-analysis"],
   configured: () => !!getSecret("anthropic"),
+  models: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
+  async listModels() {
+    const key = getSecret("anthropic");
+    if (!key) throw new Error("No API key configured");
+    const res = await fetch("https://api.anthropic.com/v1/models?limit=100", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return rankModels(parseModelList(await res.json()), anthropic.models);
+  },
   async testConnection() {
     const key = getSecret("anthropic");
     if (!key) return { ok: false, message: "No API key configured" };
@@ -136,7 +152,7 @@ const anthropic: AIProviderAdapter = {
   async chat(req) {
     const key = getSecret("anthropic");
     if (!key) throw new Error("Anthropic API key not configured");
-    const model = req.model || getProviderConfig("anthropic").model || "claude-opus-4-8";
+    const model = req.model || getProviderConfig("anthropic").model || "claude-opus-5-5";
     return anthropicMessages("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01" }, model, req);
   },
 };
@@ -187,6 +203,15 @@ function openAiStyle(id: string, name: string, baseUrl: string | null, defaultMo
     capabilities: caps,
     ...opts.meta,
     configured: () => (keyless ? true : !!getSecret(id)) && !!resolveBase(),
+    async listModels() {
+      const base = resolveBase();
+      if (!base) throw new Error("No base URL configured");
+      const key = getSecret(id);
+      if (!keyless && !key) throw new Error("No API key configured");
+      const res = await fetch(`${base}/models`, { headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), ...extraHeaders() }, signal: AbortSignal.timeout(12_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return rankModels(parseModelList(await res.json()), adapter.models);
+    },
     async testConnection() {
       const base = resolveBase();
       if (!base) return { ok: false, message: "No base URL configured" };
@@ -250,7 +275,31 @@ const openai = openAiStyle("openai", "OpenAI", "https://api.openai.com/v1", "gpt
 const openrouter = openAiStyle("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4.5", ["composition", "lyrics", "project-analysis"], () => ({ "HTTP-Referer": "http://localhost", "X-Title": "PulseForge Studio" }),
   { meta: { tier: "free-key", signupUrl: "https://openrouter.ai/keys", hint: "Free key; models ending in \":free\" cost nothing (rate limited). Paid models bill your OpenRouter credit.", models: ["openai/gpt-oss-120b:free", "deepseek/deepseek-chat-v3.1:free", "anthropic/claude-sonnet-4.5"] } });
 const openaiCompatible = openAiStyle("openai-compatible", "OpenAI-compatible API", null, "default", ["composition", "lyrics", "project-analysis"]);
-const ollama = openAiStyle("ollama", "Ollama (local)", "http://localhost:11434/v1", "llama3.1", ["composition", "lyrics", "project-analysis"]);
+/** Ollama speaks its own API here (context size, model list, load state): see ollama.ts */
+const ollamaUrl = () => ollamaBase(getProviderConfig("ollama").baseUrl);
+const ollama: AIProviderAdapter = {
+  id: "ollama",
+  name: "Ollama (local)",
+  kind: "text",
+  needsKey: false,
+  tier: "local",
+  hint: "Models running on your own computer: free, private, no key.",
+  configFields: ["baseUrl", "model"],
+  capabilities: ["composition", "lyrics", "project-analysis"],
+  configured: () => true,
+  listModels: () => ollamaModels(ollamaUrl()),
+  async testConnection() {
+    try {
+      const models = (await ollamaModels(ollamaUrl())).map((m) => m.id);
+      if (!models.length) return { ok: false, message: "Ollama is running but has no models. Pull one, e.g. `ollama pull qwen3:4b`.", models };
+      const picked = getProviderConfig("ollama").model;
+      return { ok: true, message: `Connected · ${models.length} model${models.length === 1 ? "" : "s"}${picked ? "" : ` · using ${await resolveOllamaModel(ollamaUrl(), undefined)}`}`, models };
+    } catch (e) {
+      return { ok: false, message: /fetch failed|ECONNREFUSED|timeout/i.test(String(e)) ? `Ollama isn't answering at ${ollamaUrl()}. Open the Ollama app (or run \`ollama serve\`) and try again.` : String(e) };
+    }
+  },
+  chat: (req) => ollamaChat(ollamaUrl(), { ...req, model: req.model || getProviderConfig("ollama").model || undefined }),
+};
 
 // ---------- 2.0 API providers ----------
 // Every base URL below was checked against the vendor's own docs on 2026-10-14
@@ -424,6 +473,25 @@ const fishAudio: AIProviderAdapter = {
   configFields: ["voiceId", "model"],
   capabilities: ["text-to-speech"],
   configured: () => !!getSecret("fish-audio"),
+  models: ["s2.1-pro", "s2.1-pro-free", "s2-pro", "s1", "drama-3"],
+  // docs.fish.audio — GET /model: self=true lists your own voices; otherwise the public library
+  async listVoices() {
+    const key = getSecret("fish-audio");
+    if (!key) throw new Error("No API key configured");
+    const get = async (q: string) => {
+      const res = await fetch(`https://api.fish.audio/model?${q}`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return ((await res.json()) as any).items ?? [];
+    };
+    const [mine, popular] = await Promise.all([get("self=true&page_size=50"), get("page_size=40&sort_by=task_count").catch(() => [])]);
+    const seen = new Set<string>();
+    return [...mine.map((v: any) => [v, "yours"]), ...popular.map((v: any) => [v, "library"])].flatMap(([v, where]: [any, string]) => {
+      const id = String(v._id ?? "");
+      if (!id || seen.has(id)) return [];
+      seen.add(id);
+      return [{ id, name: String(v.title ?? id), note: [where, (v.languages ?? []).join("/")].filter(Boolean).join(" · ") }];
+    });
+  },
   async testConnection() {
     const key = getSecret("fish-audio");
     if (!key) return { ok: false, message: "No API key configured" };
@@ -449,7 +517,7 @@ const fishAudio: AIProviderAdapter = {
         "content-type": "application/json",
         model: req.model || cfg.model || "s2.1-pro",
       },
-      body: JSON.stringify({ text: req.prompt, format: "mp3", ...(cfg.voiceId ? { reference_id: cfg.voiceId } : {}) }),
+      body: JSON.stringify({ text: req.prompt, format: "mp3", ...(req.voiceId || cfg.voiceId ? { reference_id: req.voiceId || cfg.voiceId } : {}) }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
     onProgress?.(0.7);
@@ -472,6 +540,13 @@ const gemini: AIProviderAdapter = {
   configFields: ["model"],
   capabilities: ["composition", "lyrics", "project-analysis", "audio-analysis", "transcription"],
   configured: () => !!getSecret("gemini"),
+  async listModels() {
+    const key = getSecret("gemini");
+    if (!key) throw new Error("No API key configured");
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(12_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return rankModels(parseModelList(await res.json()));
+  },
   async testConnection() {
     const key = getSecret("gemini");
     if (!key) return { ok: false, message: "No API key configured" };
@@ -505,9 +580,18 @@ const elevenlabs: AIProviderAdapter = {
   name: "ElevenLabs",
   kind: "audio",
   needsKey: true,
-  configFields: ["voiceId", "musicModel"],
+  configFields: ["voiceId", "speechModel", "musicModel"],
   capabilities: ["text-to-sound", "text-to-speech", "text-to-music"],
   configured: () => !!getSecret("elevenlabs"),
+  models: ["eleven_v3", "eleven_multilingual_v2", "eleven_flash_v2_5", "music_v2_5", "music_v2", "music_v1"],
+  async listVoices() {
+    const key = getSecret("elevenlabs");
+    if (!key) throw new Error("No API key configured");
+    const res = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d: any = await res.json();
+    return (d.voices ?? []).map((v: any) => ({ id: String(v.voice_id), name: String(v.name ?? v.voice_id), note: [v.labels?.gender, v.labels?.accent, v.labels?.use_case ?? v.labels?.description].filter(Boolean).join(" · ") || undefined }));
+  },
   async testConnection() {
     const key = getSecret("elevenlabs");
     if (!key) return { ok: false, message: "No API key configured" };
@@ -525,9 +609,9 @@ const elevenlabs: AIProviderAdapter = {
     let url: string;
     let body: any;
     if (req.kind === "speech") {
-      const voiceId = getProviderConfig("elevenlabs").voiceId || "21m00Tcm4TlvDq8ikWAM";
-      url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`;
-      body = { text: req.prompt, model_id: "eleven_multilingual_v2" };
+      const voiceId = req.voiceId || getProviderConfig("elevenlabs").voiceId || "21m00Tcm4TlvDq8ikWAM";
+      url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
+      body = { text: req.prompt, model_id: req.model?.startsWith("eleven_") ? req.model : getProviderConfig("elevenlabs").speechModel || "eleven_multilingual_v2" };
     } else if (req.kind === "music") {
       // Eleven Music — elevenlabs.io/docs/api-reference/music/compose: POST /v1/music,
       // music_length_ms 3000..600000, model_id music_v1 | music_v2 | music_v2_5; returns the audio file

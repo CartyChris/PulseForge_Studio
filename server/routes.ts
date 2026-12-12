@@ -1,4 +1,5 @@
 /** All PulseForge API routes. Every body is Zod-validated; errors are redacted before logging. */
+import { ollamaBase, ollamaSetLoaded } from "./ollama";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { PROVIDERS, getProvider } from "./providers";
@@ -100,6 +101,40 @@ export function registerRoutes(app: FastifyInstance): void {
       config: getProviderConfig(p.id),
     })),
   }));
+
+  /** Which models (and voices) can be picked for a provider. A dead list falls back to suggestions. */
+  app.get("/api/providers/:id/models", async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const p = PROVIDERS.find((x) => x.id === id);
+    if (!p) return reply.code(404).send({ error: `Unknown provider: ${id}` });
+    const suggested = (p.models ?? []).map((m) => ({ id: m }));
+    if (!p.listModels) return { models: suggested, source: "suggested" };
+    try {
+      const models = await p.listModels();
+      return { models: models.length ? models : suggested, source: models.length ? "live" : "suggested" };
+    } catch (e) {
+      return { models: suggested, source: "suggested", message: redactSecrets(e instanceof Error ? e.message : String(e)) };
+    }
+  });
+  app.get("/api/providers/:id/voices", async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const p = PROVIDERS.find((x) => x.id === id);
+    if (!p?.listVoices) return reply.code(404).send({ error: "This provider has no voice list." });
+    try { return { voices: await p.listVoices() }; }
+    catch (e) { return reply.code(502).send({ error: redactSecrets(e instanceof Error ? e.message : String(e)) }); }
+  });
+  /** Put an Ollama model in memory, or take it out (desktop/local only). */
+  app.post("/api/ollama/load", async (req, reply) => {
+    if (serverless) return reply.code(400).send({ error: "Ollama runs on your own computer, not on the hosted server." });
+    const body = z.object({ model: z.string().min(1).max(200), loaded: z.boolean() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: "Body must be { model, loaded }" });
+    try {
+      await ollamaSetLoaded(ollamaBase(getProviderConfig("ollama").baseUrl), body.data.model, body.data.loaded);
+      return { ok: true };
+    } catch (e) {
+      return reply.code(502).send({ error: redactSecrets(e instanceof Error ? e.message : String(e)) });
+    }
+  });
 
   app.post("/api/providers/test", async (req, reply) => {
     const body = providerBody.safeParse(req.body);
@@ -219,6 +254,7 @@ export function registerRoutes(app: FastifyInstance): void {
     prompt: z.string().min(1).max(2000),
     durationSec: z.number().min(0.5).max(120).default(5),
     kind: z.enum(["sound", "music", "speech"]).default("sound"),
+    voiceId: z.string().max(120).optional(),
   });
 
   const startGeneration = async (req: any, reply: any) => {
@@ -238,7 +274,7 @@ export function registerRoutes(app: FastifyInstance): void {
     if (serverless) {
       try {
         const result = await provider.generateAudio!(
-          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind },
+          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId },
         );
         if (result.audio.length > 4_000_000) throw new Error("Generated audio is larger than the hosted 4 MB response limit — try a shorter duration or use the desktop app.");
         updateJob(job.id, { status: "completed", progress: 1, mime: result.mime, licenseNote: result.licenseNote });
@@ -253,7 +289,7 @@ export function registerRoutes(app: FastifyInstance): void {
       updateJob(job.id, { status: "running", progress: 0.02 });
       try {
         const result = await provider.generateAudio!(
-          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind },
+          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId },
           (p) => { if (!isCancelled(job.id)) updateJob(job.id, { progress: p }); },
         );
         if (isCancelled(job.id)) return;

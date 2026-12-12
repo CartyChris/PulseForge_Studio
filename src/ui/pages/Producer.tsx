@@ -7,6 +7,7 @@ import { ClaudeHostCard } from "../ClaudeHostCard";
 import { GENRES, GENRE_IDS, type GenreId, type ProductionSpec } from "../../../shared/producer";
 import { NOTE_NAMES, SCALES } from "../../../shared/time";
 import { engine } from "../../engine/engine";
+import { BrainButton } from "../BrainPicker";
 import { Icon, type IconName } from "../shell/Icons";
 import { ShowAt, Coach, useLevel } from "../shell/Level";
 import { GENRE_COLORS, IDEAS } from "./Home";
@@ -35,7 +36,6 @@ export function Producer() {
   const [exportOpen, setExportOpen] = useState(false);
 
   useEffect(() => { void p.refreshProviders(); }, []); // mount only
-  const provider = p.resolvedProvider();
   const run = audioMode ? g.run : p.run;
   const running = audioMode ? g.running : p.running;
 
@@ -71,14 +71,7 @@ export function Producer() {
         <h1><Icon name="sparkles" /> AI Producer</h1>
         <span className="sub">A full beat from one sentence. With AI or fully offline.</span>
         <div className="spacer" />
-        <label className="small dim row" title="Who plans the beat. Auto prefers your logged-in AI subscriptions, then API keys, then local models.">
-          Brain
-          <select className="sel" value={p.choice} onChange={(e) => p.setChoice(e.target.value)} aria-label="AI used by the producer">
-            <option value="auto">Auto{provider ? ` (${provider.name})` : " (offline)"}</option>
-            <option value="offline">Offline producer (no AI)</option>
-            {p.providers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.configured ? " ✓" : ""}</option>)}
-          </select>
-        </label>
+        <BrainButton label="AI" />
         <ShowAt min="intermediate">
           <label className="small dim row" title="After mixing, an AI mix engineer reviews the measurements and suggests fixes">
             <input type="checkbox" checked={p.review} onChange={(e) => p.setReview(e.target.checked)} /> Review

@@ -1,7 +1,7 @@
 /** Shell chrome: page frame (title + coach tip), status bar, first-run onboarding, help sheet. */
 import { useEffect, useState, type ReactNode } from "react";
 import { useStudio, type Level } from "../../state/store";
-import { useProducer } from "../../ai/useProducer";
+import { BrainButton } from "../BrainPicker";
 import { Icon, BrandMark, type IconName } from "./Icons";
 import { Coach, LEVEL_INFO, atLeast } from "./Level";
 import { NAV, visibleNav } from "./NavRail";
@@ -21,7 +21,6 @@ export function PageFrame({ title, icon, sub, tipTitle, tip, children }: { title
 
 export function StatusBar({ showLeft, showRight, toggleLeft, toggleRight }: { showLeft: boolean; showRight: boolean; toggleLeft: () => void; toggleRight: () => void }) {
   const { tab, project, level, dirty, lastSavedAt, playMode } = useStudio();
-  const brain = useProducer((s) => s.resolvedProvider());
   const aiEnabled = useStudio((s) => s.aiEnabled);
   const hint = NAV.find((n) => n.tab === tab)?.hint ?? "";
   return (
@@ -35,7 +34,7 @@ export function StatusBar({ showLeft, showRight, toggleLeft, toggleRight }: { sh
       <span className="hint">{hint}</span>
       <span><b>{project.name}</b> · {project.bpm} BPM · {project.key} {project.scale} · {playMode === "song" ? "Song" : "Pattern"} mode</span>
       {aiEnabled
-        ? <span title="Who the AI Producer uses"><Icon name="sparkles" size={11} /> {brain?.name ?? "Offline producer"}</span>
+        ? <BrainButton className="" />
         : <span title="AI features are off (top bar or Settings → Workspace)">AI off</span>}
       <span>{dirty ? "● unsaved (autosaves)" : `✓ saved${lastSavedAt ? ` ${new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`}</span>
       <span>{LEVEL_INFO[level].label}</span>

@@ -16,7 +16,7 @@ import { engine } from "../engine/engine";
 import { DRUM_KITS } from "../engine/kits";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
 import { DRUM_ROLES } from "../../shared/composition";
-import { ONDEVICE_ID, NANO_ID, isClientBrain, planOnDevice, useOnDevice, LOCAL_MODELS } from "./ondevice";
+import { ONDEVICE_ID, NANO_ID, isClientBrain, planOnDevice, useOnDevice, pickedModel } from "./ondevice";
 import type { GenreId } from "../../shared/producer";
 
 /** Preference order for "Auto": subscriptions via CLI first, then keys, then local models. */
@@ -34,9 +34,9 @@ const AUTO_ORDER = [
 /** The two brains that run in the browser, listed beside the server ones. */
 export function clientBrains(): ProviderInfo[] {
   const od = useOnDevice.getState();
-  const model = LOCAL_MODELS.find((m) => m.id === od.modelId);
+  const model = pickedModel();
   return [
-    { id: ONDEVICE_ID, name: `On-device AI (${model?.name.split(" ·")[0] ?? "LFM"})`, kind: "text", capabilities: ["plan"], configured: od.phase === "ready", hasKey: false, needsKey: false, configFields: [], config: {}, tier: "local", hint: "Runs in this browser: download once on the AI Producer page" },
+    { id: ONDEVICE_ID, name: `On-device AI (${model?.name ?? "LFM"})`, kind: "text", capabilities: ["plan"], configured: od.phase === "ready" || !!model?.here, hasKey: false, needsKey: false, configFields: [], config: {}, tier: "local", hint: "Runs in this browser: your own .gguf, or a small model downloaded once" },
     { id: NANO_ID, name: "Gemini Nano (Chrome)", kind: "text", capabilities: ["plan"], configured: od.nano === "available", hasKey: false, needsKey: false, configFields: [], config: {}, tier: "local", hint: "Chrome's built-in model (desktop Chrome)" },
   ];
 }
@@ -89,7 +89,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   run: null,
   running: false,
   providers: [],
-  choice: load("pf_producer_ai", "auto"),
+  choice: load("pf_producer_ai", "") || load("pf_provider", "") || "auto", // AI Chat used to keep its own choice
   review: load("pf_producer_review", "1") === "1",
   autoApply: load("pf_producer_autoapply", "0") === "1",
   lastRequest: null,
@@ -259,7 +259,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
 
 // a model finishing its download (or Chrome's) makes that brain usable right away
 useOnDevice.subscribe((s, prev) => {
-  if (s.phase === prev.phase && s.nano === prev.nano && s.modelId === prev.modelId) return;
+  if (s.phase === prev.phase && s.nano === prev.nano && s.modelId === prev.modelId && s.mine === prev.mine && s.cached === prev.cached) return;
   const { providers } = useProducer.getState();
   useProducer.setState({ providers: [...providers.filter((p) => !isClientBrain(p.id)), ...clientBrains()] });
 });

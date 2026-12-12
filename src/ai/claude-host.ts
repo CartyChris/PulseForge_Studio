@@ -7,14 +7,8 @@
  */
 import { create } from "zustand";
 import type { ProviderInfo } from "../api";
-import { chatWithJsonRetry } from "../../server/ai-json";
-import type { AIProviderAdapter, ChatRequest } from "../../server/providers";
-import { COMPOSITION_SYSTEM, EDIT_PLAN_SYSTEM, LYRICS_SYSTEM, MIX_SYSTEM, ANALYZE_SYSTEM } from "../../server/prompts";
-import { PRODUCER_PLAN_SYSTEM, PRODUCER_REVISE_SYSTEM, PRODUCER_CRITIQUE_SYSTEM } from "../../server/producer-prompts";
-import { validateProductionSpec } from "../../shared/producer";
-import { validateProduceRevise, validateProduceCritique } from "../../shared/producer-ai";
-import { validateComposition } from "../../shared/composition";
-import { validateEditPlan } from "../../shared/commands";
+import type { ChatRequest } from "../../server/providers";
+import { runAiRoute } from "./ai-routes";
 
 export const CLAUDE_SUB_ID = "claude-sub";
 
@@ -110,14 +104,6 @@ export async function claudeChat(req: Pick<ChatRequest, "system" | "user" | "mod
   }
 }
 
-const adapter: AIProviderAdapter = {
-  id: CLAUDE_SUB_ID,
-  name: "Claude (your subscription)",
-  kind: "text",
-  capabilities: ["text"],
-  async chat(req: ChatRequest) { return claudeChat(req); },
-} as unknown as AIProviderAdapter;
-
 export function claudeProviderInfo(): ProviderInfo {
   return {
     id: CLAUDE_SUB_ID,
@@ -137,13 +123,10 @@ export function claudeProviderInfo(): ProviderInfo {
 
 type Body = Record<string, unknown>;
 const s = (v: unknown, max = 60000) => (typeof v === "string" ? v.slice(0, max) : "");
-const modelOf = (b: Body) => s(b.model, 80) || undefined;
 
 /** Stand-in for `fetch('/api' + path)` inside the artifact. Throws a clear error for server-only features. */
 export async function artifactCall<T>(path: string, body?: unknown): Promise<T> {
   const b = (body ?? {}) as Body;
-  const json = async <V>(system: string, user: string, validate: (raw: unknown) => V, maxTokens?: number) =>
-    chatWithJsonRetry(adapter, system, user, modelOf(b), validate, { maxTokens });
   const out = await (async (): Promise<unknown> => {
     switch (path) {
       case "/health": return { ok: true, mode: "artifact", version: "artifact" };
@@ -161,52 +144,12 @@ export async function artifactCall<T>(path: string, body?: unknown): Promise<T> 
       case "/connections": return { serverless: true, clis: [], local: [], envKeys: [], importedFromShell: [] };
       case "/connections/rescan": return { ok: true };
       case "/jobs": return { jobs: [] };
-      case "/ai/produce/plan": {
-        const user = [
-          s(b.catalog, 24000) && `Sound catalog (use only these ids):\n${s(b.catalog, 24000)}`,
-          s(b.context, 20000) && `Current project context:\n${s(b.context, 20000)}`,
-          `Make this beat: ${s(b.prompt, 4000)}`,
-        ].filter(Boolean).join("\n\n");
-        return { spec: await json(PRODUCER_PLAN_SYSTEM, user, validateProductionSpec, 4000) };
-      }
-      case "/ai/produce/revise": {
-        const user = [
-          `Current production spec:\n${JSON.stringify(b.spec ?? {}).slice(0, 12000)}`,
-          s(b.projectSummary) && `Live project summary (ids are real):\n${s(b.projectSummary)}`,
-          s(b.catalog, 24000) && `Sound catalog:\n${s(b.catalog, 24000)}`,
-          `Change request: ${s(b.prompt, 4000)}`,
-        ].filter(Boolean).join("\n\n");
-        return { result: await json(PRODUCER_REVISE_SYSTEM, user, validateProduceRevise, 6000) };
-      }
-      case "/ai/produce/critique": {
-        const user = [
-          `User's goal: ${s(b.goal, 4000) || "(not stated)"}`,
-          `Production spec:\n${JSON.stringify(b.spec ?? {}).slice(0, 8000)}`,
-          `Render measurements:\n${s(b.metrics, 8000)}`,
-          s(b.projectSummary) && `Project summary (ids are real):\n${s(b.projectSummary)}`,
-        ].filter(Boolean).join("\n\n");
-        return { critique: await json(PRODUCER_CRITIQUE_SYSTEM, user, validateProduceCritique, 2500) };
-      }
-      case "/ai/compose": {
-        const ctx = s(b.context, 20000);
-        return { composition: await json(COMPOSITION_SYSTEM, `${ctx ? `Current project context:\n${ctx}\n\n` : ""}Request: ${s(b.prompt, 8000)}`, validateComposition) };
-      }
-      case "/ai/edit-plan":
-        return { plan: await json(EDIT_PLAN_SYSTEM, `Project summary (ids are real — only use these):\n${s(b.projectSummary)}\n\nUser request: ${s(b.prompt, 8000)}`, validateEditPlan) };
-      case "/ai/generate-lyrics":
-      case "/ai/suggest-mix":
-      case "/ai/analyze-project": {
-        const system = path.endsWith("lyrics") ? LYRICS_SYSTEM : path.endsWith("mix") ? MIX_SYSTEM : ANALYZE_SYSTEM;
-        const ctx = s(b.context);
-        return { text: await claudeChat({ system, user: ctx ? `${ctx}\n\n${s(b.prompt, 20000)}` : s(b.prompt, 20000), model: modelOf(b) }) };
-      }
-      case "/ai/analyze-audio": {
-        const f = s(b.features, 20000);
-        const user = `${f ? `Locally computed audio features:\n${f}\n\n` : ""}${s(b.prompt, 4000) || "Analyze this audio for a music producer."}\n(Analysis is based on the computed features above; raw audio was not sent.)`;
-        return { text: await claudeChat({ system: ANALYZE_SYSTEM, user, model: modelOf(b) }), audioWasSent: false };
-      }
-      default:
+      case `/providers/${CLAUDE_SUB_ID}/models`: return { models: CLAUDE_MODELS.map((m) => ({ id: m.id, label: m.label })), source: "live" };
+      default: {
+        const r = await runAiRoute(path, b, claudeChat);
+        if (r !== undefined) return r;
         throw new Error("This feature needs the PulseForge server (AI audio generation, stem separation, sample-pack downloads). Use it at pulseforge-studio-app.vercel.app; everything else works here.");
+      }
     }
   })();
   return out as T;

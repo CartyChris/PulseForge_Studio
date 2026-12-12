@@ -12,6 +12,7 @@ import {
 } from "../engine/chop";
 import { estimateBpm, estimateKey } from "../engine/analysis";
 import { chopsFromMarkers, autoChopPoints, type FlipStyle } from "../../shared/chops";
+import { BrainButton } from "./BrainPicker";
 import { assetChannels, saveAudio, chopToPads, chopPadsFor, flipPads, useGenerate } from "../audio/sampling";
 import { SAMPLE_STARTERS } from "../ai/sample-starters";
 import { importAudioData } from "../audio/assets";
@@ -144,6 +145,7 @@ export function ChopScrewPanel({ asset, sel, markers, setMarkers }: Props) {
           <input className="search-box" style={{ flex: 1, margin: 0, width: "auto" }} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="…or describe one: “dusty soul piano loop, 88 bpm, A minor”"
             onKeyDown={(e) => { if (e.key === "Enter" && prompt.trim()) void gen.start({ prompt: prompt.trim(), output: "loop", parts: ["chords", "melody"] }); }} />
           <B label="Generate loop" onClick={() => void gen.start({ prompt: prompt.trim(), output: "loop", parts: ["chords", "melody"] })} disabled={gen.running || !prompt.trim()} />
+          <BrainButton className="btn small ghost" />
         </div></AiOnly>
         {gen.running && <p className="small dim" style={{ margin: "6px 0 0" }}>{gen.run?.stages.find((s) => s.status === "running")?.label ?? "Starting"}…</p>}
       </div>

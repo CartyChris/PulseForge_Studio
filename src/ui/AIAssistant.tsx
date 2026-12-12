@@ -7,10 +7,15 @@ import { projectSummary, songStructure, insertComposition, type InsertOptions } 
 import type { Composition } from "../../shared/composition";
 import type { EditPlan } from "../../shared/commands";
 import { applyPulseTune } from "./PulseTune";
+import { useChatDraft, type ChatMode } from "../ai/chat-draft";
+import { useProducer, errText } from "../ai/useProducer";
+import { isClientBrain } from "../ai/ondevice";
+import { useBrain, useModels } from "../ai/models";
+import { BrainButton } from "./BrainPicker";
 import { detectAudioRequest } from "../ai/generate-audio";
 import { useGenerate, previewAsset, placeOnSong, stopPreview, type GeneratedAssetInfo } from "../audio/sampling";
 
-type Mode = "create" | "ask" | "compose" | "edit" | "lyrics" | "mix";
+type Mode = ChatMode;
 
 interface ChatMsg {
   role: "user" | "ai" | "system";
@@ -25,8 +30,8 @@ export function AIAssistant() {
   const { project, update, dispatchMany, undo, toast, setFlags, select, setTab } = useStudio();
   const gen = useGenerate();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [providerId, setProviderId] = useState(localStorage.getItem("pf_provider") || "free-ai");
-  const [model, setModel] = useState("");
+  const brain = useBrain();
+  const provider = brain.provider;
   const [mode, setMode] = useState<Mode>("create"); // works with or without a provider
   const [input, setInput] = useState("");
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
@@ -35,19 +40,18 @@ export function AIAssistant() {
   const [setupOpen, setSetupOpen] = useState(false);
 
   // other panels can hand off a prefilled prompt (e.g. Channel Rack "AI Continue")
+  const draft = useChatDraft();
   useEffect(() => {
-    const h = (e: Event) => setInput((e as CustomEvent<string>).detail);
-    window.addEventListener("pf-ai-prefill", h);
-    return () => window.removeEventListener("pf-ai-prefill", h);
-  }, []);
+    if (!draft.text) return;
+    setInput(draft.text);
+    if (draft.mode) setMode(draft.mode);
+    useChatDraft.setState({ text: "", mode: null });
+  }, [draft.text, draft.mode]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const refresh = () => api.providers().then((r) => setProviders(r.providers)).catch(() => setProviders([]));
   useEffect(() => { refresh(); }, []);
   useEffect(() => { scrollRef.current?.scrollTo({ top: 999999 }); }, [msgs, busy]);
-
-  const provider = providers.find((p) => p.id === providerId);
-  const textProviders = providers.filter((p) => p.kind === "text");
 
   const push = (m: ChatMsg) => setMsgs((x) => [...x, m]);
 
@@ -71,22 +75,27 @@ export function AIAssistant() {
       setBusy(false);
       return;
     }
-    if (!provider) return toast("Choose and configure an AI provider first (⚙ Setup), or switch to Create audio, which works offline", "error");
+    if (!provider) { toast("Choose an AI for this, or switch to Create audio, which works offline", "info"); return useModels.getState().setOpen(true); }
     setInput("");
     push({ role: "user", text: prompt });
     setBusy(true);
-    setFlags({ cloudActive: provider.id !== "ollama", aiBusy: true });
+    setFlags({ cloudActive: !provider.id.startsWith("cli-") && !isClientBrain(provider.id) && !["ollama", "lmstudio"].includes(provider.id), aiBusy: true });
     try {
       const summary = projectSummary(project);
-      if (mode === "compose") {
-        const { composition } = await api.compose(provider.id, prompt, summary, model || undefined);
+      if (mode === "compose" && isClientBrain(provider.id)) {
+        // a phone-sized model can't write a whole score as JSON: it plans, the producer writes the notes
+        push({ role: "system", text: `${brain.model || provider.name} is planning it; PulseForge writes the notes…` });
+        const run = await useProducer.getState().start({ prompt, mode: "append" });
+        push(run && !run.error ? { role: "ai", text: `${run.summary}\n\nAdded after your song (undo with ⌘Z).` } : { role: "system", text: `⚠ ${run?.error ?? "The producer is already busy"}` });
+      } else if (mode === "compose") {
+        const { composition } = await api.compose(provider.id, prompt, summary);
         push({
           role: "ai",
           text: `“${composition.title}” — ${composition.genre || "untitled genre"}, ${composition.bpm} BPM, ${composition.key} ${composition.scale}\nSections: ${composition.sections.map((s) => `${s.name} (${s.lengthBars} bars)`).join(", ")}${composition.productionNotes ? `\n\n${composition.productionNotes}` : ""}`,
           composition,
         });
       } else if (mode === "edit") {
-        const { plan } = await api.editPlan(provider.id, prompt, summary, model || undefined);
+        const { plan } = await api.editPlan(provider.id, prompt, summary);
         if (autopilot) {
           const ok = await applyPlanWithAudio(plan.commands);
           push({ role: "ai", text: `${plan.title}\n${plan.explanation}\n\n⚡ Autopilot applied ${plan.commands.length} commands (undo with ⌘Z).`, plan, planApplied: ok });
@@ -94,17 +103,17 @@ export function AIAssistant() {
           push({ role: "ai", text: `${plan.title}\n${plan.explanation}`, plan });
         }
       } else if (mode === "lyrics") {
-        const { text } = await api.lyrics(provider.id, prompt, `Song context: ${project.bpm} BPM, key ${project.key} ${project.scale}. Structure:\n${songStructure(project)}`, model || undefined);
+        const { text } = await api.lyrics(provider.id, prompt, `Song context: ${project.bpm} BPM, key ${project.key} ${project.scale}. Structure:\n${songStructure(project)}`);
         push({ role: "ai", text });
       } else if (mode === "mix") {
-        const { text } = await api.suggestMix(provider.id, prompt, summary, model || undefined);
+        const { text } = await api.suggestMix(provider.id, prompt, summary);
         push({ role: "ai", text: `${text}\n\n(These are starting points, not objective truths — trust your ears. Use Edit mode to have me apply any of this as an undoable plan.)` });
       } else {
-        const { text } = await api.analyzeProject(provider.id, prompt, summary, model || undefined);
+        const { text } = await api.analyzeProject(provider.id, prompt, summary);
         push({ role: "ai", text });
       }
     } catch (e) {
-      push({ role: "system", text: `⚠ ${String(e).slice(0, 400)}` });
+      push({ role: "system", text: `⚠ ${errText(e).slice(0, 400)}` });
     }
     setBusy(false);
     setFlags({ cloudActive: false, aiBusy: false });
@@ -151,16 +160,7 @@ export function AIAssistant() {
   return (
     <div className="ai-pane">
       <div className="pr-toolbar">
-        <select className="sel" value={providerId} onChange={(e) => { setProviderId(e.target.value); localStorage.setItem("pf_provider", e.target.value); }} aria-label="AI provider">
-          <option value="">— choose provider —</option>
-          {(["keyless", "free-key", "local", "paid"] as const).map((tier) => {
-            const list = textProviders.filter((p) => (p.tier ?? "paid") === tier);
-            return list.length ? <optgroup key={tier} label={tier === "keyless" ? "Free — no key" : tier === "free-key" ? "Free — free signup" : tier === "local" ? "On this computer" : "Your keys & subscriptions"}>
-              {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.configured ? " ✓" : ""}</option>)}
-            </optgroup> : null;
-          })}
-        </select>
-        <input className="num-input" style={{ width: 150, textAlign: "left" }} placeholder="model (default)" value={model} onChange={(e) => setModel(e.target.value)} title="Override the provider's default model" />
+        <BrainButton label="AI" />
         <button className="btn small" onClick={() => setSetupOpen(true)}>⚙ Setup</button>
         <div className="spacer" />
         <label className="row small dim" title="Autopilot applies edit plans immediately — still fully undoable, never deletes source audio, never spends money without the normal generation flow">
@@ -181,7 +181,7 @@ export function AIAssistant() {
               <li><strong>Ask</strong> — project analysis & arrangement advice</li>
               <li><strong>Lyrics</strong> / <strong>Mix</strong> — words & mix suggestions</li>
             </ul>
-            <p className="small faint">No provider connected yet? Open ⚙ Setup. Local models via Ollama work too — no API key, nothing leaves your Mac.</p>
+            <p className="small faint">Pick any AI and model with the button above: your subscriptions, Ollama, or a model running on this device. Keys go in ⚙ Setup.</p>
           </div>
         )}
         {msgs.map((m, i) => (
@@ -268,7 +268,7 @@ export function AIAssistant() {
         <button className="btn primary" disabled={busy || !input.trim()} onClick={send}>Send</button>
       </div>
 
-      {setupOpen && <ProviderSetup providers={providers} onClose={() => { setSetupOpen(false); refresh(); }} />}
+      {setupOpen && <ProviderSetup providers={providers} onClose={() => { setSetupOpen(false); refresh(); void useProducer.getState().refreshProviders(); }} />}
     </div>
   );
 }
@@ -281,7 +281,7 @@ export function ProviderSetup({ providers, onClose }: { providers: ProviderInfo[
   const [testResult, setTestResult] = useState("");
   const p = providers.find((x) => x.id === sel);
 
-  useEffect(() => { setConfig(p?.config ?? {}); setTestResult(""); setKey(""); }, [sel, p]);
+  useEffect(() => { setConfig({ ...p?.config, ...(p && p.kind === "text" && useModels.getState().chosen[p.id] ? { model: useModels.getState().chosen[p.id]! } : {}) }); setTestResult(""); setKey(""); }, [sel, p]);
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -313,6 +313,7 @@ export function ProviderSetup({ providers, onClose }: { providers: ProviderInfo[
                 try {
                   if ((p.needsKey || p.optionalKey) && (key || p.hasKey)) { if (key) await api.setSecret(p.id, key); }
                   if (p.configFields.length) await api.setConfig(p.id, config);
+                  if (p.kind === "text" && p.configFields.includes("model")) useModels.getState().setModel(p.id, config.model ?? ""); // the picker and this box agree
                   toast("Provider saved", "success");
                 } catch (e) { toast(String(e), "error"); }
               }}>Save</button>
