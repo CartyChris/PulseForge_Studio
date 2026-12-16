@@ -65,16 +65,21 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
   const clipEnd = clip.startTick + clip.lengthTicks;
   const patternTicks = pattern.lengthSteps * TICKS_PER_STEP;
   const swing = pattern.swing || project.swing;
-  // pattern loops to fill the clip
-  for (let base = 0; base < clip.lengthTicks; base += patternTicks) {
+  // pattern loops to fill the clip, starting at the loop the clip's offset falls in (split or
+  // left-trimmed clips can start many loops in)
+  const first = Math.max(0, Math.floor(clip.offsetTicks / patternTicks)) * patternTicks;
+  for (let base = first; base < clip.offsetTicks + clip.lengthTicks; base += patternTicks) {
     for (const [channelId, steps] of Object.entries(pattern.steps)) {
       const channel = project.channels.find((c) => c.id === channelId);
       if (!channel || !channelAudible(channel, rackSolo)) continue;
       for (const step of steps) {
         if (step.index >= pattern.lengthSteps) continue;
+        // the hit belongs to the clip its grid slot is in; timing nudges (micro, swing) that would carry
+        // it over the clip's edge are held at the edge, so a humanized downbeat is never dropped
+        const slot = base + step.index * TICKS_PER_STEP - clip.offsetTicks;
+        if (slot < 0 || slot >= clip.lengthTicks) continue;
         const local = swungTick(step.index * TICKS_PER_STEP, swing) + step.micro;
-        const tick = clipStart + base + local - clip.offsetTicks;
-        if (tick < clipStart || tick >= clipEnd) continue;
+        const tick = Math.min(clipEnd - 1, Math.max(clipStart, clipStart + base + local - clip.offsetTicks));
         out.drums.push({ tick, channelId, velocity: step.velocity, probability: step.probability });
       }
     }

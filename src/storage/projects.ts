@@ -83,10 +83,15 @@ export async function deleteProject(id: string): Promise<void> {
 }
 
 export async function listProjects(): Promise<ProjectListEntry[]> {
-  const all = await idb.getAll<StoredProject>("projects");
-  return all
-    .filter((p) => !p.autosave)
-    .map(({ id, name, modifiedAt, createdAt, bpm }) => ({ id, name, modifiedAt, createdAt, bpm }))
+  // a newer autosave is what opening the song gives you, so it sets the name and date shown; a song
+  // that only ever autosaved is listed too
+  const newest = new Map<string, ProjectListEntry>();
+  for (const p of await idb.getAll<StoredProject>("projects")) {
+    const id = p.autosave ? p.id.slice("autosave:".length) : p.id;
+    const was = newest.get(id);
+    if (!was || p.modifiedAt > was.modifiedAt) newest.set(id, { id, name: p.name, modifiedAt: p.modifiedAt, createdAt: p.createdAt, bpm: p.bpm });
+  }
+  return [...newest.values()]
     .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
 }
 
@@ -94,10 +99,16 @@ const RECENT_KEY = "recentProjects";
 export async function recentProjects(): Promise<string[]> {
   return (await idb.get<string[]>("kv", RECENT_KEY)) ?? [];
 }
-async function pushRecent(id: string): Promise<void> {
-  const rec = (await recentProjects()).filter((x) => x !== id);
-  rec.unshift(id);
-  await idb.put("kv", rec.slice(0, 12), RECENT_KEY);
+let recentQueue: Promise<unknown> = Promise.resolve();
+/** Put a song at the top of the recent list (one at a time: it reads, then writes). */
+export function pushRecent(id: string): Promise<void> {
+  const done = recentQueue.then(async () => {
+    const rec = (await recentProjects()).filter((x) => x !== id);
+    rec.unshift(id);
+    await idb.put("kv", rec.slice(0, 12), RECENT_KEY);
+  });
+  recentQueue = done.catch(() => {});
+  return done;
 }
 
 export async function duplicateProject(id: string, newName?: string): Promise<Project | null> {

@@ -1,8 +1,8 @@
 /** Recording Studio: mic onboarding, device select, metering, monitoring, count-in,
  * punch in/out, loop takes, comping lanes, latency calibration, vocal chain presets. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStudio, usePlayhead } from "../state/store";
-import { recorder, type InputDevice, type RecorderState } from "../engine/recorder";
+import { recorder, type Capture, type InputDevice, type RecorderState } from "../engine/recorder";
 import { engine } from "../engine/engine";
 import { importAudioData, ensureAssetLoaded, assetFromChannelData } from "../audio/assets";
 import { normalizeBuffer } from "../engine/analysis";
@@ -13,6 +13,10 @@ import { PulseTunePanel } from "./PulseTune";
 import type { EffectInstance } from "../../shared/project";
 
 const VOCAL_PRESETS = ["Clean Rap", "Aggressive Rap", "Melodic Rap", "Intimate Vocal", "Ad-Lib Wide", "Vocal Double", "Lo-Fi Vocal", "Telephone Vocal", "Podcast Voice", "Harmonized Vocal", "Background Vocal"];
+
+/** The take being recorded. It lives outside the page, so you can leave Record mid-take, come back and
+ *  still stop and save it. */
+let take: { stop: () => Promise<Capture>; startTick: number } | null = null;
 
 export function Recording() {
   const { project, update, dispatch, addAsset, toast, setFlags, setTab, select } = useStudio();
@@ -27,8 +31,6 @@ export function Recording() {
   const [autoNormalize, setAutoNormalize] = useState(false);
   const [latencyMs, setLatencyMs] = useState(recorder.latencyCompMs);
   const [calibrating, setCalibrating] = useState(false);
-  const stopRef = useRef<null | (() => Promise<{ blob: Blob; startedAtAudioTime: number }>)>(null);
-  const recordStartTickRef = useRef(0);
 
   useEffect(() => {
     const unsub = recorder.subscribe((s) => {
@@ -52,7 +54,7 @@ export function Recording() {
   };
 
   const vocalTrack = () => {
-    let track = project.tracks.find((t) => t.kind === "audio" && t.name.toLowerCase().includes("vocal"));
+    let track = useStudio.getState().project.tracks.find((t) => t.kind === "audio" && t.name.toLowerCase().includes("vocal"));
     if (!track) {
       dispatch({ type: "createTrack", name: "Vocals", kind: "audio", color: "#ff7bd5" });
       track = useStudio.getState().project.tracks.at(-1)!;
@@ -67,7 +69,6 @@ export function Recording() {
     // count-in: start transport countInBars earlier by scheduling start after metronome pre-roll
     const countTicks = project.countInBars * ticksPerBar(project.timeSignature);
     const startTick = usePlayhead.getState().ticks;
-    recordStartTickRef.current = startTick;
     if (countTicks > 0) {
       const wasMetro = project.metronome;
       if (!wasMetro) update((p) => ({ ...p, metronome: true }), { undoable: false });
@@ -86,7 +87,9 @@ export function Recording() {
       await engine.play(startTick);
     }
     const capture = recorder.startCapture();
-    stopRef.current = capture.stop;
+    const mine = (take = { stop: capture.stop, startTick: usePunch ? punchIn : startTick });
+    // ended by itself (mic unplugged, switched or turned off): save what was sung anyway
+    void capture.done.then(() => { if (take === mine) void stopRecording(true); });
     toast(`Recording onto "${track.name}"…`, "info");
 
     if (usePunch && punchOut > punchIn) {
@@ -99,13 +102,14 @@ export function Recording() {
     }
   };
 
-  const stopRecording = async () => {
-    const stop = stopRef.current;
-    if (!stop) return;
-    stopRef.current = null;
+  const stopRecording = async (micEnded = false) => {
+    if (!take) return;
+    const { stop, startTick: recordedAt } = take;
+    take = null;
     engine.pause();
     try {
       const { blob } = await stop();
+      const { project } = useStudio.getState(); // this page may have been left and reopened since Record
       const data = await blob.arrayBuffer();
       if (data.byteLength < 2000) return toast("Recording was empty", "error");
       const takeNum = project.takes.length + 1;
@@ -148,16 +152,17 @@ export function Recording() {
       // latency compensation shifts the clip earlier; head-trim shifts it later
       const compTicks = Math.round(secondsToTicks(recorder.latencyCompMs / 1000, project.bpm));
       const trimTicks = Math.round(secondsToTicks(trimShiftSec, project.bpm));
-      const startTick = Math.max(0, (usePunch ? punchIn : recordStartTickRef.current) - compTicks + trimTicks);
+      const startTick = Math.max(0, recordedAt - compTicks + trimTicks);
       const lengthTicks = Math.max(24, Math.round(secondsToTicks(useAsset.durationSec, project.bpm)));
       const lane = loopTakes ? project.takes.filter((t) => t.trackId === track.id).length : 0;
+      if (micEnded) toast("The microphone stopped, so the take was saved up to there", "info");
       update((p) => ({
         ...p,
         takes: [...p.takes, { id: newId("take"), trackId: track.id, assetId: useAsset.id, startTick, lengthTicks, lane, active: true, recordedAt: new Date().toISOString() }],
       }));
       dispatch({ type: "placeAudioClip", trackId: track.id, assetId: useAsset.id, startTick });
       toast(`Take ${takeNum} saved (${asset.durationSec.toFixed(1)}s)${recorder.latencyCompMs ? ` · comp ${recorder.latencyCompMs}ms` : ""}`, "success");
-      if (loopTakes && engine.playing === false && project.loop.enabled) {
+      if (loopTakes && !micEnded && engine.playing === false && project.loop.enabled) {
         // loop recording: immediately start the next take
         setTimeout(() => startRecording(), 300);
       }
@@ -223,7 +228,7 @@ export function Recording() {
             {!rec.recording ? (
               <button className="btn primary" disabled={!rec.active} onClick={startRecording}>● Start Recording</button>
             ) : (
-              <button className="btn danger" onClick={stopRecording}>■ Stop & Save Take</button>
+              <button className="btn danger" onClick={() => void stopRecording()}>■ Stop & Save Take</button>
             )}
           </div>
           <label className="row small" style={{ marginTop: 10 }}>

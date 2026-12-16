@@ -3,6 +3,7 @@ import { isClaudeArtifactHost } from "../ai/claude-host";
 import { useRef, useState } from "react";
 import { useStudio } from "../state/store";
 import { humToNotes } from "../../shared/hum";
+import { setAudioSession } from "../engine/audio-session";
 
 const MAX_SEC = 12;
 
@@ -14,9 +15,11 @@ function HumButtonInner({ channelId, patternId }: { channelId: string; patternId
   const start = async () => {
     if (!navigator.mediaDevices?.getUserMedia) return toast("This browser can't use the microphone", "error");
     let stream: MediaStream;
+    setAudioSession("play-and-record");
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch {
+      setAudioSession("playback");
       return toast("Microphone permission was declined", "error");
     }
     const ctx = new AudioContext();
@@ -36,6 +39,7 @@ function HumButtonInner({ channelId, patternId }: { channelId: string; patternId
       window.clearTimeout(timer);
       proc.disconnect(); src.disconnect();
       stream.getTracks().forEach((t) => t.stop());
+      setAudioSession("playback");
       const sr = ctx.sampleRate;
       void ctx.close();
       setRec(false);

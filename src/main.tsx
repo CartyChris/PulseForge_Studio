@@ -43,6 +43,11 @@ installViewportFix();
 // iOS never fires contextmenu on a long press; everywhere else the platform already does
 if (isIOS()) installLongPress();
 
+// Hosted / home-screen app: keep the studio on this device so it opens with no connection (scripts/sw.js)
+if (import.meta.env.PROD && import.meta.env.BASE_URL === "/" && location.protocol === "https:") {
+  window.addEventListener("load", () => void navigator.serviceWorker?.register("/sw.js", { updateViaCache: "none" }).catch(() => {}));
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

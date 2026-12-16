@@ -183,9 +183,8 @@ export function App() {
     prefetchPages();
     bootOnce ??= (async () => {
       try {
-        const recent = await recentProjects();
-        if (recent[0]) {
-          const rec = await loadProjectWithRecovery(recent[0]);
+        for (const id of await recentProjects()) { // the newest one that still exists
+          const rec = await loadProjectWithRecovery(id);
           if (rec) {
             setProject(rec.project);
             await ensureProjectAssetsLoaded(rec.project);

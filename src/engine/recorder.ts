@@ -5,6 +5,7 @@
  */
 import * as Tone from "tone";
 import { engine } from "./engine";
+import { setAudioSession } from "./audio-session";
 
 export interface InputDevice {
   deviceId: string;
@@ -20,18 +21,18 @@ export interface RecorderState {
   deviceId: string | null;
 }
 
+export interface Capture { blob: Blob; startedAtAudioTime: number }
+
 type Listener = (s: RecorderState) => void;
 
 class Recorder {
   private stream: MediaStream | null = null;
   private mediaRecorder: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
   private analyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private monitorGain: GainNode | null = null;
   private meterTimer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<Listener>();
-  private recordStartAudioTime = 0;
   latencyCompMs = Number(localStorage.getItem("pf_latency_comp") ?? 0);
 
   state: RecorderState = {
@@ -61,6 +62,7 @@ class Recorder {
   async open(deviceId?: string): Promise<void> {
     await engine.init();
     this.close();
+    setAudioSession("play-and-record");
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -71,10 +73,13 @@ class Recorder {
         },
       });
     } catch (e) {
+      setAudioSession("playback");
       this.state.permission = "denied";
       this.emit();
       throw new Error(`Microphone access failed: ${e}`);
     }
+    const opened = this.stream;
+    for (const t of opened.getTracks()) t.onended = () => { if (this.stream === opened) this.close(); }; // unplugged
     this.state.permission = "granted";
     this.state.active = true;
     this.state.deviceId = deviceId ?? null;
@@ -107,29 +112,26 @@ class Recorder {
     this.emit();
   }
 
-  /** Start capturing. Returns a stop() that resolves with the recorded blob + timing. */
-  startCapture(): { stop: () => Promise<{ blob: Blob; startedAtAudioTime: number }> } {
+  /** Start capturing. `done` settles with the recording however it ends: stop(), closing the mic, or
+   *  the microphone going away (headset unplugged, a phone call), so a take is never lost. */
+  startCapture(): { stop: () => Promise<Capture>; done: Promise<Capture> } {
     if (!this.stream) throw new Error("Input not open — select a microphone first");
-    this.chunks = [];
+    const chunks: Blob[] = [];
     const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/mp4";
-    this.mediaRecorder = new MediaRecorder(this.stream, { mimeType: mime });
-    this.mediaRecorder.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
-    this.recordStartAudioTime = (Tone.getContext().rawContext as AudioContext).currentTime;
-    this.mediaRecorder.start(250);
+    const mr = new MediaRecorder(this.stream, { mimeType: mime });
+    this.mediaRecorder = mr;
+    const startedAtAudioTime = (Tone.getContext().rawContext as AudioContext).currentTime;
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const done = new Promise<Capture>((resolve) => {
+      mr.onstop = () => {
+        if (!this.mediaRecorder || this.mediaRecorder === mr) { this.state.recording = false; this.emit(); }
+        resolve({ blob: new Blob(chunks, { type: mr.mimeType }), startedAtAudioTime });
+      };
+    });
+    mr.start(250);
     this.state.recording = true;
     this.emit();
-    return {
-      stop: () =>
-        new Promise((resolve) => {
-          const mr = this.mediaRecorder!;
-          mr.onstop = () => {
-            this.state.recording = false;
-            this.emit();
-            resolve({ blob: new Blob(this.chunks, { type: mr.mimeType }), startedAtAudioTime: this.recordStartAudioTime });
-          };
-          mr.stop();
-        }),
-    };
+    return { done, stop: () => { if (mr.state !== "inactive") mr.stop(); return done; } };
   }
 
   isCapturing(): boolean {
@@ -205,6 +207,7 @@ class Recorder {
     this.mediaRecorder = null;
     try { this.source?.disconnect(); this.analyser?.disconnect(); this.monitorGain?.disconnect(); } catch {}
     this.stream?.getTracks().forEach((t) => t.stop());
+    if (this.stream) setAudioSession("playback");
     this.stream = null;
     this.state = { ...this.state, active: false, monitoring: false, recording: false, level: 0 };
     this.emit();

@@ -192,6 +192,12 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
       const changed: Record<string, number> = {};
       for (const [k, v] of Object.entries(ch.instrument.params)) if (was.instrument.params[k] !== v) changed[k] = v;
       if (Object.keys(changed).length) graph.instruments.get(ch.id)?.set(changed);
+    } else if (ch.instrument.type === "sampler" && was.instrument.type === "sampler") {
+      // defaults fill the gaps, so undoing back to "never set" restores the default too
+      const now: Record<string, unknown> = { ...DEFAULT_SAMPLER_PARAMS, ...ch.instrument.params };
+      const then: Record<string, unknown> = { ...DEFAULT_SAMPLER_PARAMS, ...was.instrument.params };
+      const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => then[k] !== v));
+      if (Object.keys(changed).length) graph.instruments.get(ch.id)?.set(changed as Record<string, number>);
     }
   }
   const prevMix = new Map(prev.mixer.channels.map((m) => [m.id, m]));
@@ -217,6 +223,18 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
     });
     nodes.channel = m;
   }
+}
+
+/** Backwards copies, made once per sample and dropped with it. */
+const reversedBuffers = new WeakMap<AudioBuffer, AudioBuffer>();
+function reversedOf(buffer: AudioBuffer): AudioBuffer {
+  let rev = reversedBuffers.get(buffer);
+  if (!rev) {
+    rev = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
+    for (let c = 0; c < buffer.numberOfChannels; c++) rev.getChannelData(c).set(buffer.getChannelData(c).slice().reverse());
+    reversedBuffers.set(buffer, rev);
+  }
+  return rev;
 }
 
 /** Buffer resolver is injected per build so offline render can reuse live buffers. */
@@ -291,14 +309,7 @@ export function scheduleEvents(
   const startAudioEvent = (ev: (typeof events.audio)[number], time: number, extraOffsetSec: number) => {
     let buffer = resolveBuffer(ev.assetId);
     if (!buffer) return;
-    if (ev.reversed) {
-      const rev = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
-      for (let c = 0; c < buffer.numberOfChannels; c++) {
-        const src = buffer.getChannelData(c), dst = rev.getChannelData(c);
-        for (let i = 0; i < src.length; i++) dst[i] = src[src.length - 1 - i]!;
-      }
-      buffer = rev;
-    }
+    if (ev.reversed) buffer = reversedOf(buffer);
     const target = graph.mixer.get(ev.mixerChannelId ?? MASTER_ID) ?? graph.mixer.get(MASTER_ID)!;
     const env = new Tone.Gain({ gain: Tone.dbToGain(ev.gainDb), context: ctx });
     env.connect(target.input);
@@ -343,6 +354,7 @@ export function scheduleEvents(
   };
 
   for (const ev of events.audio) {
+    if (ev.reversed) { const b = resolveBuffer(ev.assetId); if (b) reversedOf(b); } // now, not when it must sound
     ids.push(transport.schedule((time) => startAudioEvent(ev, time, 0), `${Math.max(0, Math.round(ev.tick))}i`));
   }
 

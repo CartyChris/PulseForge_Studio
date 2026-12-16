@@ -1,7 +1,7 @@
 /** Project menu: new/templates, open, save as, duplicate, portable import/export, WAV/MIDI export. */
 import { sessionSheet } from "../../shared/session-sheet";
 import { useEffect, useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, flushAutosave } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
 import { exportMixWav, exportStems, exportMidi, exportPortable, cancelExport, type ExportSummary } from "../audio/export";
@@ -44,6 +44,7 @@ export function ProjectMenu() {
 
   const openProject = async (id: string) => {
     engine.stop();
+    await flushAutosave(); // reopening the same song must not go back to before your last edits
     const rec = await loadProjectWithRecovery(id);
     if (!rec) return toast("Project could not be loaded", "error");
     setProject(rec.project);

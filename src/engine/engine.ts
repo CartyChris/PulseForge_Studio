@@ -9,6 +9,8 @@ import { PPQ, ticksPerBar } from "../../shared/time";
 import { buildGraph, applyLiveParams, scheduleEvents, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
 import { buildEventList } from "./events";
 import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
+import { SamplerInstrument } from "./sampler";
+import { setAudioSession } from "./audio-session";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
 export interface EngineStatus {
@@ -61,6 +63,7 @@ class AudioEngine {
 
   async init(): Promise<void> {
     if (this._initialized) return;
+    setAudioSession("playback");
     await Tone.start();
     const transport = Tone.getTransport();
     transport.PPQ = PPQ;
@@ -90,6 +93,11 @@ class AudioEngine {
       this.meterNode = null; // meter worklet is enhancement-only
     }
     this._initialized = true;
+    // a call, the lock screen or another app can stop the sound while "playing" stays on: bring it
+    // back when the studio is visible again, or at the next tap if the phone insists on one
+    const wake = () => { if (this.playing && document.visibilityState === "visible") void this.ensureRunning(); };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pointerup", wake, { capture: true, passive: true });
     // any project applied before init lost its transport settings (early return) —
     // re-apply now so bpm/time-signature/loop always reach the real transport
     if (this.project) this.applyProject(this.project);
@@ -118,11 +126,17 @@ class AudioEngine {
   async loadAssetBuffer(assetId: string, data: ArrayBuffer): Promise<AudioBuffer> {
     const ctx = Tone.getContext().rawContext;
     const buf = await ctx.decodeAudioData(data.slice(0));
-    this.buffers.set(assetId, buf);
+    this.setAssetBuffer(assetId, buf);
     return buf;
   }
   setAssetBuffer(assetId: string, buf: AudioBuffer): void {
     this.buffers.set(assetId, buf);
+    // samplers built before their sample finished loading (opening a song) get it now
+    for (const ch of this.project?.channels ?? []) {
+      if (ch.instrument.type !== "sampler" || ch.instrument.assetId !== assetId) continue;
+      const inst = this.graph?.instruments.get(ch.id);
+      if (inst instanceof SamplerInstrument) inst.setBuffer(buf);
+    }
   }
   getAssetBuffer(assetId: string): AudioBuffer | null {
     return this.buffers.get(assetId) ?? null;

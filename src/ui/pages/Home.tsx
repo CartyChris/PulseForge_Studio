@@ -1,6 +1,6 @@
 /** Home — the front door: describe a beat, one-click genres, continue or start fresh, learn. */
 import { useEffect, useState } from "react";
-import { useStudio } from "../../state/store";
+import { useStudio, flushAutosave } from "../../state/store";
 import { useProducer } from "../../ai/useProducer";
 import { GENRES, GENRE_IDS, type GenreId } from "../../../shared/producer";
 import { listProjects, loadProjectWithRecovery, saveProject, duplicateProject, deleteProject, importPortableProject, PROJECT_TEMPLATES, type ProjectListEntry } from "../../storage/projects";
@@ -44,6 +44,7 @@ export function useProduceAndGo() {
 export async function openProjectById(id: string) {
   const s = useStudio.getState();
   engine.stop();
+  await flushAutosave();
   const rec = await loadProjectWithRecovery(id);
   if (!rec) return s.toast("Project could not be loaded", "error");
   s.setProject(rec.project);

@@ -15,23 +15,37 @@ export function openDb(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains("blobs")) db.createObjectStore("blobs");
         if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
+      req.onsuccess = () => {
+        const db = req.result;
+        // phones close the connection of an app left in the background: reopen on the next use
+        // instead of failing every save until the app is restarted
+        db.onclose = () => { dbPromise = null; };
+        db.onversionchange = () => { db.close(); dbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = () => { dbPromise = null; reject(req.error ?? new Error("IndexedDB open failed")); };
     });
   }
   return dbPromise;
 }
 
-function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return openDb().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const t = db.transaction(store, mode);
-        const req = fn(t.objectStore(store));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
-      }),
-  );
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  let t: IDBTransaction;
+  try { t = (await openDb()).transaction(store, mode); }
+  catch (e) {
+    if ((e as DOMException)?.name !== "InvalidStateError") throw e;
+    dbPromise = null; // the connection died without telling us: one fresh try
+    t = (await openDb()).transaction(store, mode);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const req = fn(t.objectStore(store));
+    const fail = () => reject(t.error ?? req.error ?? new Error("IndexedDB request failed"));
+    // a write counts only once the transaction commits: running out of space can undo it after "success"
+    if (mode === "readwrite") t.oncomplete = () => resolve(req.result);
+    else req.onsuccess = () => resolve(req.result);
+    req.onerror = fail;
+    t.onabort = fail;
+  });
 }
 
 export const idb = {

@@ -72,6 +72,32 @@ export function audioInProgress(audio: readonly AudioEvent[], atTick: number, bp
   return out;
 }
 
+/** The events heard between two ticks, moved to start at 0: nothing from past the end, audio clips
+ * already sounding at the start picked up part-way in, and automation starting from its last value. */
+export function regionEvents(events: EventList, fromTick: number, toTick: number, bpm: number): EventList {
+  const cut = <T extends { tick: number }>(arr: readonly T[]) =>
+    arr.filter((e) => e.tick >= fromTick && e.tick < toTick).map((e) => ({ ...e, tick: e.tick - fromTick }));
+  const lenSec = ticksToSeconds(toTick - fromTick, bpm);
+  const started = audioInProgress(events.audio, fromTick, bpm).map(({ index, offsetSec }) => {
+    const ev = events.audio[index]!;
+    const rate = ev.stretch !== 1 ? 1 / ev.stretch : Math.pow(2, ev.pitchSemitones / 12);
+    return { ...ev, tick: 0, offsetSec: ev.offsetSec + offsetSec * rate, durSec: ev.durSec - offsetSec, fadeInSec: Math.max(0, ev.fadeInSec - offsetSec) };
+  });
+  const audio = [...started, ...cut(events.audio)].map((ev) => {
+    const room = lenSec - ticksToSeconds(ev.tick, bpm);
+    return ev.durSec > room ? { ...ev, durSec: room, fadeOutSec: 0.005 } : ev;
+  });
+  const lastBefore = new Map<string, EventList["automation"][number]>();
+  for (const a of events.automation) if (a.tick < fromTick) lastBefore.set(JSON.stringify(a.target), { ...a, tick: 0 });
+  return {
+    notes: cut(events.notes).map((n) => ({ ...n, durTicks: Math.min(n.durTicks, toTick - fromTick - n.tick) })),
+    drums: cut(events.drums),
+    audio,
+    automation: [...lastBefore.values(), ...cut(events.automation)],
+    endTick: toTick - fromTick,
+  };
+}
+
 /** What buildEventList reads, for the given play context. Same signature ⇒ same events ⇒ no reschedule. */
 export function eventSignature(project: Project, mode: PlayMode, patternId: string | null): string {
   return JSON.stringify([
@@ -92,7 +118,7 @@ export function structuralSignature(project: Project): string {
     project.channels.map((c) => {
       const i = c.instrument;
       const what = i.type === "synth" ? [i.synthId, i.presetId]
-        : i.type === "sampler" ? [i.assetId, i.params]
+        : i.type === "sampler" ? [i.assetId]
           : i.type === "drum-sound" ? [i.kitId, i.soundId]
             : [i.kitId];
       return [c.id, i.type, what, c.mixerChannelId];

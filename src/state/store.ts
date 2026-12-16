@@ -9,7 +9,8 @@ import { createEmptyProject, newId } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
 import { applyCommand } from "./commands";
 import { engine } from "../engine/engine";
-import { saveProject } from "../storage/projects";
+import { saveProject, pushRecent } from "../storage/projects";
+import { continuesGesture, endGesture } from "./undo-gesture";
 import { requestPersistentStorage } from "../storage/backup";
 
 export type Tab =
@@ -155,6 +156,15 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
 
   setProject(project, opts) {
+    // leaving a song with edits newer than its last autosave: write them before it is replaced
+    const prev = get();
+    if (prev.dirty && prev.projectLoaded && prev.project.id !== project.id) {
+      void saveProject(prev.project, { autosave: true })
+        .catch(() => get().toast(`The last edits to "${prev.project.name}" could not be saved`, "error"));
+    }
+    if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+    endGesture();
+    void pushRecent(project.id).catch(() => {}); // the app reopens on the song you last had open
     set({
       project,
       projectLoaded: true,
@@ -180,7 +190,7 @@ export const useStudio = create<StudioState>((set, get) => ({
     set({
       project: next,
       dirty: true,
-      ...(opts?.undoable !== false
+      ...(opts?.undoable !== false && !continuesGesture()
         ? { undoStack: [...undoStack.slice(-MAX_UNDO + 1), project], redoStack: [] }
         : {}),
     });
@@ -215,15 +225,19 @@ export const useStudio = create<StudioState>((set, get) => ({
     const { undoStack, redoStack, project } = get();
     const prev = undoStack[undoStack.length - 1];
     if (!prev) return;
+    endGesture();
     set({ project: prev, undoStack: undoStack.slice(0, -1), redoStack: [...redoStack, project].slice(-MAX_UNDO), dirty: true });
     engine.applyProject(prev);
+    scheduleAutosave(get);
   },
   redo() {
     const { undoStack, redoStack, project } = get();
     const next = redoStack[redoStack.length - 1];
     if (!next) return;
+    endGesture();
     set({ project: next, redoStack: redoStack.slice(0, -1), undoStack: [...undoStack, project].slice(-MAX_UNDO), dirty: true });
     engine.applyProject(next);
+    scheduleAutosave(get);
   },
 
   setTab: (tab) => set({ tab }),
@@ -238,6 +252,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
   setPrTool: (prTool) => set({ prTool }),
   pushUndo(prev) {
+    if (continuesGesture()) return;
     set({ undoStack: [...get().undoStack.slice(-MAX_UNDO + 1), prev], redoStack: [], dirty: true });
     scheduleAutosave(get);
   },
@@ -259,7 +274,10 @@ export const useStudio = create<StudioState>((set, get) => ({
     const { project } = get();
     try {
       const saved = await saveProject(project);
-      set({ project: saved, dirty: false, lastSavedAt: saved.modifiedAt });
+      // edits made while the save was writing must survive it: keep them, still unsaved, for the autosave
+      const now = get().project;
+      if (now === project) set({ project: saved, dirty: false, lastSavedAt: saved.modifiedAt });
+      else if (now.id === project.id) set({ lastSavedAt: saved.modifiedAt });
       if (manual) {
         get().toast("Project saved", "success");
         // the first deliberate save asks the browser to keep our storage (no-op on desktop / if granted)
@@ -276,10 +294,11 @@ export const useStudio = create<StudioState>((set, get) => ({
 }));
 
 let autosaveGet: (() => StudioState) | null = null;
-function scheduleAutosave(get: () => StudioState) {
+let autosaveFailing = false;
+function scheduleAutosave(get: () => StudioState, delayMs = 4000) {
   autosaveGet = get;
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => void flushAutosave(), 4000);
+  autosaveTimer = setTimeout(() => void flushAutosave(), delayMs);
 }
 
 /** Edits newer than the last autosave exist (closing now could lose up to ~4 s of work). */
@@ -294,7 +313,13 @@ export async function flushAutosave(): Promise<void> {
   if (!s || !s.dirty || !s.projectLoaded) return;
   try {
     await saveProject(s.project, { autosave: true });
-  } catch {}
+    autosaveFailing = false;
+  } catch {
+    // say it once, then keep trying: "autosaves" in the status bar must stay true
+    if (!autosaveFailing) s.toast("Autosave isn't working: this device may be out of storage. Use Project menu → Back Up All Projects to keep your work", "error");
+    autosaveFailing = true;
+    if (autosaveGet && !autosaveTimer) scheduleAutosave(autosaveGet, 15_000);
+  }
 }
 
 /**

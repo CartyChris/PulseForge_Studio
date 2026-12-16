@@ -7,6 +7,7 @@ import type { Project } from "../../shared/project";
 import { PPQ, ticksToSeconds } from "../../shared/time";
 import { buildEventList } from "./events";
 import { buildGraph, scheduleEvents, bufferResolverRef, type BufferResolver } from "./graph";
+import { regionEvents } from "./playback-plan";
 import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
 
@@ -71,7 +72,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       transport.timeSignature = [renderedProject.timeSignature.num, renderedProject.timeSignature.den];
       bufferResolverRef.current = resolveBuffer;
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
-      const shifted = from > 0 ? shiftEvents(events, from) : events;
+      const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
       scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });
       transport.start(0);
     },
@@ -92,12 +93,6 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
     peak = 0.98;
   }
   return { channelData, sampleRate, durationSec, peak, clipped };
-}
-
-function shiftEvents(events: ReturnType<typeof buildEventList>, fromTick: number): ReturnType<typeof buildEventList> {
-  const sh = <T extends { tick: number }>(arr: T[]) =>
-    arr.filter((e) => e.tick >= fromTick).map((e) => ({ ...e, tick: e.tick - fromTick }));
-  return { notes: sh(events.notes), drums: sh(events.drums), audio: sh(events.audio), automation: sh(events.automation), endTick: events.endTick - fromTick };
 }
 
 export async function renderProjectToWav(project: Project, resolveBuffer: BufferResolver, opts: RenderOptions = {}, renderId = "default"): Promise<{ wav: ArrayBuffer; result: RenderResult } | null> {
