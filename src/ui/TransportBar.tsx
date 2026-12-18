@@ -25,10 +25,44 @@ function tooBig(el: HTMLElement): boolean {
   return rows.size > 2;
 }
 
+/** The playhead readout: the only part of the bar that changes every frame while playing. */
+function LcdReadout() {
+  const ticks = usePlayhead((s) => s.ticks);
+  const ts = useStudio((s) => s.project.timeSignature);
+  const bpm = useStudio((s) => s.project.bpm);
+  return (
+    <>
+      <span className="lcd-row"><span className="lcd-pos">{formatPosition(ticks, ts)}</span><LcdBeats /></span>
+      <span className="sub">{formatSeconds(ticksToSeconds(ticks, bpm))}</span>
+    </>
+  );
+}
+
+function useEngineStatus() {
+  const [status, setStatus] = useState(engine.status());
+  useEffect(() => { const t = setInterval(() => setStatus(engine.status()), 150); return () => clearInterval(t); }, []);
+  return status;
+}
+
+function MasterMeter() {
+  const status = useEngineStatus();
+  const meterPct = status.masterPeakDb === -Infinity ? 0 : Math.max(0, Math.min(100, ((status.masterPeakDb + 48) / 48) * 100));
+  return (
+    <div className={`meter-master ${status.clipped ? "clip" : ""}`}
+      title={`Master peak ${status.masterPeakDb === -Infinity ? "-∞" : status.masterPeakDb.toFixed(1)} dB${status.clipped ? " — CLIPPED (click to reset)" : ""}`}
+      onClick={() => engine.resetClip()}>
+      <div className="fill" style={{ width: `${meterPct}%` }} />
+    </div>
+  );
+}
+
+function EngineInfo() {
+  const status = useEngineStatus();
+  return <span className="mono engine-info">{status.running ? `${(status.sampleRate / 1000).toFixed(1)}k · ${status.outputLatencyMs}ms` : "engine idle"}</span>;
+}
+
 export function TransportBar() {
   const { project, playing, recording, micActive, cloudActive, aiBusy, aiEnabled, dirty, lastSavedAt, snap, setSnap, playMode, setPlayMode, update, undo, redo, undoStack, redoStack, save, setTab, toast } = useStudio();
-  const positionTicks = usePlayhead((s) => s.ticks);
-  const [status, setStatus] = useState(engine.status());
   const [moreAt, setMoreAt] = useState<{ x: number; y: number; tap: boolean; tools: boolean } | null>(null); // ⋯ popover anchor (fixed: the bar clips overflow)
   const moreOpen = moreAt !== null;
   const tapTimes = useRef<number[]>([]);
@@ -57,7 +91,6 @@ export function TransportBar() {
 
   useEffect(() => {
     const t = setInterval(() => {
-      setStatus(engine.status());
       const el = barRef.current; // content can grow later (engine info text), re-fit if it overflows
       if (el && tooBig(el)) fit();
     }, 150);
@@ -83,7 +116,6 @@ export function TransportBar() {
     }
   };
 
-  const meterPct = status.masterPeakDb === -Infinity ? 0 : Math.max(0, Math.min(100, ((status.masterPeakDb + 48) / 48) * 100));
   const loopOn = project.loop.enabled;
 
   // snap / time signature / count-in: inline on wide windows, in a ⋯ popover on narrow ones
@@ -144,8 +176,7 @@ export function TransportBar() {
 
       <button className={`position-display lcd ${playing ? "live" : ""}`} title="Now playing: Bar.Beat.Step · time. Click for the full-screen Visualizer" onClick={() => setTab("visualizer")}>
         {lcdOn && <LcdSpectrum />}
-        <span className="lcd-row"><span className="lcd-pos">{formatPosition(positionTicks, project.timeSignature)}</span><LcdBeats /></span>
-        <span className="sub">{formatSeconds(ticksToSeconds(positionTicks, project.bpm))}</span>
+        <LcdReadout />
       </button>
 
       <div className="bpm-box" title="Tempo (BPM)">
@@ -194,14 +225,10 @@ export function TransportBar() {
 
       <div className="spacer" />
 
-      <div className={`meter-master ${status.clipped ? "clip" : ""}`}
-        title={`Master peak ${status.masterPeakDb === -Infinity ? "-∞" : status.masterPeakDb.toFixed(1)} dB${status.clipped ? " — CLIPPED (click to reset)" : ""}`}
-        onClick={() => engine.resetClip()}>
-        <div className="fill" style={{ width: `${meterPct}%` }} />
-      </div>
+      <MasterMeter />
 
       <div className="status-lights" title="Status: microphone · cloud · AI · saved">
-        <ShowAt min="expert"><span className="mono engine-info">{status.running ? `${(status.sampleRate / 1000).toFixed(1)}k · ${status.outputLatencyMs}ms` : "engine idle"}</span></ShowAt>
+        <ShowAt min="expert"><EngineInfo /></ShowAt>
         <span className={`light ${micActive ? "on-red" : ""}`} title={micActive ? "Microphone active" : "Microphone off"} />
         <span className={`light ${cloudActive ? "on-cyan" : ""}`} title={cloudActive ? "Cloud request in flight" : "No cloud activity"} />
         {aiEnabled && <span className={`light ${aiBusy ? "on-purple" : ""}`} title={aiBusy ? "AI working" : "AI idle"} />}

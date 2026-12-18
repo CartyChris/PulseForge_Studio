@@ -40,21 +40,24 @@ function Spectrum() {
   return <canvas ref={ref} width={80} height={36} title="Master spectrum" style={{ borderRadius: 3, background: "#090c12", border: "1px solid var(--line)" }} />;
 }
 
+/** One strip's level: re-renders itself 12 times a second, not the whole mixer. */
+function StripMeter({ id }: { id: string }) {
+  const [db, setDb] = useState(-Infinity);
+  useEffect(() => { const t = setInterval(() => setDb(engine.getMeterDb(id)), 80); return () => clearInterval(t); }, [id]);
+  const pct = db === -Infinity ? 0 : Math.max(0, Math.min(100, ((db + 60) / 66) * 100));
+  return (
+    <div className="meter-v" title={`${db === -Infinity ? "-∞" : db.toFixed(1)} dB`}>
+      <div className="fill" style={{ height: `${pct}%` }} />
+      {db > -0.5 && <div className="clip-dot" />}
+    </div>
+  );
+}
+
 export function Mixer() {
   const { project, selection, select, update, dispatch, toast } = useStudio();
   // routing, sends and sidechain appear from Intermediate up (Quick Mix covers beginners)
   const showRouting = atLeast(useLevel(), "intermediate");
-  const [meters, setMeters] = useState<Record<string, number>>({});
   const [fxEditor, setFxEditor] = useState<{ channelId: string; effectId: string } | null>(null);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      const next: Record<string, number> = {};
-      for (const c of project.mixer.channels) next[c.id] = engine.getMeterDb(c.id);
-      setMeters(next);
-    }, 80);
-    return () => clearInterval(t);
-  }, [project.mixer.channels]);
 
   const patchChannel = (id: string, patch: Partial<MixerChannel>, undoable = true) => {
     update((p) => ({ ...p, mixer: { channels: p.mixer.channels.map((c) => (c.id === id ? { ...c, ...patch } : c)) } }), { undoable });
@@ -84,9 +87,6 @@ export function Mixer() {
         </button>
       )}
       {channels.map((c) => {
-        const db = meters[c.id] ?? -Infinity;
-        const pct = db === -Infinity ? 0 : Math.max(0, Math.min(100, ((db + 60) / 66) * 100));
-        const clipping = db > -0.5;
         const fed = feeding(c.id);
         return (
           <div key={c.id} className={`strip ${c.kind === "master" ? "master" : ""} ${selection.mixerChannelId === c.id ? "selected" : ""}`}
@@ -162,17 +162,13 @@ export function Mixer() {
               <input className="fader" type="range" min={-60} max={12} step={0.5} value={c.volumeDb}
                 aria-label={`${c.name} volume`}
                 title={`${c.volumeDb.toFixed(1)} dB`}
-                onChange={(e) => patchChannel(c.id, { volumeDb: Number(e.target.value) }, false)}
-                onPointerUp={() => patchChannel(c.id, { volumeDb: c.volumeDb })} />
-              <div className="meter-v" title={`${db === -Infinity ? "-∞" : db.toFixed(1)} dB`}>
-                <div className="fill" style={{ height: `${pct}%` }} />
-                {clipping && <div className="clip-dot" />}
-              </div>
+                onChange={(e) => patchChannel(c.id, { volumeDb: Number(e.target.value) })} />
+              <StripMeter id={c.id} />
             </div>
             <span className="mono" style={{ fontSize: 9 }}>{c.volumeDb.toFixed(1)} dB</span>
             <input className="pan-knob" type="range" min={-1} max={1} step={0.05} value={c.pan}
               aria-label={`${c.name} pan`} title={`Pan ${c.pan === 0 ? "C" : c.pan < 0 ? `${Math.round(-c.pan * 100)}L` : `${Math.round(c.pan * 100)}R`}`}
-              onChange={(e) => patchChannel(c.id, { pan: Number(e.target.value) }, false)} />
+              onChange={(e) => patchChannel(c.id, { pan: Number(e.target.value) })} />
 
             <div className="row" style={{ gap: 3 }}>
               <button className={`ms-btn m ${c.muted ? "active" : ""}`} title="Mute"
@@ -214,7 +210,7 @@ export function Mixer() {
                       <span style={{ fontSize: 8 }} className="dim">{target?.name?.slice(0, 6)}</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={-60} max={6} step={1} value={s.levelDb}
                         onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => patchChannel(c.id, { sends: c.sends.map((x) => (x.toChannelId === s.toChannelId ? { ...x, levelDb: Number(e.target.value) } : x)) }, false)} />
+                        onChange={(e) => patchChannel(c.id, { sends: c.sends.map((x) => (x.toChannelId === s.toChannelId ? { ...x, levelDb: Number(e.target.value) } : x)) })} />
                     </div>
                   );
                 })}
@@ -231,12 +227,12 @@ export function Mixer() {
                     <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Duck depth: down to ${Math.round((1 - c.sidechainDepth) * 100)}% when the source hits`}>
                       <span className="dim" style={{ width: 22 }}>depth</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.2} max={1} step={0.05} value={c.sidechainDepth}
-                        onChange={(e) => patchChannel(c.id, { sidechainDepth: Number(e.target.value) }, false)} />
+                        onChange={(e) => patchChannel(c.id, { sidechainDepth: Number(e.target.value) })} />
                     </label>
                     <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Release: back to full in ${Math.round(c.sidechainRelease * 1000)} ms`}>
                       <span className="dim" style={{ width: 22 }}>rel</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.03} max={0.6} step={0.01} value={c.sidechainRelease}
-                        onChange={(e) => patchChannel(c.id, { sidechainRelease: Number(e.target.value) }, false)} />
+                        onChange={(e) => patchChannel(c.id, { sidechainRelease: Number(e.target.value) })} />
                     </label>
                   </div>
                 )}

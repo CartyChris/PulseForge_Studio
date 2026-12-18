@@ -10,6 +10,8 @@ import { vizFeed } from "../../viz/feed";
 import { useVizPrefs } from "../../viz/prefs";
 import { useVizCanvas } from "../../viz/useVizCanvas";
 import { useStudio } from "../../state/store";
+import { engine } from "../../engine/engine";
+import { PPQ } from "../../../shared/time";
 
 export function LcdSpectrum() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -24,6 +26,7 @@ export function LcdSpectrum() {
       raf = requestAnimationFrame(draw);
       if (document.hidden || ts - last < 30) return;
       last = ts;
+      if (!engine.playing && drewIdle) return; // stopped and already drawn: no analysis, no drawing
       const f = vizFeed.get(ts);
       if (!f.playing && drewIdle) return;
       drewIdle = !f.playing;
@@ -57,8 +60,10 @@ export function LcdBeats() {
     let raf = 0, lastBeat = -1;
     const tick = (ts: number) => {
       raf = requestAnimationFrame(tick);
-      const f = vizFeed.get(ts);
-      const beat = f.playing ? Math.floor(f.beats % f.beatsPerBar) : -1;
+      if (document.hidden) return;
+      const { num, den } = useStudio.getState().project.timeSignature;
+      const beat = engine.playing ? Math.floor(engine.positionTicks / ((PPQ * 4) / den)) % num : -1; // no audio analysis for four dots
+      void ts;
       if (beat === lastBeat || !ref.current) return;
       lastBeat = beat;
       [...ref.current.children].forEach((el, i) => el.classList.toggle("on", i === beat));
@@ -81,6 +86,7 @@ export function AmbientGlow() {
       raf = requestAnimationFrame(tick);
       if (document.hidden || ts - last < 33) return;
       last = ts;
+      if (!engine.playing && settled) return;
       const f = vizFeed.get(ts);
       const live = f.playing ? Math.min(1, f.kick * 0.7 + f.bass * 0.35 + f.rms * 0.4) : 0;
       if (!f.playing && settled) return;

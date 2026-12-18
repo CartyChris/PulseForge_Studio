@@ -1,21 +1,10 @@
 /** Global keyboard shortcuts. Never fires while typing in inputs/textareas. */
 import { useStudio, usePlayhead } from "./state/store";
+import { keyIsTaken } from "./keys";
+export { keyIsTaken };
 import { engine } from "./engine/engine";
 import { newId, type Clip, type Note } from "../shared/project";
 import { TICKS_PER_STEP } from "../shared/time";
-
-/** Is this key meant for the control that has focus (a text box, a slider's arrow keys) rather than the
- *  studio? A fader or checkbox you just clicked keeps focus, and must not swallow Space or ⌘Z. */
-export function keyIsTaken(el: Pick<HTMLElement, "tagName" | "isContentEditable"> | null, key: string): boolean {
-  if (!el) return false;
-  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
-  if (el.tagName === "SELECT") return key.startsWith("Arrow");
-  if (el.tagName !== "INPUT") return false;
-  const type = (el as HTMLInputElement).type;
-  if (type === "range") return /^(Arrow|Home|End|Page)/.test(key);
-  if (type === "checkbox" || type === "radio") return key === " " || key.startsWith("Arrow");
-  return !["button", "submit", "reset", "color", "file"].includes(type);
-}
 
 /** ⌘C / ⌘V: notes (into any pattern or channel) or clips, pasted at the playhead. */
 let copied: { notes: Note[] } | { clips: Clip[] } | null = null;

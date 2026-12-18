@@ -26,12 +26,25 @@ type Drag =
   | { kind: "marquee"; startX: number; startY: number; x: number; y: number }
   | null;
 
+/** The moving line: its own tiny component, so playing never redraws the note canvas. */
+function PianoRollPlayhead({ pxPerTick, patternTicks, height }: { pxPerTick: number; patternTicks: number; height: number }) {
+  const x = usePlayhead((s) => (s.playing ? (s.ticks % patternTicks) * pxPerTick : -1));
+  return x < 0 ? null : <div className="playhead" style={{ left: x, height }} />;
+}
+
+/** Size a canvas for the screen, capped so a long pattern at full zoom stays under ~16 megapixels
+ *  (past that, iPhone Safari draws nothing). Resizing clears it, so only when the size changed. */
+function fitCanvas(canvas: HTMLCanvasElement, w: number, h: number): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16e6 / Math.max(1, w * h)));
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  return dpr;
+}
+
 export function PianoRoll() {
   const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, prTool: tool, setPrTool: setTool, pushUndo } = useStudio();
-  // subscribe at 16th-note resolution so playing doesn't force 60fps canvas redraws
-  const playheadQ = usePlayhead((s) => (s.playing ? Math.floor(s.ticks / TICKS_PER_STEP) : -1));
-  const playing = playheadQ >= 0;
-  const positionTicks = playheadQ * TICKS_PER_STEP;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const velRef = useRef<HTMLCanvasElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -82,11 +95,7 @@ export function PianoRoll() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !pattern) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = gridW * dpr;
-    canvas.height = gridH * dpr;
-    canvas.style.width = `${gridW}px`;
-    canvas.style.height = `${gridH}px`;
+    const dpr = fitCanvas(canvas, gridW, gridH);
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, gridW, gridH);
@@ -164,29 +173,13 @@ export function PianoRoll() {
       ctx.strokeRect(Math.min(drag.startX, drag.x), Math.min(drag.startY, drag.y), Math.abs(drag.x - drag.startX), Math.abs(drag.y - drag.startY));
       ctx.setLineDash([]);
     }
-    // playhead
-    if (playing) {
-      const x = (positionTicks % patternTicks) * pxPerTick;
-      ctx.strokeStyle = th.cyan;
-      ctx.shadowColor = th.cyan;
-      ctx.shadowBlur = 8;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, gridH);
-      ctx.stroke();
-    }
-  }, [notes, pattern, channel, pxPerTick, selection.noteIds, drag, ghost, playing, positionTicks, project.key, project.scale, gridW, gridH, patternTicks, rootPc, scalePcs]);
+  }, [notes, pattern, channel, pxPerTick, selection.noteIds, drag, ghost, project.key, project.scale, gridW, gridH, patternTicks, rootPc, scalePcs]);
 
   // velocity lane
   useEffect(() => {
     const canvas = velRef.current;
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = gridW * dpr;
-    canvas.height = 90 * dpr;
-    canvas.style.width = `${gridW}px`;
-    canvas.style.height = "90px";
+    const dpr = fitCanvas(canvas, gridW, 90);
     const ctx = canvas.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, gridW, 90);
@@ -527,6 +520,7 @@ export function PianoRoll() {
               if (hit) setNotes(notes.filter((n) => n.id !== hit.note.id));
             }}
           />
+          <PianoRollPlayhead pxPerTick={pxPerTick} patternTicks={patternTicks} height={gridH} />
         </div>
       </div>
 
