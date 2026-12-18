@@ -8,7 +8,7 @@ import type { Composition } from "../../shared/composition";
 import type { EditPlan } from "../../shared/commands";
 import { applyPulseTune } from "./PulseTune";
 import { useChatDraft, type ChatMode } from "../ai/chat-draft";
-import { useProducer, errText } from "../ai/useProducer";
+import { useProducer, errText, usesCloud } from "../ai/useProducer";
 import { isClientBrain } from "../ai/ondevice";
 import { useBrain, useModels } from "../ai/models";
 import { BrainButton } from "./BrainPicker";
@@ -79,7 +79,13 @@ export function AIAssistant() {
     setInput("");
     push({ role: "user", text: prompt });
     setBusy(true);
-    setFlags({ cloudActive: !provider.id.startsWith("cli-") && !isClientBrain(provider.id) && !["ollama", "lmstudio"].includes(provider.id), aiBusy: true });
+    setFlags({ cloudActive: usesCloud(provider.id), aiBusy: true });
+    // on Auto, a brain that doesn't answer hands over to the next one instead of ending the chat
+    const ask = async <T,>(call: (id: string) => Promise<T>, can?: (p: ProviderInfo) => boolean): Promise<T> => {
+      const r = await useProducer.getState().ask(call, can);
+      if (r.missed.length) push({ role: "system", text: `${r.missed.join(". ")}. Answered by ${r.brain.name}.` });
+      return r.value;
+    };
     try {
       const summary = projectSummary(project);
       if (mode === "compose" && isClientBrain(provider.id)) {
@@ -88,14 +94,14 @@ export function AIAssistant() {
         const run = await useProducer.getState().start({ prompt, mode: "append" });
         push(run && !run.error ? { role: "ai", text: `${run.summary}\n\nAdded after your song (undo with ⌘Z).` } : { role: "system", text: `⚠ ${run?.error ?? "The producer is already busy"}` });
       } else if (mode === "compose") {
-        const { composition } = await api.compose(provider.id, prompt, summary);
+        const { composition } = await ask((id) => api.compose(id, prompt, summary), (p) => !isClientBrain(p.id));
         push({
           role: "ai",
           text: `“${composition.title}” — ${composition.genre || "untitled genre"}, ${composition.bpm} BPM, ${composition.key} ${composition.scale}\nSections: ${composition.sections.map((s) => `${s.name} (${s.lengthBars} bars)`).join(", ")}${composition.productionNotes ? `\n\n${composition.productionNotes}` : ""}`,
           composition,
         });
       } else if (mode === "edit") {
-        const { plan } = await api.editPlan(provider.id, prompt, summary);
+        const { plan } = await ask((id) => api.editPlan(id, prompt, summary));
         if (autopilot) {
           const ok = await applyPlanWithAudio(plan.commands);
           push({ role: "ai", text: `${plan.title}\n${plan.explanation}\n\n⚡ Autopilot applied ${plan.commands.length} commands (undo with ⌘Z).`, plan, planApplied: ok });
@@ -103,13 +109,13 @@ export function AIAssistant() {
           push({ role: "ai", text: `${plan.title}\n${plan.explanation}`, plan });
         }
       } else if (mode === "lyrics") {
-        const { text } = await api.lyrics(provider.id, prompt, `Song context: ${project.bpm} BPM, key ${project.key} ${project.scale}. Structure:\n${songStructure(project)}`);
+        const { text } = await ask((id) => api.lyrics(id, prompt, `Song context: ${project.bpm} BPM, key ${project.key} ${project.scale}. Structure:\n${songStructure(project)}`));
         push({ role: "ai", text });
       } else if (mode === "mix") {
-        const { text } = await api.suggestMix(provider.id, prompt, summary);
+        const { text } = await ask((id) => api.suggestMix(id, prompt, summary));
         push({ role: "ai", text: `${text}\n\n(These are starting points, not objective truths — trust your ears. Use Edit mode to have me apply any of this as an undoable plan.)` });
       } else {
-        const { text } = await api.analyzeProject(provider.id, prompt, summary);
+        const { text } = await ask((id) => api.analyzeProject(id, prompt, summary));
         push({ role: "ai", text });
       }
     } catch (e) {

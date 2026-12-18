@@ -4,6 +4,7 @@
  * current pattern using the producer engine; "Kit" swaps every drum sound while keeping your steps.
  */
 import { useEffect, useRef, useState } from "react";
+import { keyIsTaken } from "../../keyboard";
 import { useStudio, usePlayhead } from "../../state/store";
 import { ChannelRack } from "../ChannelRack";
 import { DRUM_KITS, getKit } from "../../engine/kits";
@@ -136,8 +137,7 @@ export function BeatPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable || e.metaKey || e.ctrlKey) return;
+      if (keyIsTaken(e.target as HTMLElement, e.key) || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key);
       if (n >= 1 && n <= 8 && pads[n - 1] && !e.repeat) tap(pads[n - 1]!);
     };

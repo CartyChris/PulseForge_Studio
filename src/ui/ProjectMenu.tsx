@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio, flushAutosave } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
-import { exportMixWav, exportStems, exportMidi, exportPortable, cancelExport, type ExportSummary } from "../audio/export";
+import { exportMixWav, exportLoopWav, exportStems, exportMidi, exportPortable, cancelExport, type ExportSummary } from "../audio/export";
 import { getHost } from "../host/adapter";
 import { newId } from "../../shared/project";
 import { engine } from "../engine/engine";
@@ -100,8 +100,8 @@ export function ProjectMenu() {
             {item("Import Portable Project…", importPortable)}
             {item("Back Up All Projects (.pfbackup)…", () => void backUpEverything())}
             {item("Restore From Backup…", () => void restoreFromBackup())}
-            {item("Export Pattern MIDI (.mid)", async () => {
-              try { await exportMidi(project); toast("MIDI exported", "success"); }
+            {item("Export MIDI (.mid)", async () => {
+              try { await exportMidi(project, useStudio.getState().selection.patternId); toast("MIDI exported", "success"); }
               catch (e) { toast(String(e), "error"); }
             })}
             {item("Export Session Sheet with comments (.md)", async () => {
@@ -215,7 +215,7 @@ function NameDialog({ title, initial, onSubmit, onClose }: { title: string; init
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
   const { project, toast } = useStudio();
-  const [mode, setMode] = useState<"mix" | "region" | "stems">("mix");
+  const [mode, setMode] = useState<"mix" | "region" | "loop" | "stems">("mix");
   const [sampleRate, setSampleRate] = useState(44100);
   const [bitDepth, setBitDepth] = useState<BitDepth>(16);
   const [normalize, setNormalize] = useState(false);
@@ -223,8 +223,11 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [summaries, setSummaries] = useState<ExportSummary[]>([]);
 
+  const cancelled = useRef(false);
+
   const run = async () => {
     setBusy(true);
+    cancelled.current = false;
     setSummaries([]);
     try {
       const settings = {
@@ -236,14 +239,15 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
       if (mode === "stems") {
         const res = await exportStems(project, settings);
         setSummaries(res);
-        toast(`Exported ${res.length} stems`, "success");
+        if (res.length) toast(`Exported ${res.length} stem${res.length === 1 ? "" : "s"}`, "success");
+        else if (!cancelled.current) toast("No stems to export: nothing in this song makes a sound yet", "error");
       } else {
-        if (mode === "region" && !(project.loop.endTick > project.loop.startTick)) {
+        if (mode !== "mix" && !(project.loop.endTick > project.loop.startTick)) {
           toast("Set a loop region first (region export uses the loop range)", "error");
           setBusy(false);
           return;
         }
-        const res = await exportMixWav(project, settings);
+        const res = await (mode === "loop" ? exportLoopWav : exportMixWav)(project, settings);
         if (res) {
           setSummaries([res]);
           toast(res.clipped ? "Exported — WARNING: output clipped, consider normalize or lower master" : "WAV exported", res.clipped ? "error" : "success");
@@ -263,7 +267,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           <select value={mode} onChange={(e) => setMode(e.target.value as any)}>
             <option value="mix">Full song (WAV)</option>
             <option value="region">Loop region (WAV)</option>
-            <option value="stems">Stems — one WAV per mixer channel</option>
+            <option value="loop">Loop region, seamless: exact length, ready to loop anywhere</option>
+            <option value="stems">Stems: one WAV per part, with its own effects</option>
           </select></div>
         <div className="row">
           <div className="field" style={{ flex: 1 }}><label>Sample rate</label>
@@ -295,7 +300,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         <div className="row end">
-          {busy && <button className="btn danger" onClick={cancelExport}>Cancel render</button>}
+          {busy && <button className="btn danger" onClick={() => { cancelled.current = true; cancelExport(); }}>Cancel render</button>}
           <button className="btn" onClick={onClose} disabled={busy}>Close</button>
           <button className="btn primary" onClick={run} disabled={busy}>{busy ? "Rendering…" : "Export"}</button>
         </div>

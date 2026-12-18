@@ -9,6 +9,7 @@
  *
  * Every clip carries its exact BPM and key, so it drops straight into the chop / fit-to-project tools.
  */
+import { foldTail } from "../../shared/wav";
 import { runProducer, type ProducerDeps, type ProducerRunState } from "./producer-agent";
 import { directFromPrompt } from "../../shared/director";
 import { ProductionSpecSchema, type ProductionSpec, type PartRole } from "../../shared/producer";
@@ -95,18 +96,7 @@ export function loopSpec(spec: ProductionSpec, bars: number, parts?: PartRole[])
   });
 }
 
-/** Seamless loop: add everything after `loopSamples` (reverb/delay tail) back onto the start. */
-export function foldTail(channelData: Float32Array[], loopSamples: number): Float32Array[] {
-  return channelData.map((c) => {
-    const out = new Float32Array(loopSamples);
-    out.set(c.subarray(0, loopSamples));
-    for (let i = loopSamples; i < c.length; i++) { const j = (i - loopSamples) % loopSamples; out[j] = out[j]! + c[i]!; }
-    let peak = 0;
-    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]!));
-    if (peak > 0.98) for (let i = 0; i < out.length; i++) out[i] = out[i]! * (0.98 / peak);
-    return out;
-  });
-}
+export { foldTail };
 
 export async function generateAudio(req: GenerateAudioRequest, deps: GenerateAudioDeps, onUpdate: (s: ProducerRunState) => void = () => {}): Promise<GenerateAudioResult> {
   const notes: string[] = [];

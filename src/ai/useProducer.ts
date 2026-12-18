@@ -47,6 +47,9 @@ async function planWith(id: string, prompt: string, catalog: string, genre?: Gen
   return (await api.producePlan(id, prompt, catalog)).spec;
 }
 
+/** Does asking this brain leave the computer? (The cloud light in the top bar.) */
+export const usesCloud = (id: string): boolean => !id.startsWith("cli-") && !isClientBrain(id) && !["ollama", "lmstudio"].includes(id);
+
 export type ProviderChoice = "auto" | "offline" | string;
 
 /** "Error: Error: x" → "x" (server errors arrive already stringified). */
@@ -71,7 +74,9 @@ interface ProducerStore {
   refreshProviders(): Promise<void>;
   resolvedProvider(): ProviderInfo | null;
   candidates(): ProviderInfo[];
-  /** Plan a spec with the first connected brain that answers (same chain + failure memory as Auto). */
+  /** Ask the connected brains in order until one answers; on Auto, one that fails is skipped from then on. */
+  ask<T>(call: (id: string) => Promise<T>, can?: (p: ProviderInfo) => boolean): Promise<{ value: T; brain: ProviderInfo; missed: string[] }>;
+  /** Plan a spec with the first connected brain that answers. */
   aiPlan(prompt: string): Promise<{ spec: ProductionSpec; brain: string }>;
   start(req: ProducerRequest): Promise<ProducerRunState | null>;
   cancel(): void;
@@ -124,28 +129,38 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     return out;
   },
 
-  async aiPlan(prompt) {
-    const tries = get().candidates().slice(0, MAX_AUTO_TRIES);
+  async ask(call, can = () => true) {
+    const tries = get().candidates().filter(can).slice(0, MAX_AUTO_TRIES);
     if (!tries.length) throw new Error("no AI connected");
+    const missed: string[] = [];
     let last: unknown = null;
     for (const p of tries) {
       try {
-        return { spec: await planWith(p.id, prompt, catalogText()), brain: p.name };
+        return { value: await call(p.id), brain: p, missed };
       } catch (e) {
         last = e;
+        missed.push(`${p.name} didn't answer (${errText(e).slice(0, 140)})`);
         set({ failed: { ...get().failed, [p.id]: errText(e) } });
       }
     }
     throw new Error(errText(last));
   },
 
+  async aiPlan(prompt) {
+    const { value, brain } = await get().ask((id) => planWith(id, prompt, catalogText()));
+    return { spec: value, brain: brain.name };
+  },
+
   async start(req) {
     if (get().running) return null;
     const studio = useStudio.getState();
+    // a brain you chose yourself is always asked again, even if it failed a minute ago
+    const { [get().choice]: _retry, ...failed } = get().failed;
+    set({ failed });
     const provider = get().resolvedProvider();
     const controller = new AbortController();
     set({ running: true, controller, lastRequest: req, run: null });
-    studio.setFlags({ aiBusy: true, cloudActive: !!provider && !provider.id.startsWith("cli-") && !["ollama", "lmstudio"].includes(provider.id) });
+    studio.setFlags({ aiBusy: true, cloudActive: !!provider && usesCloud(provider.id) });
     await engine.init().catch(() => {});
     engine.stop();
 

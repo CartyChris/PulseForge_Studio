@@ -748,7 +748,7 @@ body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 /* An app, not a page: no pinch or double-tap zoom (fast taps on the step grid used to zoom, and a
    zoomed page then slid sideways), and a sideways drag moves only the strip under the finger. */
 html { touch-action: pan-x pan-y; overscroll-behavior: none; }
-* { overscroll-behavior-x: contain; }
+:where(.topbar, .tabs, .mixer, .rack, .pr-body, .pl-body, .nav-rail, .settings-side, .statusbar, .viz-scenes, .seg) { overscroll-behavior-x: contain; } /* only the strips that scroll: on everything, a swipe inside an ordinary box had nowhere to go */
 .app { padding-top: env(safe-area-inset-top, 0); padding-left: env(safe-area-inset-left, 0); padding-right: env(safe-area-inset-right, 0); padding-bottom: calc(env(safe-area-inset-bottom, 0px) * .4); } /* the home-indicator bar needs only the bottom ~13pt of the 34pt inset; the status bar may sit beside it */
 
 /* phones: nav rail becomes a bottom tab bar, side panels hide, targets grow */

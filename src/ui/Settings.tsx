@@ -57,7 +57,7 @@ function DataPane() {
       <h3 className="section">Export your music</h3>
       <p className="small dim" style={{ margin: 0, lineHeight: 1.55 }}>
         From the project menu ▾ in the top bar: <b>Export…</b> renders a WAV of the song, stems or a selection;
-        <b> Export Portable Project</b> saves one project with its audio (<span className="mono">.pfproj</span>); <b>Export Pattern MIDI</b> for other DAWs.
+        <b> Export Portable Project</b> saves one project with its audio (<span className="mono">.pfproj</span>); <b>Export MIDI</b> takes every part, drums included, to another DAW.
         Samples, loops and bounces you make are in <b>Sounds</b>, ready to drag anywhere.
       </p>
     </>

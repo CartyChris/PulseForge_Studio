@@ -57,6 +57,19 @@ export function encodeWav(channelData: Float32Array[], sampleRate: number, bitDe
   return buffer;
 }
 
+/** Seamless loop: add everything after `loopSamples` (reverb/delay tail) back onto the start. */
+export function foldTail(channelData: Float32Array[], loopSamples: number): Float32Array[] {
+  return channelData.map((c) => {
+    const out = new Float32Array(loopSamples);
+    out.set(c.subarray(0, loopSamples));
+    for (let i = loopSamples; i < c.length; i++) { const j = (i - loopSamples) % loopSamples; out[j] = out[j]! + c[i]!; }
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]!));
+    if (peak > 0.98) for (let i = 0; i < out.length; i++) out[i] = out[i]! * (0.98 / peak);
+    return out;
+  });
+}
+
 export function parseWavHeader(buffer: ArrayBuffer): WavInfo {
   const view = new DataView(buffer);
   const str = (off: number, len: number) => {

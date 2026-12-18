@@ -5,7 +5,8 @@
 import * as Tone from "tone";
 import type { Project } from "../../shared/project";
 import { PPQ, ticksToSeconds } from "../../shared/time";
-import { buildEventList } from "./events";
+import { buildEventList, type EventList } from "./events";
+import { mulberry32 } from "./dsp";
 import { buildGraph, scheduleEvents, bufferResolverRef, type BufferResolver } from "./graph";
 import { regionEvents } from "./playback-plan";
 import { encodeWav, type BitDepth } from "../../shared/wav";
@@ -20,6 +21,24 @@ export interface RenderOptions {
   normalize?: boolean;
   /** render only these mixer channels (stem export); null = full mix */
   onlyMixerChannelIds?: string[] | null;
+  /** stem export: only these rack channels and tracks play */
+  onlySources?: Set<string> | null;
+}
+
+/** Roll the dice for "maybe" hits once, then pick a stem's parts: the mix and every stem agree on which hits land. */
+export function eventsToRender(project: Project, only?: Set<string> | null): EventList {
+  const all = buildEventList(project);
+  const rng = mulberry32(987654);
+  const lands = (e: { probability: number }) => e.probability >= 1 || rng() <= e.probability;
+  const sure = <T extends { probability: number; channelId: string }>(list: T[]): T[] =>
+    list.filter(lands).filter((e) => !only || only.has(e.channelId)).map((e) => (e.probability >= 1 ? e : { ...e, probability: 1 }));
+  const trackOf = new Map(project.clips.map((c) => [c.id, c.trackId]));
+  return {
+    ...all,
+    drums: sure(all.drums),
+    notes: sure(all.notes),
+    audio: only ? all.audio.filter((e) => only.has(trackOf.get(e.clipId) ?? "")) : all.audio,
+  };
 }
 
 export interface RenderResult {
@@ -39,7 +58,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
   cancelFlags.set(renderId, false);
   const sampleRate = opts.sampleRate ?? 44100;
   const tail = opts.tailSec ?? 2;
-  const events = buildEventList(project);
+  const events = eventsToRender(project, opts.onlySources);
   const from = opts.fromTick ?? 0;
   const to = opts.toTick ?? events.endTick;
   const durationSec = Math.max(0.5, ticksToSeconds(Math.max(1, to - from), project.bpm) + tail);

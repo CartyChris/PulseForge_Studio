@@ -3,15 +3,17 @@
  * MIDI export, portable project archives. Files leave through the host adapter.
  */
 import type { Project } from "../../shared/project";
-import { MASTER_ID } from "../../shared/project";
-import { renderProjectToWav, cancelRender, type RenderOptions } from "../engine/render";
+import { ticksToSeconds } from "../../shared/time";
+import { renderProject, renderProjectToWav, cancelRender, type RenderOptions } from "../engine/render";
 import { engine } from "../engine/engine";
 import { ensureProjectAssetsLoaded } from "./assets";
 import { getHost } from "../host/adapter";
-import { notesToMidi } from "../midi";
+import { writeMidi } from "../midi";
+import { planStems } from "./stems";
+import { songToMidi } from "./song-midi";
 import { exportPortableProject } from "../storage/projects";
 import type { BitDepth } from "../../shared/wav";
-import { peakLevel } from "../../shared/wav";
+import { encodeWav, foldTail, peakLevel } from "../../shared/wav";
 
 export interface ExportSettings {
   sampleRate: number;
@@ -44,33 +46,46 @@ export function cancelExport(): void {
   cancelRender("export");
 }
 
-/** One WAV per selected mixer channel (or per track-connected channel). */
-export async function exportStems(project: Project, settings: ExportSettings, mixerChannelIds?: string[]): Promise<ExportSummary[]> {
+/** One WAV per part of the mix (see stems.ts). Parts that never make a sound get no file. */
+export async function exportStems(project: Project, settings: ExportSettings): Promise<ExportSummary[]> {
   await ensureProjectAssetsLoaded(project);
-  const ids = mixerChannelIds?.length
-    ? mixerChannelIds
-    : project.mixer.channels.filter((c) => c.kind !== "master").map((c) => c.id);
   const results: ExportSummary[] = [];
   const files: Array<{ name: string; mime: string; data: ArrayBuffer }> = [];
-  for (const id of ids) {
-    const chan = project.mixer.channels.find((c) => c.id === id);
-    if (!chan) continue;
-    const out = await renderProjectToWav(project, resolveBuffer, { ...toRenderOptions(settings), onlyMixerChannelIds: [id, MASTER_ID] }, "export");
-    if (!out) return results; // cancelled
-    files.push({ name: `${project.name} - ${chan.name}.wav`, mime: "audio/wav", data: out.wav });
-    results.push(summary(`${chan.name}.wav`, out.result.durationSec, out.result.peak, out.result.clipped));
+  for (const stem of planStems(project)) {
+    const out = await renderProjectToWav(stem.project, resolveBuffer, { ...toRenderOptions(settings), onlySources: stem.sources }, "export");
+    if (!out) return []; // cancelled: nothing was written
+    if (out.result.peak < 1e-4) continue;
+    files.push({ name: `${project.name} - ${stem.name}.wav`, mime: "audio/wav", data: out.wav });
+    results.push(summary(`${stem.name}.wav`, out.result.durationSec, out.result.peak, out.result.clipped));
   }
   if (files.length) await getHost().exportFiles(files);
   return results;
 }
 
-export async function exportMidi(project: Project, patternId?: string): Promise<void> {
-  const notes = project.patterns
-    .filter((p) => !patternId || p.id === patternId)
-    .flatMap((p) => Object.values(p.notes).flat());
-  if (!notes.length) throw new Error("No notes to export");
-  const data = notesToMidi(notes, project.bpm, project.name);
-  await getHost().exportFiles([{ name: `${project.name}.mid`, mime: "audio/midi", data }]);
+/** The loop region as a file exactly that long, with the reverb and release tails folded back onto
+ *  the start: it repeats without a gap or a click in any other app. */
+export async function exportLoopWav(project: Project, settings: ExportSettings): Promise<ExportSummary | null> {
+  await ensureProjectAssetsLoaded(project);
+  const { startTick, endTick } = project.loop;
+  const res = await renderProject(project, resolveBuffer, { ...toRenderOptions(settings), normalize: false, fromTick: startTick, toTick: endTick }, "export");
+  if (!res) return null;
+  const seconds = ticksToSeconds(endTick - startTick, project.bpm);
+  const loop = foldTail(res.channelData, Math.round(seconds * res.sampleRate));
+  let peak = peakLevel(loop);
+  if (settings.normalize && peak > 0) {
+    for (const ch of loop) for (let i = 0; i < ch.length; i++) ch[i]! *= 0.98 / peak;
+    peak = 0.98;
+  }
+  const name = `${project.name} loop ${project.bpm}bpm.wav`;
+  await getHost().exportFiles([{ name, mime: "audio/wav", data: encodeWav(loop, res.sampleRate, settings.bitDepth) }]);
+  return summary(name, seconds, peak, false);
+}
+
+/** Every part as its own track, drums included: the song, or the given pattern when nothing is arranged yet. */
+export async function exportMidi(project: Project, patternId?: string | null): Promise<void> {
+  const tracks = songToMidi(project, patternId);
+  if (!tracks.length) throw new Error("Nothing to export yet: add some steps or notes first");
+  await getHost().exportFiles([{ name: `${project.name}.mid`, mime: "audio/midi", data: writeMidi(tracks, project.bpm, project.timeSignature) }]);
 }
 
 export async function exportPortable(project: Project): Promise<void> {
@@ -96,7 +111,7 @@ function summary(file: string, durationSec: number, peak: number, clipped: boole
 /** Render a project region to an asset-ready buffer (resampling workflow). */
 export async function renderRegionToChannelData(project: Project, fromTick: number, toTick: number): Promise<{ channelData: Float32Array[]; sampleRate: number; nonSilent: boolean } | null> {
   await ensureProjectAssetsLoaded(project);
-  const res = await (await import("../engine/render")).renderProject(project, resolveBuffer, { fromTick, toTick, tailSec: 0.5 }, "region-render");
+  const res = await renderProject(project, resolveBuffer, { fromTick, toTick, tailSec: 0.5 }, "region-render");
   if (!res) return null;
   return { channelData: res.channelData, sampleRate: res.sampleRate, nonSilent: peakLevel(res.channelData) > 0.001 };
 }

@@ -1,16 +1,64 @@
 /** Global keyboard shortcuts. Never fires while typing in inputs/textareas. */
 import { useStudio, usePlayhead } from "./state/store";
 import { engine } from "./engine/engine";
-import { newId } from "../shared/project";
+import { newId, type Clip, type Note } from "../shared/project";
+import { TICKS_PER_STEP } from "../shared/time";
 
-function isTyping(): boolean {
-  const el = document.activeElement;
-  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || (el as HTMLElement).isContentEditable);
+/** Is this key meant for the control that has focus (a text box, a slider's arrow keys) rather than the
+ *  studio? A fader or checkbox you just clicked keeps focus, and must not swallow Space or ⌘Z. */
+export function keyIsTaken(el: Pick<HTMLElement, "tagName" | "isContentEditable"> | null, key: string): boolean {
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+  if (el.tagName === "SELECT") return key.startsWith("Arrow");
+  if (el.tagName !== "INPUT") return false;
+  const type = (el as HTMLInputElement).type;
+  if (type === "range") return /^(Arrow|Home|End|Page)/.test(key);
+  if (type === "checkbox" || type === "radio") return key === " " || key.startsWith("Arrow");
+  return !["button", "submit", "reset", "color", "file"].includes(type);
+}
+
+/** ⌘C / ⌘V: notes (into any pattern or channel) or clips, pasted at the playhead. */
+let copied: { notes: Note[] } | { clips: Clip[] } | null = null;
+
+function copySelection(): boolean {
+  const s = useStudio.getState();
+  if (s.tab === "playlist" && s.selection.clipIds.length) copied = { clips: s.project.clips.filter((c) => s.selection.clipIds.includes(c.id)) };
+  else if (s.tab === "piano-roll" && s.selection.noteIds.length) {
+    const all = s.project.patterns.find((p) => p.id === s.selection.patternId)?.notes[s.selection.channelId ?? ""] ?? [];
+    copied = { notes: all.filter((n) => s.selection.noteIds.includes(n.id)) };
+  } else return false;
+  const n = "notes" in copied ? copied.notes.length : copied.clips.length;
+  s.toast(`Copied ${n} ${"notes" in copied ? "note" : "clip"}${n === 1 ? "" : "s"}: ⌘V pastes at the playhead`);
+  return true;
+}
+
+function paste(): boolean {
+  const s = useStudio.getState();
+  const at = Math.round(usePlayhead.getState().ticks / TICKS_PER_STEP) * TICKS_PER_STEP;
+  if (copied && "clips" in copied && s.tab === "playlist" && copied.clips.length) {
+    const first = Math.min(...copied.clips.map((c) => c.startTick));
+    const tracks = new Set(s.project.tracks.map((t) => t.id));
+    const clips = copied.clips.filter((c) => tracks.has(c.trackId)).map((c) => ({ ...c, id: newId("clip"), startTick: c.startTick - first + at }));
+    s.update((p) => ({ ...p, clips: [...p.clips, ...clips] }));
+    s.select({ clipIds: clips.map((c) => c.id) });
+    return true;
+  }
+  const { patternId, channelId } = s.selection;
+  const pat = s.project.patterns.find((p) => p.id === patternId);
+  if (copied && "notes" in copied && s.tab === "piano-roll" && pat && channelId && copied.notes.length) {
+    const first = Math.floor(Math.min(...copied.notes.map((n) => n.startTick)) / TICKS_PER_STEP) * TICKS_PER_STEP; // keeps a swung first note swung
+    const start = at % (pat.lengthSteps * TICKS_PER_STEP);
+    const notes = copied.notes.map((n) => ({ ...n, id: newId("n"), startTick: n.startTick - first + start }));
+    s.update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, notes: { ...x.notes, [channelId]: [...(x.notes[channelId] ?? []), ...notes] } } : x)) }));
+    s.select({ noteIds: notes.map((n) => n.id) });
+    return true;
+  }
+  return false;
 }
 
 export function installKeyboardShortcuts(): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (isTyping()) return;
+    if (keyIsTaken(document.activeElement as HTMLElement | null, e.key)) return;
     const s = useStudio.getState();
     const mod = e.metaKey || e.ctrlKey;
 
@@ -38,6 +86,10 @@ export function installKeyboardShortcuts(): () => void {
         const pat = s.project.patterns.find((p) => p.id === s.selection.patternId);
         s.select({ noteIds: (pat?.notes[s.selection.channelId] ?? []).map((n) => n.id) });
       }
+    } else if (mod && e.key.toLowerCase() === "c") {
+      if (!window.getSelection()?.toString() && copySelection()) e.preventDefault(); // selected text still copies as text
+    } else if (mod && e.key.toLowerCase() === "v") {
+      if (paste()) e.preventDefault();
     } else if (mod && e.key.toLowerCase() === "d") {
       e.preventDefault();
       if (s.tab === "playlist" && s.selection.clipIds.length) {

@@ -14,35 +14,41 @@ function vlq(value: number): number[] {
   return out;
 }
 
-export function notesToMidi(notes: Note[], bpm: number, name = "PulseForge"): ArrayBuffer {
-  interface Ev { tick: number; bytes: number[] }
-  const events: Ev[] = [];
-  for (const n of notes) {
-    const vel = Math.max(1, Math.min(127, Math.round(n.velocity * 127)));
-    events.push({ tick: Math.round(n.startTick), bytes: [0x90, n.pitch, vel] });
-    events.push({ tick: Math.round(n.startTick + n.lengthTicks), bytes: [0x80, n.pitch, 0] });
-  }
-  events.sort((a, b) => a.tick - b.tick);
+export interface MidiTrack { name: string; /** 0-15; 9 is the drum channel */ channel: number; notes: Pick<Note, "pitch" | "startTick" | "lengthTicks" | "velocity">[] }
 
-  const track: number[] = [];
-  // track name
-  track.push(0x00, 0xff, 0x03, name.length, ...[...name].map((c) => c.charCodeAt(0)));
-  // tempo
-  const usPerQuarter = Math.round(60_000_000 / bpm);
-  track.push(0x00, 0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff);
-  let lastTick = 0;
-  for (const ev of events) {
-    track.push(...vlq(ev.tick - lastTick), ...ev.bytes);
-    lastTick = ev.tick;
-  }
-  track.push(0x00, 0xff, 0x2f, 0x00); // end of track
+const chunk = (tag: string, body: number[]): number[] =>
+  [...tag].map((c) => c.charCodeAt(0)).concat((body.length >>> 24) & 0xff, (body.length >> 16) & 0xff, (body.length >> 8) & 0xff, body.length & 0xff, body);
 
-  const header = [
-    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, (PPQ >> 8) & 0xff, PPQ & 0xff,
-  ];
-  const trackHeader = [0x4d, 0x54, 0x72, 0x6b, (track.length >> 24) & 0xff, (track.length >> 16) & 0xff, (track.length >> 8) & 0xff, track.length & 0xff];
-  return new Uint8Array([...header, ...trackHeader, ...track]).buffer;
+/** One track per part (format 1); a single part stays a plain format 0 file. */
+export function writeMidi(tracks: MidiTrack[], bpm: number, timeSignature: { num: number; den: number } = { num: 4, den: 4 }): ArrayBuffer {
+  const us = Math.round(60_000_000 / bpm);
+  const bodies = tracks.map((t, i) => {
+    const events: { tick: number; bytes: number[] }[] = [];
+    for (const n of t.notes) {
+      const pitch = Math.max(0, Math.min(127, Math.round(n.pitch)));
+      const start = Math.max(0, Math.round(n.startTick));
+      const vel = Math.max(1, Math.min(127, Math.round(n.velocity * 127)));
+      events.push({ tick: start, bytes: [0x90 | t.channel, pitch, vel] });
+      events.push({ tick: start + Math.max(1, Math.round(n.lengthTicks)), bytes: [0x80 | t.channel, pitch, 0] });
+    }
+    // at the same tick a note ends before the next one starts, or a repeated note would cut itself off
+    events.sort((a, b) => a.tick - b.tick || (a.bytes[0]! & 0xf0) - (b.bytes[0]! & 0xf0));
+    const name = [...new TextEncoder().encode(t.name)];
+    const body = [0x00, 0xff, 0x03, ...vlq(name.length), ...name];
+    if (i === 0) {
+      body.push(0x00, 0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff);
+      body.push(0x00, 0xff, 0x58, 0x04, timeSignature.num, Math.round(Math.log2(timeSignature.den)), 24, 8);
+    }
+    let last = 0;
+    for (const ev of events) { body.push(...vlq(ev.tick - last), ...ev.bytes); last = ev.tick; }
+    body.push(0x00, 0xff, 0x2f, 0x00); // end of track
+    return chunk("MTrk", body);
+  });
+  const header = chunk("MThd", [0, bodies.length > 1 ? 1 : 0, (bodies.length >> 8) & 0xff, bodies.length & 0xff, (PPQ >> 8) & 0xff, PPQ & 0xff]);
+  return Uint8Array.from([header, ...bodies].flat()).buffer;
 }
+
+export const notesToMidi = (notes: Note[], bpm: number, name = "PulseForge"): ArrayBuffer => writeMidi([{ name, channel: 0, notes }], bpm);
 
 // ---------- read ----------
 export interface ParsedMidi {
@@ -97,7 +103,7 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
           const us = (bytes[p]! << 16) | (bytes[p + 1]! << 8) | bytes[p + 2]!;
           bpm = Math.round((60_000_000 / us) * 10) / 10;
         } else if (metaType === 0x03 && !name) {
-          name = String.fromCharCode(...bytes.subarray(p, p + metaLen));
+          name = new TextDecoder().decode(bytes.subarray(p, p + metaLen));
         }
         p += metaLen;
       } else if (status === 0xf0 || status === 0xf7) {

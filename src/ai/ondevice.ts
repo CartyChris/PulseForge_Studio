@@ -269,10 +269,11 @@ export function ensureLocalModel(id = useOnDevice.getState().modelId): Promise<W
   const before = loading;
   before?.cancel();
   let cancelled = false;
+  const net = new AbortController(); // Cancel stops the download too, not just the waiting for it
   let stop: (e: Error) => void = () => {};
   const stopped = new Promise<never>((_, rej) => { stop = rej; });
   stopped.catch(() => {}); // only ever raced against
-  const job = { id, p: null as unknown as Promise<WllamaLike>, cancel: () => { cancelled = true; stop(new Error("cancelled")); } };
+  const job = { id, p: null as unknown as Promise<WllamaLike>, cancel: () => { cancelled = true; net.abort(); stop(new Error("cancelled")); } };
   loading = job;
   job.p = (async (): Promise<WllamaLike> => {
     await before?.p.catch(() => {});
@@ -300,7 +301,7 @@ export function ensureLocalModel(id = useOnDevice.getState().modelId): Promise<W
             blob
               ? w.loadModel([blob], opts)
               : w.loadModelFromUrl(model!.url, {
-                  ...opts, useCache: true,
+                  ...opts, useCache: true, signal: net.signal,
                   progressCallback: ({ loaded, total }: { loaded: number; total: number }) => {
                     if (cancelled) return;
                     const done = total ? loaded / total : 0;
@@ -368,6 +369,12 @@ export function engineStopped(err: string): string {
 interface AskOpts { maxTokens?: number; schema?: object; json?: boolean; temperature?: number; signal?: AbortSignal }
 
 async function askModel(system: string, user: string, o: AskOpts): Promise<string> {
+  // a question never starts a download of hundreds of megabytes by itself: that is what Get is for
+  const id = useOnDevice.getState().modelId;
+  if (live?.id !== id && loading?.id !== id && !pickedModel(id)?.here) {
+    await refreshCached();
+    if (!pickedModel(id)?.here) throw new Error("No model is on this device yet. Open Choose your AI and press Get, or add a .gguf file.");
+  }
   const w = await ensureLocalModel();
   const ctx = live?.ctx ?? 2048;
   const maxTokens = Math.min(o.maxTokens ?? 900, Math.floor(ctx * 0.45));
