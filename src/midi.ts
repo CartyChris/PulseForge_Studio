@@ -2,6 +2,16 @@
 import type { Note } from "../shared/project";
 import { newId } from "../shared/project";
 import { PPQ } from "../shared/time";
+import type { DrumRole } from "../shared/composition";
+
+/** General MIDI drum notes, so a drum track plays right in any other music app. */
+export const GM_DRUM: Record<DrumRole, number> = {
+  kick: 36, "kick-808": 35, snare: 38, clap: 39, rimshot: 37, "hat-closed": 42, "hat-open": 46,
+  ride: 51, crash: 49, "tom-low": 45, "tom-mid": 47, "tom-high": 50, shaker: 70, tambourine: 54,
+  cowbell: 56, perc: 62, click: 76, impact: 57,
+  snap: 39, "conga-high": 63, "conga-low": 64, bongo: 60, clave: 75, woodblock: 77,
+  triangle: 81, agogo: 67, timbale: 65, "vox-hey": 78, "reverse-cymbal": 55, riser: 52,
+};
 
 // ---------- write ----------
 function vlq(value: number): number[] {

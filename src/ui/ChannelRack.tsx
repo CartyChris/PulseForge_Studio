@@ -4,6 +4,7 @@ import { useChatDraft } from "../ai/chat-draft";
 import { continuePattern } from "../../shared/continue-pattern";
 import { useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
+import { FeelPanel } from "./FeelPanel";
 import { useStudio, usePlayhead } from "../state/store";
 import type { Step, Pattern } from "../../shared/project";
 import { newId } from "../../shared/project";
@@ -27,6 +28,7 @@ export function ChannelRack() {
     s.playing && pattern0 ? Math.floor((s.ticks % (pattern0.lengthSteps * TICKS_PER_STEP)) / TICKS_PER_STEP) : -1,
   );
   const [addOpen, setAddOpen] = useState(false);
+  const [feelOpen, setFeelOpen] = useState(false);
   const [stepEdit, setStepEdit] = useState<{ channelId: string; index: number; x: number; y: number } | null>(null);
 
   const pattern = project.patterns.find((p) => p.id === selection.patternId) ?? project.patterns[0];
@@ -196,6 +198,7 @@ export function ChannelRack() {
             onChange={(e) => patchPattern((p) => ({ ...p, swing: Number(e.target.value) }))} />
           <span className="mono small">{Math.round(pattern.swing * 100)}%</span>
         </label>
+        <button className="btn small" title="Feel templates: swing, push, drag and accents you can save from one channel and lay over another" onClick={() => setFeelOpen(true)}>Feel…</button>
         <MoreTools>
         <button className="btn small" title="Copy the selected channel's groove (velocities + micro-timing)"
           disabled={!selection.channelId}
@@ -348,6 +351,7 @@ export function ChannelRack() {
         );
       })()}
 
+      {feelOpen && <FeelPanel onClose={() => setFeelOpen(false)} />}
       {addOpen && (
         <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setAddOpen(false)}>
           <div className="modal" style={{ minWidth: 560 }}>

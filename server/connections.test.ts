@@ -4,6 +4,7 @@
  * /usr/bin/yes); fetch is stubbed. No real AI CLI or network call happens here.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { zipSync } from "fflate";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -417,7 +418,7 @@ describe("2.0 HTTP providers hit the documented endpoints", () => {
     const [u, init] = f.mock.calls[0]!;
     expect(u).toBe("https://api.fish.audio/v1/tts");
     expect(hdr(init, "authorization")).toBe("Bearer fish-test-key-1234567890");
-    expect(hdr(init, "model")).toBe("s2.1-pro");
+    expect(hdr(init, "model")).toBe("s3-pro");
     expect(hdr(init, "content-type")).toBe("application/json");
     expect(JSON.parse(String(init?.body))).toEqual({ text: "hello there", format: "mp3", reference_id: "voice-abc" });
     await expect(getProvider("fish-audio").generateAudio!({ prompt: "x", kind: "music" })).rejects.toThrow(/speech/);
@@ -434,8 +435,23 @@ describe("2.0 HTTP providers hit the documented endpoints", () => {
     expect(u).toBe("https://api.elevenlabs.io/v1/music");
     expect(hdr(init, "xi-api-key")).toBe("el-test-key-1234567890");
     expect(JSON.parse(String(init?.body))).toEqual({ prompt: "lofi beat", music_length_ms: 30000, model_id: "music_v1" });
-    await getProvider("elevenlabs").generateAudio!({ prompt: "x", kind: "music", durationSec: 1 });
+    await getProvider("elevenlabs").generateAudio!({ prompt: "x", kind: "music", durationSec: 1, instrumental: true });
     expect(JSON.parse(String(f.mock.calls[1]![1]?.body)).music_length_ms).toBe(3000); // documented minimum
+    expect(JSON.parse(String(f.mock.calls[1]![1]?.body)).force_instrumental).toBe(true);
+    await getProvider("elevenlabs").generateAudio!({ prompt: "rain", kind: "sound", durationSec: 60, loop: true, model: "eleven_text_to_sound_v3" });
+    expect(f.mock.calls[2]![0]).toBe("https://api.elevenlabs.io/v1/sound-generation");
+    expect(JSON.parse(String(f.mock.calls[2]![1]?.body))).toEqual({ text: "rain", duration_seconds: 30, loop: true, model_id: "eleven_text_to_sound_v3" });
+    setSecret("elevenlabs", "");
+  });
+  it("ElevenLabs stems: uploads the song once and unpacks the ZIP", async () => {
+    setSecret("elevenlabs", "el-test-key-1234567890");
+    const f = stubFetch(zipSync({ "stems/Vocals.mp3": new Uint8Array([1, 2]), "stems/drums.mp3": new Uint8Array([3]), "readme.txt": new Uint8Array([4]) }), "application/zip");
+    const out = await getProvider("elevenlabs").separateStems!(Buffer.from([7, 7, 7]), "audio/wav");
+    const [u, init] = f.mock.calls[0]!;
+    expect(u).toBe("https://api.elevenlabs.io/v1/music/stem-separation");
+    expect(((init!.body as FormData).get("file") as File).size).toBe(3);
+    expect(Object.keys(out.stems).sort()).toEqual(["drums", "vocals"]);
+    expect(out.stems.vocals).toMatchObject({ mime: "audio/mpeg", data: Buffer.from([1, 2]) });
     setSecret("elevenlabs", "");
   });
   it("honest capabilities: every claimed audio capability is backed by a method", () => {

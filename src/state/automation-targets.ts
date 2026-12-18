@@ -1,5 +1,6 @@
 /** Everything an automation clip can move, with names a person recognises and values in real units. */
-import type { AutomationTarget, Project } from "../../shared/project";
+import { ClipSchema, newId, TrackSchema, type AutomationTarget, type Clip, type Project, type Track } from "../../shared/project";
+import { ticksPerBar } from "../../shared/time";
 import { EFFECT_DEFS } from "../engine/effects";
 
 export const targetKey = (t: AutomationTarget): string => [t.kind, t.mixerChannelId ?? "", t.channelId ?? "", t.effectId ?? "", t.param ?? ""].join("|");
@@ -35,4 +36,21 @@ export function automationReadout(project: Project, t: AutomationTarget, v: numb
   if (!d) return v.toFixed(2);
   const x = d.min + v * (d.max - d.min);
   return Math.abs(x) >= 100 ? String(Math.round(x)) : x.toFixed(2);
+}
+
+/** Start automating a control: a clip over the whole song (or 4 bars) holding its current value, ready to draw on. */
+export function automateControl(project: Project, target: AutomationTarget, value: number): { project: Project; clipId: string; existing: boolean } {
+  const key = targetKey(target);
+  const already = project.clips.find((c) => c.kind === "automation" && c.automationTarget && targetKey(c.automationTarget) === key);
+  if (already) return { project, clipId: already.id, existing: true };
+  const bar = ticksPerBar(project.timeSignature);
+  const end = Math.max(0, ...project.clips.map((c) => c.startTick + c.lengthTicks));
+  const lengthTicks = end ? Math.ceil(end / bar) * bar : 4 * bar;
+  const label = targetLabel(project, target);
+  const track: Track = TrackSchema.parse({ id: newId("trk"), name: label, kind: "automation", color: "#5ad9c9" });
+  const clip: Clip = ClipSchema.parse({
+    id: newId("clip"), trackId: track.id, kind: "automation", startTick: 0, lengthTicks, name: `Auto: ${label}`, automationTarget: target,
+    automationPoints: [{ tick: 0, value, curve: 0 }, { tick: lengthTicks, value, curve: 0 }],
+  });
+  return { project: { ...project, tracks: [...project.tracks, track], clips: [...project.clips, clip] }, clipId: clip.id, existing: false };
 }

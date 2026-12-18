@@ -76,8 +76,8 @@ describe("2.0 drum-role + kit contract", () => {
     expect(new Set(DRUM_ROLES).size).toBe(30);
   });
 
-  it("25 kits, unique ids, the 7 originals kept and all 15 + 3 new ids/names present", () => {
-    expect(DRUM_KITS.length).toBe(25);
+  it("29 kits, unique ids, the 7 originals kept and all 15 + 3 new ids/names present", () => {
+    expect(DRUM_KITS.length).toBe(29);
     for (const [id, name] of [["glitch-lab", "Glitch Lab"], ["cinematic", "Cinematic Hits"], ["vapor-tape", "Vapor Tape"]]) expect(DRUM_KITS.find((k) => k.id === id)?.name).toBe(name);
     const ids = DRUM_KITS.map((k) => k.id);
     expect(new Set(ids).size).toBe(ids.length);

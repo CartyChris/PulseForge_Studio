@@ -19,9 +19,10 @@ const GENRE_WORDS: Array<[RegExp, GenreId]> = [
   [/\bdancehall\b|\bsoca\b|\bisland\b|\breggae\b/i, "dancehall"],
   [/\bdub[\s-]*step\b|\bbrostep\b|\briddim\b/i, "dubstep"],
   [/\bafro[\s-]*(beats?|pop|house)?\b|\bamapiano\b|\bnaija\b/i, "afrobeats"],
+  [/\bbaile\b|\bfunk\s*carioca\b|\btamborz/i, "reggaeton"],
   [/\breggaet[oó]n\b|\bdembow\b|\blatin\s*trap\b|\bperreo\b/i, "reggaeton"],
   [/\btechno\b|\bwarehouse\b|\bacid\b|\bindustrial\b/i, "techno"],
-  [/\b(deep|tech|progressive|disco|garage|future)?\s*house\b|\bedm\b|\bdance\b/i, "house"],
+  [/\b(deep|tech|progressive|disco|garage|future)?\s*house\b|\bedm\b|\bdance\b|\bukg\b|\bgarage\b|\b2[\s-]*step\b/i, "house"],
   [/\bsynth[\s-]*wave\b|\bretro[\s-]*wave\b|\b80'?s\b|\boutrun\b|\bvaporwave\b/i, "synthwave"],
   [/\bpop\b|\bradio\b|\bmainstream\b/i, "pop"],
   [/\btrap\b|\brage\b|\bplugg\b|\bhip[\s-]*hop\b|\brap\b|\b808s?\b/i, "trap"],
@@ -45,6 +46,14 @@ const INSTRUMENT_WORDS: Array<[RegExp, "melody" | "chords" | "bass" | "counter",
   [/\breese\b/i, "bass", "bass-reese"],
   [/\bwobble/i, "bass", "bass-wobble"],
   [/\bdistorted\s*808|\bdirty\s*808|\bhard\s*808/i, "bass", "bass-808-distorted"],
+];
+
+/** Styles with a kit of their own, whatever genre they are built on. */
+const KIT_WORDS: Array<[RegExp, string]> = [
+  [/\bamapiano\b|\blog\s*drums?\b/i, "amapiano"],
+  [/\bbaile\b|\bfunk\s*carioca\b|\btamborz/i, "baile-funk"],
+  [/\bmemphis\b|\bcassette\b/i, "memphis-tape"],
+  [/\b(uk\s*)?garage\b|\bukg\b|\b2[\s-]*step\b/i, "uk-garage"],
 ];
 
 const MOOD_WORDS = /\b(dark|evil|sinister|haunting|menacing|aggressive|hard|grim|ominous|gritty|angry|happy|bright|uplifting|joyful|summer|sunny|fun|feel[\s-]?good|positive|sad|melancholic|emotional|heartbreak|lonely|nostalgic|chill|relaxed|calm|mellow|smooth|dreamy|epic|cinematic|bouncy|groovy|energetic|hype|romantic|spacey|mysterious)\b/gi;
@@ -100,6 +109,9 @@ export function directFromPrompt(prompt: string, seed?: number): DirectorResult 
   for (const [re, slot, preset] of INSTRUMENT_WORDS) {
     if (re.test(text) && !instruments[slot]) { instruments[slot] = preset; understood.push(`${slot}: ${preset}`); }
   }
+
+  const kit = KIT_WORDS.find(([re]) => re.test(text))?.[1];
+  if (kit) { instruments.kit = kit; understood.push(`drum kit: ${kit}`); }
 
   const mix: ProductionSpec["mix"] = {};
   if (/\bsidechain|pumping|pump\b/i.test(text)) { mix.sidechain = true; understood.push("sidechain pumping"); }

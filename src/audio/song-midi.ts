@@ -1,18 +1,9 @@
 /** The song as MIDI tracks: what you hear, one track per part, drums on the General MIDI drum map. */
 import type { Project } from "../../shared/project";
-import type { DrumRole } from "../../shared/composition";
 import { TICKS_PER_STEP } from "../../shared/time";
 import { buildEventList } from "../engine/events";
 import { getKit, getKitSound } from "../engine/kits";
-import type { MidiTrack } from "../midi";
-
-const GM_DRUM: Record<DrumRole, number> = {
-  kick: 36, "kick-808": 35, snare: 38, clap: 39, rimshot: 37, "hat-closed": 42, "hat-open": 46,
-  ride: 51, crash: 49, "tom-low": 45, "tom-mid": 47, "tom-high": 50, shaker: 70, tambourine: 54,
-  cowbell: 56, perc: 62, click: 76, impact: 57,
-  snap: 39, "conga-high": 63, "conga-low": 64, bongo: 60, clave: 75, woodblock: 77,
-  triangle: 81, agogo: 67, timbale: 65, "vox-hey": 78, "reverse-cymbal": 55, riser: 52,
-};
+import { GM_DRUM, type MidiTrack } from "../midi";
 
 /** The whole arrangement, or (nothing placed on the Song page yet) one pattern. */
 export function songToMidi(project: Project, patternId?: string | null): MidiTrack[] {

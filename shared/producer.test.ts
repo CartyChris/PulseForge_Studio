@@ -225,3 +225,15 @@ describe("local director (offline prompt → spec)", () => {
     }
   });
 });
+
+describe("styles with their own drum kit", () => {
+  it("picks the kit and a groove to carry it, and leaves other requests alone", async () => {
+    const { DRUM_KITS } = await import("../src/engine/kits");
+    for (const [words, genre, kit] of [["smooth amapiano with log drums", "afrobeats", "amapiano"], ["baile funk banger", "reggaeton", "baile-funk"], ["old memphis tape", "phonk", "memphis-tape"], ["2-step uk garage", "house", "uk-garage"]] as const) {
+      const { spec } = directFromPrompt(words, 1);
+      expect([spec.genre, spec.instruments.kit]).toEqual([genre, kit]);
+      expect(DRUM_KITS.some((k) => k.id === kit)).toBe(true);
+    }
+    expect(directFromPrompt("dark trap", 1).spec.instruments.kit).toBeUndefined();
+  });
+});

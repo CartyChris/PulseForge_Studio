@@ -1,19 +1,29 @@
-/** Stem Extractor — AI-powered stem separation (vocals / drums / bass / other).
- * Provider-powered via the backend (e.g. Replicate-hosted Demucs). The user's audio
- * is UPLOADED to the provider: this panel discloses that explicitly before sending.
+/** Stem Extractor — splits a song into vocals / drums / bass / other.
+ * "On this device" runs in a worker: free, private, works everywhere, rougher result.
+ * The AI providers (ElevenLabs, Replicate) sound cleaner, but the user's audio is UPLOADED:
+ * this panel says so and asks before sending.
  * Results come back as separate assets, optionally placed on new Playlist tracks. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudio } from "../state/store";
-import { api, base64FromArrayBuffer, subscribeJobs, type ProviderInfo, type JobInfo } from "../api";
+import { api, detectServerMode, serverMode, base64FromArrayBuffer, subscribeJobs, type ProviderInfo, type JobInfo } from "../api";
 import { ensureAssetLoaded, importAudioData } from "../audio/assets";
 import { encodeWav } from "../../shared/wav";
+import { runDsp } from "../engine/dsp-jobs";
+import { STEM_NAMES, type SplitStems } from "../engine/stem-split";
+
+/** Minutes one split can hold: four full-length copies have to fit in memory. */
+const MAX_MINUTES = matchMedia("(pointer: coarse)").matches ? 6 : 15;
+const ON_DEVICE = "device";
 
 const STEM_COLORS: Record<string, string> = { vocals: "#ff7bd5", drums: "#ffd166", bass: "#e8663c", other: "#4cc2ff", guitar: "#8ef58a", piano: "#7b6cff" };
 
 export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
   const { project, dispatch, addAsset, setFlags, toast, setTab, select } = useStudio();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [providerId, setProviderId] = useState("");
+  const [providerId, setProviderId] = useState(ON_DEVICE);
+  const [local, setLocal] = useState<{ progress: number; note: string } | null>(null);
+  const cancel = useRef<AbortController | null>(null);
+  useEffect(() => () => cancel.current?.abort(), []);
   const [assetId, setAssetId] = useState(targetAssetId ?? "");
   const [consent, setConsent] = useState(false);
   const [job, setJob] = useState<JobInfo | null>(null);
@@ -23,11 +33,8 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
   const stemProviders = providers.filter((p) => p.capabilities.includes("stem-separation"));
 
   useEffect(() => {
-    api.providers().then(({ providers }) => {
-      setProviders(providers);
-      const first = providers.find((p) => p.capabilities.includes("stem-separation") && p.configured);
-      if (first) setProviderId(first.id);
-    }).catch(() => {});
+    // the hosted site can't take whole songs (4.5 MB limit), so it offers the on-device split only
+    void detectServerMode().then(() => (serverMode === "serverless" ? null : api.providers())).then((r) => r && setProviders(r.providers)).catch(() => {});
   }, []);
 
   // live job updates over the existing SSE stream — resubscribes only when the job id
@@ -40,7 +47,48 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
 
   const chosen = assetId || targetAssetId || "";
 
+  const place = (stem: string, assetId: string) => {
+    dispatch({ type: "createTrack", name: `Stem: ${stem}`, kind: "audio", color: STEM_COLORS[stem.toLowerCase()] ?? "#8a93a6" });
+    const track = useStudio.getState().project.tracks.at(-1)!;
+    dispatch({ type: "placeAudioClip", trackId: track.id, assetId, startTick: 0 });
+  };
+
+  const splitHere = async () => {
+    const asset = project.assets.find((a) => a.id === chosen);
+    if (!asset) return toast("Pick the audio to split first", "error");
+    if (asset.durationSec > MAX_MINUTES * 60) return toast(`This is ${Math.round(asset.durationSec / 60)} minutes long. On this device the limit is ${MAX_MINUTES}. Trim it in the Audio Editor first`, "error");
+    const projectId = project.id;
+    const ctl = (cancel.current = new AbortController());
+    try {
+      setLocal({ progress: 0, note: "Listening…" });
+      const buf = await ensureAssetLoaded(asset);
+      if (!buf) throw new Error("Could not load the audio");
+      const channels = Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, c) => buf.getChannelData(c).slice());
+      const stems = await runDsp<SplitStems>({ op: "split", channels, rate: buf.sampleRate }, { signal: ctl.signal, onProgress: (p) => setLocal({ progress: p * 0.9, note: "Splitting…" }) });
+      let made = 0;
+      for (const [i, name] of STEM_NAMES.entries()) {
+        if (ctl.signal.aborted) return;
+        setLocal({ progress: 0.9 + i * 0.025, note: `Saving ${name}…` });
+        const data = stems[name];
+        stems[name] = []; // one copy at a time, phones have little memory
+        if (data.every((c) => c.every((v) => Math.abs(v) < 1e-3))) continue; // e.g. no vocal in a mono song
+        const made1 = await importAudioData(`${asset.name} — ${name}.wav`, encodeWav(data, buf.sampleRate, 16), "render", { licenseNote: "Split from your own audio on this device. Your rights to the original still apply.", tags: ["stem", name] });
+        if (useStudio.getState().project.id !== projectId) throw new Error("Another song was opened meanwhile, so the rest of the stems were not added");
+        addAsset(made1);
+        if (addTracks) place(name, made1.id);
+        made++;
+      }
+      toast(`${made} stems ready${addTracks ? " on their own tracks" : " in the library"}`, "success");
+      if (addTracks) setTab("playlist");
+    } catch (e) {
+      if (!ctl.signal.aborted) toast(`Split failed: ${e instanceof Error ? e.message : e}`, "error");
+    } finally {
+      setLocal(null);
+    }
+  };
+
   const start = async () => {
+    if (providerId === ON_DEVICE) return splitHere();
     const asset = project.assets.find((a) => a.id === chosen);
     if (!asset) return toast("Pick an audio asset to split first", "error");
     if (!providerId) return toast("Configure a stem-separation provider first (AI Assistant → Providers → Replicate)", "error");
@@ -76,9 +124,7 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
         });
         addAsset(asset);
         if (addTracks) {
-          dispatch({ type: "createTrack", name: `Stem: ${stemName}`, kind: "audio", color: STEM_COLORS[stemName.toLowerCase()] ?? "#8a93a6" });
-          const track = useStudio.getState().project.tracks.at(-1)!;
-          dispatch({ type: "placeAudioClip", trackId: track.id, assetId: asset.id, startTick: 0 });
+          place(stemName, asset.id);
         }
       }
       toast(`${Object.keys(job.stems).length} stems imported${addTracks ? " and placed on new tracks" : ""}`, "success");
@@ -94,10 +140,10 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
   return (
     <div>
       <p className="faint small" style={{ marginTop: 0 }}>
-        Split a song or recording into separate layers — vocals, drums, bass, instruments —
-        using an AI model via your connected provider. <strong style={{ color: "var(--yellow)" }}>
-        Your audio is uploaded to the provider for processing.</strong> Quality depends on the
-        model you configure (Demucs-family models work well).
+        Split a song or recording into vocals, drums, bass and everything else.{" "}
+        {providerId === ON_DEVICE
+          ? "This one runs on your device: free, and nothing is uploaded. Expect some bleed between the parts. It works best on stereo songs with the singer in the middle."
+          : <strong style={{ color: "var(--yellow)" }}>Your audio is uploaded to the provider, which may charge you for it.</strong>}
       </p>
 
       {!targetAssetId && (
@@ -108,28 +154,35 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
           </select></div>
       )}
 
-      <div className="field"><label>Provider</label>
+      <div className="field"><label>Split with</label>
         <select value={providerId} onChange={(e) => setProviderId(e.target.value)}>
-          <option value="">— pick a stem-capable provider —</option>
+          <option value={ON_DEVICE}>This device (free, private)</option>
           {stemProviders.map((p) => <option key={p.id} value={p.id}>{p.name}{p.configured ? "" : " (not configured)"}</option>)}
         </select>
-        {!stemProviders.some((p) => p.configured) && (
-          <span className="faint small">Set up Replicate in AI Assistant → Providers: paste your API token and a stem-separation model version hash (from the model's page on replicate.com).</span>
+        {stemProviders.length > 0 && !stemProviders.some((p) => p.configured) && (
+          <span className="faint small">For cleaner, AI-made stems, add an ElevenLabs or Replicate key under Connections.</span>
         )}
       </div>
 
-      <label className="row small" style={{ padding: "4px 0" }}>
+      {providerId !== ON_DEVICE && <label className="row small" style={{ padding: "4px 0" }}>
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         I understand this uploads my audio to the selected provider
-      </label>
+      </label>}
       <label className="row small" style={{ padding: "4px 0" }}>
         <input type="checkbox" checked={addTracks} onChange={(e) => setAddTracks(e.target.checked)} />
         Place stems on new Playlist tracks automatically
       </label>
 
-      {!job && (
+      {local && (
+        <div className="job-card" style={{ marginTop: 10 }} role="status">
+          <div className="row"><strong className="small">{local.note}</strong><div className="spacer" /><span className="dim small">{Math.round(local.progress * 100)}%</span></div>
+          <div className="progress"><div className="fill" style={{ width: `${Math.round(local.progress * 100)}%` }} /></div>
+          <button className="btn small danger" onClick={() => cancel.current?.abort()}>Cancel</button>
+        </div>
+      )}
+      {!job && !local && (
         <div className="row end" style={{ marginTop: 8 }}>
-          <button className="btn primary" onClick={start} disabled={!chosen || !consent}>Split into Stems</button>
+          <button className="btn primary" onClick={start} disabled={!chosen || (providerId !== ON_DEVICE && !consent)}>Split into Stems</button>
         </div>
       )}
 

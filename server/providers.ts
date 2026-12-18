@@ -4,6 +4,7 @@
  * them. Endpoints used are each provider's documented public API — nothing invented.
  */
 import { ollamaBase, ollamaChat, ollamaModels, resolveOllamaModel } from "./ollama";
+import { extractZipSafe } from "./ziputil";
 import { parseModelList, rankModels, type ModelInfo } from "./models";
 import { getSecret, getProviderConfig } from "./secrets";
 import { CLI_PROVIDERS } from "./cli-bridge";
@@ -55,6 +56,12 @@ export interface AudioGenRequest {
   kind: "sound" | "music" | "speech";
   /** speech voice (ElevenLabs voice id / Fish Audio reference id) */
   voiceId?: string;
+  /** sound: the end runs straight into the start */
+  loop?: boolean;
+  /** music: no singing */
+  instrumental?: boolean;
+  /** speech: 1 is normal */
+  speed?: number;
 }
 export interface AudioGenResult {
   audio: Buffer;
@@ -464,7 +471,8 @@ const anthropicCompatible: AIProviderAdapter = {
 
 // ---------- Fish Audio (TTS) ----------
 // docs.fish.audio — POST https://api.fish.audio/v1/tts, Authorization: Bearer, optional `model`
-// header (s1, s2-pro, s2.1-pro [default], s2.1-pro-free, drama-3), JSON {text, reference_id?, format}.
+// header (s3-pro [default], s3-pro-free, s2.1-pro, s2.1-pro-free, s2-pro, s1, drama-3),
+// JSON {text, reference_id?, format, prosody: {speed 0.5-2}}.
 const fishAudio: AIProviderAdapter = {
   id: "fish-audio",
   name: "Fish Audio (voices)",
@@ -473,7 +481,7 @@ const fishAudio: AIProviderAdapter = {
   configFields: ["voiceId", "model"],
   capabilities: ["text-to-speech"],
   configured: () => !!getSecret("fish-audio"),
-  models: ["s2.1-pro", "s2.1-pro-free", "s2-pro", "s1", "drama-3"],
+  models: ["s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free", "s2-pro", "s1", "drama-3"],
   // docs.fish.audio — GET /model: self=true lists your own voices; otherwise the public library
   async listVoices() {
     const key = getSecret("fish-audio");
@@ -515,9 +523,9 @@ const fishAudio: AIProviderAdapter = {
       headers: {
         authorization: `Bearer ${key}`,
         "content-type": "application/json",
-        model: req.model || cfg.model || "s2.1-pro",
+        model: req.model || cfg.model || "s3-pro",
       },
-      body: JSON.stringify({ text: req.prompt, format: "mp3", ...(req.voiceId || cfg.voiceId ? { reference_id: req.voiceId || cfg.voiceId } : {}) }),
+      body: JSON.stringify({ text: req.prompt, format: "mp3", ...(req.voiceId || cfg.voiceId ? { reference_id: req.voiceId || cfg.voiceId } : {}), ...(req.speed && req.speed !== 1 ? { prosody: { speed: req.speed } } : {}) }),
       signal: AbortSignal.timeout(TIMEOUT),
     });
     onProgress?.(0.7);
@@ -581,9 +589,9 @@ const elevenlabs: AIProviderAdapter = {
   kind: "audio",
   needsKey: true,
   configFields: ["voiceId", "speechModel", "musicModel"],
-  capabilities: ["text-to-sound", "text-to-speech", "text-to-music"],
+  capabilities: ["text-to-sound", "text-to-speech", "text-to-music", "stem-separation"],
   configured: () => !!getSecret("elevenlabs"),
-  models: ["eleven_v3", "eleven_multilingual_v2", "eleven_flash_v2_5", "music_v2_5", "music_v2", "music_v1"],
+  models: ["eleven_v3", "eleven_multilingual_v2", "eleven_flash_v2_5", "music_v2_5", "music_v2", "music_v1", "eleven_text_to_sound_v3", "eleven_text_to_sound_v2"],
   async listVoices() {
     const key = getSecret("elevenlabs");
     if (!key) throw new Error("No API key configured");
@@ -611,17 +619,20 @@ const elevenlabs: AIProviderAdapter = {
     if (req.kind === "speech") {
       const voiceId = req.voiceId || getProviderConfig("elevenlabs").voiceId || "21m00Tcm4TlvDq8ikWAM";
       url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
-      body = { text: req.prompt, model_id: req.model?.startsWith("eleven_") ? req.model : getProviderConfig("elevenlabs").speechModel || "eleven_multilingual_v2" };
+      body = { text: req.prompt, model_id: req.model?.startsWith("eleven_") && !req.model.startsWith("eleven_text_to_sound") ? req.model : getProviderConfig("elevenlabs").speechModel || "eleven_multilingual_v2" };
     } else if (req.kind === "music") {
       // Eleven Music — elevenlabs.io/docs/api-reference/music/compose: POST /v1/music,
       // music_length_ms 3000..600000, model_id music_v1 | music_v2 | music_v2_5; returns the audio file
       url = "https://api.elevenlabs.io/v1/music";
       const ms = Math.round(Math.min(600, Math.max(3, req.durationSec ?? 30)) * 1000);
       const musicModel = (req.model?.startsWith("music_") ? req.model : undefined) || getProviderConfig("elevenlabs").musicModel || "music_v1";
-      body = { prompt: req.prompt, music_length_ms: ms, model_id: musicModel };
+      body = { prompt: req.prompt, music_length_ms: ms, model_id: musicModel, ...(req.instrumental ? { force_instrumental: true } : {}) };
     } else {
       url = "https://api.elevenlabs.io/v1/sound-generation";
-      body = { text: req.prompt, duration_seconds: Math.min(22, Math.max(0.5, req.durationSec ?? 5)) };
+      body = {
+        text: req.prompt, duration_seconds: Math.min(30, Math.max(0.5, req.durationSec ?? 5)),
+        ...(req.loop ? { loop: true } : {}), ...(req.model?.startsWith("eleven_text_to_sound") ? { model_id: req.model } : {}),
+      };
     }
     const res = await fetch(url, {
       method: "POST",
@@ -634,6 +645,24 @@ const elevenlabs: AIProviderAdapter = {
     const audio = Buffer.from(await res.arrayBuffer());
     onProgress?.(1);
     return { audio, mime: "audio/mpeg", licenseNote: "Generated via ElevenLabs — usage governed by your ElevenLabs plan license." };
+  },
+  // elevenlabs.io/docs/api-reference/music/separate-stems: multipart `file` in, a ZIP of stems out
+  async separateStems(audio, mime, onProgress) {
+    const key = getSecret("elevenlabs");
+    if (!key) throw new Error("ElevenLabs API key not configured");
+    onProgress?.(0.1);
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `song.${mime.includes("mpeg") ? "mp3" : "wav"}`);
+    const res = await fetch("https://api.elevenlabs.io/v1/music/stem-separation", { method: "POST", headers: { "xi-api-key": key }, body: form, signal: AbortSignal.timeout(10 * 60_000) });
+    if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    const stems: StemSeparationResult["stems"] = {};
+    for (const [file, data] of extractZipSafe(new Uint8Array(await res.arrayBuffer()))) {
+      const [, name, ext] = /([^/\\]+)\.(mp3|wav|flac|ogg|m4a)$/i.exec(file) ?? [];
+      if (name) stems[name.toLowerCase()] = { data: Buffer.from(data), mime: ext!.toLowerCase() === "mp3" ? "audio/mpeg" : `audio/${ext!.toLowerCase()}` };
+    }
+    if (!Object.keys(stems).length) throw new Error("ElevenLabs sent back no stems");
+    onProgress?.(1);
+    return { stems, licenseNote: "Separated with ElevenLabs — your rights to the original song still apply." };
   },
 };
 

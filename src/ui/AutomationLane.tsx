@@ -12,6 +12,7 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
   const { project, update, select } = useStudio();
   const svg = useRef<SVGSVGElement>(null);
   const grab = useRef<Grab | null>(null);
+  const lastTap = useRef({ tick: -1, at: 0 }); // pointer events carry no click count
   const [readout, setReadout] = useState<{ x: number; y: number; text: string } | null>(null);
   const pts = clip.automationPoints;
   const x = (tick: number) => ((tick - clip.offsetTicks) / clip.lengthTicks) * width;
@@ -37,7 +38,9 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
     const near = pts.reduce((best, p, i) => (Math.abs(p.tick - tick) < Math.abs((pts[best]?.tick ?? Infinity) - tick) ? i : best), 0);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (pts[near] && Math.abs(pts[near]!.tick - tick) <= reach) {
-      if (e.detail === 2) { if (pts.length > 1) commit(pts.filter((_, i) => i !== near)); setReadout(null); return; }
+      const again = lastTap.current.tick === pts[near]!.tick && e.timeStamp - lastTap.current.at < 350;
+      lastTap.current = { tick: pts[near]!.tick, at: e.timeStamp };
+      if (again) { if (pts.length > 1) commit(pts.filter((_, i) => i !== near)); setReadout(null); return; }
       grab.current = { kind: "point", points: pts, index: near };
       return show(pts[near]!.tick, pts[near]!.value);
     }

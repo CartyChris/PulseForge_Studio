@@ -34,6 +34,9 @@ export function SoundLab() {
   const [jobs, setJobs] = useState<JobInfo[]>([]);
   const [setupOpen, setSetupOpen] = useState(false);
   const [voice, setVoice] = useState("");
+  const [loop, setLoop] = useState(false);
+  const [instrumental, setInstrumental] = useState(false);
+  const [speed, setSpeed] = useState(1);
   const chosen = useModels((s) => s.chosen);
   const [imported, setImported] = useState<Record<string, string>>({}); // jobId -> assetId
 
@@ -63,7 +66,11 @@ export function SoundLab() {
     if (!prompt.trim()) return;
     try {
       setFlags({ cloudActive: true });
-      const r = await api.generateSound(provider.id, prompt.trim(), duration, kind, chosen[`${provider.id}:${kind}`], voice || undefined);
+      const r = await api.generateSound(provider.id, prompt.trim(), duration, kind, chosen[`${provider.id}:${kind}`], voice || undefined, {
+        ...(provider.id === "elevenlabs" && kind === "sound" && loop ? { loop } : {}),
+        ...(provider.id === "elevenlabs" && kind === "music" && instrumental ? { instrumental } : {}),
+        ...(provider.id === "fish-audio" && kind === "speech" && speed !== 1 ? { speed } : {}),
+      });
       if (r.audioBase64) {
         // hosted build: the audio came back inline, so save it straight into this browser's library
         const asset = await importAudioData(`AI ${prompt.trim().slice(0, 32)}`, base64ToArrayBuffer(r.audioBase64), "ai", {
@@ -158,6 +165,9 @@ export function SoundLab() {
             <input className="num-input" type="number" min={0.5} max={120} value={duration} onChange={(e) => setDuration(Number(e.target.value))} title="Duration (seconds)" />
             <span className="dim small">sec</span>
             {provider && provider.kind === "audio" && <AudioModelPicker provider={provider} kind={kind} voice={voice} onVoice={setVoice} />}
+            {provider?.id === "elevenlabs" && kind === "sound" && <label className="row small" title="The end runs straight into the start, so it can repeat forever"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> Seamless loop</label>}
+            {provider?.id === "elevenlabs" && kind === "music" && <label className="row small"><input type="checkbox" checked={instrumental} onChange={(e) => setInstrumental(e.target.checked)} /> No vocals</label>}
+            {provider?.id === "fish-audio" && kind === "speech" && <label className="row small">Speed <input type="range" min={0.5} max={2} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speaking speed" /><span className="mono">{speed.toFixed(2)}×</span></label>}
             <button className="btn small" onClick={() => setSetupOpen(true)} aria-label="Set up audio providers">⚙</button>
           </div>
           <div className="row" style={{ marginTop: 8 }}>

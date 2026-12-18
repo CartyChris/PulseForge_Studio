@@ -23,6 +23,7 @@ import { recentProjects, loadProjectWithRecovery, saveProject, PROJECT_TEMPLATES
 import { ensureProjectAssetsLoaded } from "./audio/assets";
 import { engine } from "./engine/engine";
 import { pagePlayMode } from "./engine/playback-plan";
+import { openBeatLink } from "./state/open-beat-link";
 import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
 
@@ -181,8 +182,12 @@ export function App() {
       if (r === "failed") toast("OpenRouter sign-in didn't complete. Please try again", "error");
     });
     prefetchPages();
+    const openLinked = () => openBeatLink().then((name) => { if (name) { setTab("playlist"); toast(`"${name}" is open and ready to edit`, "success"); } return !!name; }, (e: Error) => { toast(e.message, "error"); return false; });
+    const onHash = () => void openLinked();
+    window.addEventListener("hashchange", onHash);
     bootOnce ??= (async () => {
       try {
+        if (await openLinked()) return;
         for (const id of await recentProjects()) { // the newest one that still exists
           const rec = await loadProjectWithRecovery(id);
           if (rec) {
@@ -200,7 +205,7 @@ export function App() {
         setProject(PROJECT_TEMPLATES[0]!.create());
       }
     })();
-    return uninstall;
+    return () => { window.removeEventListener("hashchange", onHash); uninstall(); };
   }, [setProject, toast, setTab]);
 
   // Never lose the last few seconds of work: write the pending autosave the moment the window is

@@ -5,7 +5,9 @@ import { useStudio } from "../state/store";
 import type { MixerChannel, EffectInstance } from "../../shared/project";
 import { MASTER_ID, newId } from "../../shared/project";
 import { EFFECT_DEFS, EFFECT_CHAIN_PRESETS } from "../engine/effects";
-import type { EffectType } from "../../shared/project";
+import type { AutomationTarget, EffectType } from "../../shared/project";
+import { addReturn, isReturn, setSend } from "../../shared/returns";
+import { automateControl } from "../state/automation-targets";
 import { engine } from "../engine/engine";
 import { atLeast, useLevel } from "./shell/Level";
 import { useRef } from "react";
@@ -74,6 +76,7 @@ export function Mixer() {
   const findCh = (re: RegExp) => project.mixer.channels.find((c) => c.kind !== "master" && re.test(c.name));
   const kickCh = findCh(/kick|bd\b/i) ?? findCh(/drum/i);
   const bassCh = findCh(/bass|sub/i);
+  const returns = project.mixer.channels.filter(isReturn);
   const canDuck = !!kickCh && !!bassCh && kickCh.id !== bassCh.id;
   const ducked = canDuck && bassCh!.sidechainFromId === kickCh!.id;
 
@@ -165,7 +168,9 @@ export function Mixer() {
                 onChange={(e) => patchChannel(c.id, { volumeDb: Number(e.target.value) })} />
               <StripMeter id={c.id} />
             </div>
-            <span className="mono" style={{ fontSize: 9 }}>{c.volumeDb.toFixed(1)} dB</span>
+            <span className="row" style={{ gap: 3 }}><span className="mono" style={{ fontSize: 9 }}>{c.volumeDb.toFixed(1)} dB</span>
+              {showRouting && <button className="mini-btn" style={{ padding: "0 3px" }} title="Automate the volume: draw it over the song" aria-label={`Automate ${c.name} volume`}
+                onClick={(e) => { e.stopPropagation(); automate({ kind: "mixer-volume", mixerChannelId: c.id }, (c.volumeDb + 60) / 72); }}>∿</button>}</span>
             <input className="pan-knob" type="range" min={-1} max={1} step={0.05} value={c.pan}
               aria-label={`${c.name} pan`} title={`Pan ${c.pan === 0 ? "C" : c.pan < 0 ? `${Math.round(-c.pan * 100)}L` : `${Math.round(c.pan * 100)}R`}`}
               onChange={(e) => patchChannel(c.id, { pan: Number(e.target.value) })} />
@@ -179,6 +184,16 @@ export function Mixer() {
               )}
             </div>
 
+            {c.kind === "track" && returns.map((r) => {
+              const level = c.sends.find((s) => s.toChannelId === r.id)?.levelDb ?? -60;
+              return (
+                <label key={r.id} className="row" style={{ width: "100%", gap: 2 }} title={`${r.name}: ${level <= -60 ? "off" : `${level} dB`}`} onClick={(e) => e.stopPropagation()}>
+                  <span style={{ fontSize: 8, width: 26, overflow: "hidden", whiteSpace: "nowrap" }} className={level <= -60 ? "faint" : "dim"}>{r.name}</span>
+                  <input type="range" style={{ flex: 1, minWidth: 0, height: 10 }} min={-60} max={6} step={1} value={level} aria-label={`${c.name} to ${r.name}`}
+                    onChange={(e) => update((p) => setSend(p, c.id, r.id, Number(e.target.value)))} />
+                </label>
+              );
+            })}
             {c.kind !== "master" && showRouting && (
               <>
                 <select className="sel" style={{ fontSize: 9, maxWidth: "100%" }} value={c.outputId ?? MASTER_ID} title="Output routing"
@@ -199,7 +214,7 @@ export function Mixer() {
                     <option key={x.id} value={x.id}>{x.name}</option>
                   ))}
                 </select>
-                {c.sends.map((s) => {
+                {c.sends.filter((s) => !returns.some((r) => r.id === s.toChannelId)).map((s) => {
                   const target = project.mixer.channels.find((x) => x.id === s.toChannelId);
                   return (
                     <div key={s.toChannelId} className="row" style={{ width: "100%", gap: 2 }} title={`Send to ${target?.name}: ${s.levelDb} dB (right-click or press and hold removes)`}
@@ -229,6 +244,11 @@ export function Mixer() {
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.2} max={1} step={0.05} value={c.sidechainDepth}
                         onChange={(e) => patchChannel(c.id, { sidechainDepth: Number(e.target.value) })} />
                     </label>
+                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Attack: ${c.sidechainAttack === undefined ? "soft (same as release)" : `grabs in ${Math.round(c.sidechainAttack * 1000)} ms`}`}>
+                      <span className="dim" style={{ width: 22 }}>atk</span>
+                      <input type="range" style={{ flex: 1, height: 10 }} min={0.001} max={0.1} step={0.001} value={c.sidechainAttack ?? 0.1} aria-label={`${c.name} duck attack`}
+                        onChange={(e) => patchChannel(c.id, { sidechainAttack: Number(e.target.value) })} />
+                    </label>
                     <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Release: back to full in ${Math.round(c.sidechainRelease * 1000)} ms`}>
                       <span className="dim" style={{ width: 22 }}>rel</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.03} max={0.6} step={0.01} value={c.sidechainRelease}
@@ -243,6 +263,10 @@ export function Mixer() {
       })}
 
       <div className="strip" style={{ justifyContent: "center", borderStyle: "dashed" }}>
+        {(["reverb", "delay"] as const).map((k) => (
+          <button key={k} className="btn small" title={`Add one shared ${k}. Every channel gets a slider for how much it sends there.`}
+            onClick={() => { update((p) => addReturn(p, k)); toast(`Shared ${k} added. Each channel now has a ${k} slider.`, "success"); }}>+ {k === "reverb" ? "Reverb" : "Delay"}</button>
+        ))}
         <button className="btn small" onClick={() => dispatch({ type: "createBus", name: `Bus ${project.mixer.channels.filter((c) => c.kind === "bus").length + 1}` })}>+ Bus</button>
         <span className="dim" style={{ fontSize: 9, textAlign: "center" }}>sends & groups route here</span>
       </div>
@@ -250,6 +274,16 @@ export function Mixer() {
       {fxEditor && <EffectEditor channelId={fxEditor.channelId} effectId={fxEditor.effectId} onClose={() => setFxEditor(null)} />}
     </div>
   );
+}
+
+/** Make the automation clip and go to where it is drawn. */
+function automate(target: AutomationTarget, value: number) {
+  const st = useStudio.getState();
+  const r = automateControl(st.project, target, value);
+  if (!r.existing) st.update(() => r.project);
+  st.select({ clipIds: [r.clipId] });
+  st.setTab("playlist");
+  st.toast(r.existing ? "Already automated: here is its clip" : "Click the line on the new clip to draw the change");
 }
 
 function EffectEditor({ channelId, effectId, onClose }: { channelId: string; effectId: string; onClose: () => void }) {
@@ -275,6 +309,8 @@ function EffectEditor({ channelId, effectId, onClose }: { channelId: string; eff
                   engine.setEffectParam(channelId, effectId, p.key, v);
                 }} />
               <span className="val">{Number(value).toFixed(2)}</span>
+              <button className="mini-btn" title={`Automate ${p.name}: draw how it changes over the song`} aria-label={`Automate ${p.name}`}
+                onClick={() => automate({ kind: "effect-param", mixerChannelId: channelId, effectId, param: p.key }, (Number(value) - p.min) / (p.max - p.min))}>∿</button>
             </div>
           );
         })}

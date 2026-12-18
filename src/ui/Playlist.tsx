@@ -2,6 +2,7 @@
  * fades, markers, sections, ripple edit, track management, drop targets for samples. */
 import { useMemo, useRef, useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
+import { AutomationLane } from "./AutomationLane";
 import { useStudio, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
@@ -400,7 +401,7 @@ export function Playlist() {
                         if (c.kind === "pattern" && c.patternId) { select({ patternId: c.patternId }); setTab("channel-rack"); }
                         if (c.kind === "audio" && c.assetId) { select({ assetId: c.assetId }); setTab("audio-editor"); }
                       }}
-                      title={`${c.name ?? c.kind}${c.muted ? " (muted)" : ""} — drag to move, edges trim, double-click to open`}
+                      title={`${c.name ?? c.kind}${c.muted ? " (muted)" : ""} ${c.kind === "automation" ? " — drag this strip to move, click below it to add points" : " — drag to move, edges trim, double-click to open"}`}
                       style={{
                         position: "absolute",
                         left: c.startTick * pxPerTick,
@@ -421,11 +422,10 @@ export function Playlist() {
                         {c.name ?? pat?.name ?? "clip"}
                         {c.reversed ? " ⇤" : ""}{c.pitchSemitones ? ` ${c.pitchSemitones > 0 ? "+" : ""}${c.pitchSemitones}st` : ""}{c.stretch !== 1 ? ` ×${c.stretch.toFixed(2)}` : ""}
                       </span>
-                      {c.kind === "automation" && c.automationPoints.length > 1 && (
-                        <svg width="100%" height={t.height - 20} style={{ position: "absolute", left: 0, top: 14, pointerEvents: "none" }} preserveAspectRatio="none" viewBox="0 0 100 40">
-                          <polyline fill="none" stroke={color} strokeWidth={2}
-                            points={c.automationPoints.map((pt) => `${(pt.tick / c.lengthTicks) * 100},${(1 - pt.value) * 40}`).join(" ")} />
-                        </svg>
+                      {c.kind === "automation" && c.automationTarget && (
+                        <div style={{ position: "absolute", left: 0, top: 14, right: 0, bottom: 0 }}>
+                          <AutomationLane clip={c} width={Math.max(5, c.lengthTicks * pxPerTick - 3)} height={t.height - 21} color={color} snapTo={snapT} />
+                        </div>
                       )}
                       {(c.fadeInTicks > 0 || c.fadeOutTicks > 0) && (
                         <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, pointerEvents: "none" }} preserveAspectRatio="none" viewBox="0 0 100 100">

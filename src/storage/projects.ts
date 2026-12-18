@@ -176,7 +176,8 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   { id: "phonk-memphis", name: "Memphis Phonk", description: "Cowbells, distorted 808s and dark loops at 140 BPM", create: () => produced("Memphis Phonk", { genre: "phonk", bpm: 140, seed: 4404 }) },
 ];
 
-function produced(name: string, spec: Partial<ProductionSpec>): Project {
+/** The full, editable song a production spec describes. */
+export function produced(name: string, spec: Partial<ProductionSpec>): Project {
   const prod = buildProduction(ProductionSpecSchema.parse({ title: name, ...spec }));
   return { ...applyProduction(createEmptyProject(name, prod.spec.bpm), prod), name };
 }

@@ -12,6 +12,7 @@ import { validateEditPlan } from "../shared/commands";
 import { registerConnectionRoutes, isLocalOrigin } from "./connections";
 import { chatWithJsonRetry } from "./ai-json";
 import { registerProducerRoutes } from "./producer-routes";
+import { registerMcpRoutes } from "./mcp";
 import { registerOAuthRoutes } from "./oauth";
 
 // ---------- rate limiting (simple in-memory token bucket per IP) ----------
@@ -65,6 +66,7 @@ export function registerRoutes(app: FastifyInstance): void {
   registerConnectionRoutes(app);
   registerProducerRoutes(app);
   registerOAuthRoutes(app);
+  registerMcpRoutes(app);
   app.addHook("onRequest", async (req, reply) => {
     if (req.url.startsWith("/api/ai/") || req.url.startsWith("/api/providers/test")) {
       if (!rateLimit(req.ip, 2)) {
@@ -255,6 +257,9 @@ export function registerRoutes(app: FastifyInstance): void {
     durationSec: z.number().min(0.5).max(120).default(5),
     kind: z.enum(["sound", "music", "speech"]).default("sound"),
     voiceId: z.string().max(120).optional(),
+    loop: z.boolean().optional(),
+    instrumental: z.boolean().optional(),
+    speed: z.number().min(0.5).max(2).optional(),
   });
 
   const startGeneration = async (req: any, reply: any) => {
@@ -274,7 +279,7 @@ export function registerRoutes(app: FastifyInstance): void {
     if (serverless) {
       try {
         const result = await provider.generateAudio!(
-          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId },
+          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId, loop: body.data.loop, instrumental: body.data.instrumental, speed: body.data.speed },
         );
         if (result.audio.length > 4_000_000) throw new Error("Generated audio is larger than the hosted 4 MB response limit — try a shorter duration or use the desktop app.");
         updateJob(job.id, { status: "completed", progress: 1, mime: result.mime, licenseNote: result.licenseNote });
@@ -289,7 +294,7 @@ export function registerRoutes(app: FastifyInstance): void {
       updateJob(job.id, { status: "running", progress: 0.02 });
       try {
         const result = await provider.generateAudio!(
-          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId },
+          { prompt: body.data.prompt, durationSec: body.data.durationSec, model: body.data.model, kind: body.data.kind, voiceId: body.data.voiceId, loop: body.data.loop, instrumental: body.data.instrumental, speed: body.data.speed },
           (p) => { if (!isCancelled(job.id)) updateJob(job.id, { progress: p }); },
         );
         if (isCancelled(job.id)) return;
@@ -317,7 +322,7 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message });
     const provider = getProvider(body.data.providerId);
     if (!provider.separateStems) {
-      return reply.code(400).send({ error: `${provider.name} does not support stem separation. Configure the Replicate provider (with a Demucs-style modelVersion) or use Manual Import.` });
+      return reply.code(400).send({ error: `${provider.name} does not support stem separation. Use ElevenLabs, Replicate, or the free split on this device.` });
     }
     const audio = Buffer.from(body.data.audioBase64, "base64");
     const job = createJob({

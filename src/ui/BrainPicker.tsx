@@ -250,7 +250,7 @@ export function AudioModelPicker({ provider, kind, voice, onVoice }: { provider:
     return () => { on = false; };
   }, [provider.id, provider.configured, kind, hasVoices]);
   // ElevenLabs lists speech and music models together
-  const models = (provider.models ?? []).filter((m) => provider.id !== "elevenlabs" || (kind === "music" ? m.startsWith("music_") : kind === "speech" ? m.startsWith("eleven_") : false));
+  const models = (provider.models ?? []).filter((m) => provider.id !== "elevenlabs" || (kind === "music" ? m.startsWith("music_") : m.startsWith("eleven_") && m.startsWith("eleven_text_to_sound") === (kind === "sound")));
   const key = `${provider.id}:${kind}`;
   return (
     <>

@@ -11,6 +11,7 @@ import { secondsToTicks } from "../../shared/time";
 import { PulseTunePanel } from "./PulseTune";
 import { StemExtractor } from "./StemExtractor";
 import { resampleLinear } from "../engine/dsp";
+import { runDsp } from "../engine/dsp-jobs";
 import { clamp } from "../../shared/time";
 import { ChopScrewPanel } from "./ChopScrew";
 import { MoreTools, AiOnly } from "./shell/Level";

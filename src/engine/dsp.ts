@@ -342,6 +342,22 @@ export function synthBassHit(p: DrumParams = {}, rate = FACTORY_RATE): F32 {
   return fadeOutTail(normalize(out), rate);
 }
 
+/** Amapiano log drum: a hollow wooden knock that falls into a round, slightly driven bass note. */
+export function synthLogDrum(p: DrumParams = {}, rate = FACTORY_RATE): F32 {
+  const decay = p.decay ?? 0.55;
+  const base = 55 * Math.pow(2, (p.tune ?? 0) / 12);
+  const out = buf(decay + 0.1, rate);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    phase += (TWO_PI * base * (1 + 1.6 * Math.exp(-t * 45))) / rate;
+    const wood = Math.sin(phase * 2.76) * 1.6 * Math.exp(-t * 28); // the hollow body, gone in a blink
+    out[i] = Math.sin(phase + wood) * expEnv(i, rate, decay) * Math.min(1, t * 900);
+  }
+  softClip(out, 1 + (p.drive ?? 0.4) * 3);
+  return fadeOutTail(normalize(out), rate);
+}
+
 /** Synthetic vowel chop — saw through formant filters. Clearly synthetic, clearly legal. */
 export function synthVocalChop(p: { vowel?: "a" | "e" | "i" | "o" | "u"; tune?: number; decay?: number } = {}, rate = FACTORY_RATE): F32 {
   const formants: Record<string, [number, number, number]> = {

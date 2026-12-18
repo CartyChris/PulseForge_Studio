@@ -19,6 +19,24 @@ const LOGIN_HINT: Record<string, string> = {
   "cli-grok": "Run `grok` in Terminal and sign in once.",
 };
 
+const HOSTED_MCP = "https://pulseforge-studio-app.vercel.app/api/mcp";
+
+/** PulseForge as a tool inside other AI apps. The hosted address works for everyone; the Mac app also answers on its own. */
+function McpCard() {
+  const { toast } = useStudio();
+  return (
+    <div className="card">
+      <h3><Icon name="plug" /> Make beats from Claude and other AI apps</h3>
+      <p className="small dim" style={{ marginTop: 0 }}>Add this address as a custom connector (MCP), then ask for a beat in any chat. You get a link that opens the whole song here, ready to edit, plus a MIDI file. No key, no account.</p>
+      <div className="row wrap">
+        <code className="small" style={{ overflowWrap: "anywhere", flex: 1, minWidth: 200 }}>{HOSTED_MCP}</code>
+        <button className="btn small primary" onClick={() => navigator.clipboard.writeText(HOSTED_MCP).then(() => toast("Address copied", "success"), () => toast("Copying is blocked here. Select the address instead", "error"))}>Copy</button>
+      </div>
+      <p className="small faint" style={{ marginBottom: 0 }}>In Claude: Settings → Connectors → Add custom connector. In Claude Code: <code>claude mcp add --transport http pulseforge {HOSTED_MCP}</code></p>
+    </div>
+  );
+}
+
 export function Connections() {
   const { toast } = useStudio();
   const producer = useProducer();
@@ -144,6 +162,8 @@ export function Connections() {
               <button className="btn small" style={{ marginTop: 10 }} onClick={() => setOpen(true)}><Icon name="bolt" size={13} /> Connect Ollama or LM Studio</button>
             </div>
           )}
+
+          <McpCard />
 
           <div className="card">
             <h3><Icon name="key" /> One-click sign-in</h3>
