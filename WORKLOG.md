@@ -435,3 +435,18 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - Sound Lab: model and voice pickers for ElevenLabs / Fish Audio.
 - Phones: no pinch or double-tap zoom, and a sideways drag moves only the strip under the finger, never the whole app.
 - Verified: Chromium end-to-end with a synthetic GGUF (add, store, load on GPU, plan, unload, reload, reject non-GGUF, delete); iOS 27 simulator Safari (no pinch zoom, no page slide). Not verified: a real .gguf on a real iPhone.
+
+## 2026-12-18: Works offline, real stems, full-song MIDI, one-step undo, lighter UI
+
+- **Offline**: `scripts/sw.js` + the `offlineApp()` Vite plugin. Each build gets its own cache; pages try the network first (3.5 s), then use the cache. /api and other sites are never cached. Registered only on https at "/". Checked in Playwright: the page reloads with the network off.
+- **Stems** (`src/audio/stems.ts`): one file for each mixer channel that has parts feeding it, through its buses and the reverb or delay it sends to. Parts wired straight to the master get their own stem. A sidechain key still plays, into a muted bus, so ducking stays in the stem. Chance hits are rolled once (`eventsToRender`), so the stems add up to the mix exactly (measured: max error 0).
+- **Seamless loop export**: the region at its exact length, with the tails folded onto the start (`foldTail` now lives in shared/wav).
+- **MIDI**: `songToMidi` exports every part, drums on channel 10 with General MIDI notes, as a format-1 file. A note now ends before the next note on the same pitch starts.
+- **Undo**: `undo-gesture` turns a fader drag, or a run of arrow presses on one slider, into a single undo step. Mixer faders, pan, sends and sidechain knobs now record undo (the old pointer-up re-patch made undo land on the dragged value).
+- **Keys**: `keyIsTaken`, so a fader or checkbox you clicked no longer swallows Space or ⌘Z. ⌘C / ⌘V copy and paste notes or clips at the playhead.
+- **Storage**: switching projects saves the outgoing one, recents are kept in order, the database reconnects after a close, save() keeps edits made while it was writing, and autosave failures show one toast and retry.
+- **Engine**: playback clips pattern steps to their clip; split clips play the same as the whole; region render; sampler buffers swap live; the audio session switches to play-and-record around the mic; playback resumes on wake or tap.
+- **AI**: Cancel also stops the model download. Asking with no model on the device says so instead of starting a download. On Auto, a brain that doesn't answer hands over to the next one, with a note in the chat.
+- **Speed**: the Piano Roll playhead, LCD, master meter and mixer meters are now small components of their own, so playing no longer redraws the note canvas or the whole mixer. Canvas pixel ratio is capped at 16 MP for iPhone Safari. Idle visuals do no analysis.
+- **Touch**: overscroll containment applies only to the strips that scroll.
+- Tests: `src/round-fixes.test.ts` (11 new). Full run 48 files / 519 tests. typecheck (app + server), eslint and build are clean.
