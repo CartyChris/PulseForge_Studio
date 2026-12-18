@@ -10,6 +10,8 @@ import { buildGraph, applyLiveParams, scheduleEvents, scheduleMetronome, bufferR
 import { buildEventList } from "./events";
 import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
 import { SamplerInstrument } from "./sampler";
+import { prepareWarps } from "./warp";
+import { loadDuckFollower } from "./duck";
 import { setAudioSession } from "./audio-session";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
@@ -92,6 +94,7 @@ class AudioEngine {
       console.warn("[pulseforge] master meter worklet unavailable:", err);
       this.meterNode = null; // meter worklet is enhancement-only
     }
+    await loadDuckFollower();
     this._initialized = true;
     // a call, the lock screen or another app can stop the sound while "playing" stays on: bring it
     // back when the studio is visible again, or at the next tap if the phone insists on one
@@ -239,6 +242,7 @@ class AudioEngine {
       ? (this.activePatternId ?? this.project.patterns[0]?.id)
       : undefined;
     const events = buildEventList(this.project, patternId ? { patternId } : undefined);
+    void prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start
     this.scheduled = scheduleEvents(this.project, events, this.graph, (id) => this.getAssetBuffer(id));
     this.eventSig = this.currentEventSig();
     if (this.project.metronome && this.masterTap) {
@@ -311,6 +315,7 @@ class AudioEngine {
     transport.stop();
     transport.ticks = 0;
     this.playing = false;
+    this.scheduled?.restoreAutomation();
     this.clearSchedule();
     this.releaseAllVoices();
   }

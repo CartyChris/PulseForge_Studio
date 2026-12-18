@@ -14,7 +14,7 @@
  */
 import type { Project } from "../../shared/project";
 import { TICKS_PER_STEP, ticksPerBar, ticksToSeconds } from "../../shared/time";
-import type { AudioEvent, EventList } from "./events";
+import { sourceRate, type AudioEvent, type EventList } from "./events";
 
 export type PlayMode = "pattern" | "song";
 
@@ -80,7 +80,7 @@ export function regionEvents(events: EventList, fromTick: number, toTick: number
   const lenSec = ticksToSeconds(toTick - fromTick, bpm);
   const started = audioInProgress(events.audio, fromTick, bpm).map(({ index, offsetSec }) => {
     const ev = events.audio[index]!;
-    const rate = ev.stretch !== 1 ? 1 / ev.stretch : Math.pow(2, ev.pitchSemitones / 12);
+    const rate = sourceRate(ev);
     return { ...ev, tick: 0, offsetSec: ev.offsetSec + offsetSec * rate, durSec: ev.durSec - offsetSec, fadeInSec: Math.max(0, ev.fadeInSec - offsetSec) };
   });
   const audio = [...started, ...cut(events.audio)].map((ev) => {
@@ -88,7 +88,7 @@ export function regionEvents(events: EventList, fromTick: number, toTick: number
     return ev.durSec > room ? { ...ev, durSec: room, fadeOutSec: 0.005 } : ev;
   });
   const lastBefore = new Map<string, EventList["automation"][number]>();
-  for (const a of events.automation) if (a.tick < fromTick) lastBefore.set(JSON.stringify(a.target), { ...a, tick: 0 });
+  for (const a of events.automation) if (a.tick < fromTick) lastBefore.set(JSON.stringify(a.target), { ...a, tick: 0, rampTicks: 0 });
   return {
     notes: cut(events.notes).map((n) => ({ ...n, durTicks: Math.min(n.durTicks, toTick - fromTick - n.tick) })),
     drums: cut(events.drums),
@@ -124,7 +124,7 @@ export function structuralSignature(project: Project): string {
       return [c.id, i.type, what, c.mixerChannelId];
     }),
     project.mixer.channels.map((m) => [
-      m.id, m.kind, m.outputId, m.sidechainFromId, m.sidechainFromId ? `${m.sidechainDepth}/${m.sidechainRelease}` : "",
+      m.id, m.kind, m.outputId, m.sidechainFromId, m.sidechainFromId && m.sidechainAttack !== undefined,
       m.effects.map((f) => [f.id, f.type, f.enabled]),
       m.sends.map((s) => [s.toChannelId, s.preFader]),
     ]),

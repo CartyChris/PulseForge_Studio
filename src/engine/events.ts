@@ -5,6 +5,7 @@
  */
 import type { Project, Clip, Pattern } from "../../shared/project";
 import { TICKS_PER_STEP, swungTick, ticksToSeconds } from "../../shared/time";
+import { automationMoves } from "../../shared/automation";
 
 export interface NoteEvent {
   tick: number;
@@ -34,10 +35,18 @@ export interface AudioEvent {
   reversed: boolean;
   pitchSemitones: number;
   stretch: number;
+  keepLength?: boolean;
   mixerChannelId: string | null;
 }
+/** Pitch without a speed change, or a speed change without pitch: played as short overlapping grains. */
+export const isGranular = (c: Pick<Clip, "stretch" | "keepLength" | "pitchSemitones">): boolean => c.stretch !== 1 || (!!c.keepLength && c.pitchSemitones !== 0);
+/** Seconds of the sample used up per second heard. */
+export const sourceRate = (c: Pick<Clip, "stretch" | "keepLength" | "pitchSemitones">): number => (isGranular(c) ? 1 / c.stretch : Math.pow(2, c.pitchSemitones / 12));
+
+/** From `tick`, arrive at `value` after `rampTicks`. */
 export interface AutomationEvent {
   tick: number;
+  rampTicks: number;
   value: number;
   target: NonNullable<Clip["automationTarget"]>;
 }
@@ -135,8 +144,9 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
       if (!asset) continue;
       const bpm = project.bpm;
       const clipLenSec = ticksToSeconds(clip.lengthTicks, bpm);
-      const offsetSec = ticksToSeconds(clip.offsetTicks, bpm) * clip.stretch;
-      const maxDurSec = Math.max(0.01, (asset.durationSec - offsetSec) / clip.stretch);
+      const rate = sourceRate(clip);
+      const offsetSec = ticksToSeconds(clip.offsetTicks, bpm) * rate;
+      const maxDurSec = Math.max(0.01, (asset.durationSec - offsetSec) / rate);
       out.audio.push({
         tick: clip.startTick,
         clipId: clip.id,
@@ -149,12 +159,13 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
         reversed: clip.reversed,
         pitchSemitones: clip.pitchSemitones,
         stretch: clip.stretch,
+        keepLength: clip.keepLength,
         mixerChannelId: track.mixerChannelId,
       });
     } else if (clip.kind === "automation" && clip.automationTarget) {
-      for (const p of clip.automationPoints) {
-        if (p.tick > clip.lengthTicks) continue;
-        out.automation.push({ tick: clip.startTick + p.tick, value: p.value, target: clip.automationTarget });
+      // a split or left-trimmed clip starts part-way along its curve
+      for (const m of automationMoves(clip.automationPoints, clip.offsetTicks, clip.offsetTicks + clip.lengthTicks)) {
+        out.automation.push({ tick: clip.startTick + m.tick - clip.offsetTicks, rampTicks: m.rampTicks, value: m.value, target: clip.automationTarget });
       }
     }
   }

@@ -379,6 +379,16 @@ export function pitchShift(chans: Chans, sampleRate: number, semitones: number):
   });
 }
 
+/** Length × `stretch` and pitch + `semitones`, each on its own. */
+export function warp(chans: Float32Array[], rate: number, stretch: number, semitones: number): Float32Array[] {
+  const ratio = Math.pow(2, semitones / 12);
+  let out = chans, left = stretch * ratio;
+  while (left > 4 || left < 0.25) { const f = left > 4 ? 4 : 0.25; out = timeStretch(out, rate, f); left /= f; }
+  if (Math.abs(left - 1) > 1e-4) out = timeStretch(out, rate, left);
+  const n = Math.round(chans[0]!.length * stretch);
+  return out.map((c) => { const v = ratio === 1 ? c : varispeed(c, ratio); const x = new Float32Array(n); x.set(v.subarray(0, n)); return x; });
+}
+
 const PCS: Record<string, number> = { C: 0, "C#": 1, DB: 1, D: 2, "D#": 3, EB: 3, E: 4, F: 5, "F#": 6, GB: 6, G: 7, "G#": 8, AB: 8, A: 9, "A#": 10, BB: 10, B: 11 };
 
 /** Parse "A minor", "F# maj", "Eb", "c#m" → { pc, minor }. */

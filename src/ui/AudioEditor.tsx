@@ -220,7 +220,7 @@ export function AudioEditor() {
     stretch: async (factor: number) => {
       const data = getSelData();
       if (!data || !buffer) return;
-      await makeAsset(`${asset.name} ×${factor}`, data.map((d) => resampleLinear(d, buffer.sampleRate, buffer.sampleRate * factor)), "stretched");
+      await makeAsset(`${asset.name} ×${factor}`, await runDsp<Float32Array[]>({ op: "warp", channels: data, rate: buffer.sampleRate, stretch: factor, semitones: 0 }), "stretched");
     },
     sliceAtPlayhead: () => {
       if (!buffer) return;
@@ -370,7 +370,7 @@ export function AudioEditor() {
         <button className="btn small" onClick={() => ops.fade("out")}>Fade Out</button>
         <button className="btn small" onClick={ops.reverse}>Reverse</button>
         <button className="btn small" onClick={() => ops.pitch(Number(prompt("Pitch shift (semitones, ±24; repitch-style)", "2")) || 0)}>Pitch…</button>
-        <button className="btn small" onClick={() => ops.stretch(clamp(Number(prompt("Stretch factor (0.5 = half length, 2 = double; repitch-style)", "1.5")) || 1, 0.25, 4))}>Stretch…</button>
+        <button className="btn small" onClick={() => ops.stretch(clamp(Number(prompt("Stretch factor (0.5 = half length, 2 = double). The pitch stays the same", "1.5")) || 1, 0.25, 4))}>Stretch…</button>
         </MoreTools>
         <span className="dim small">|</span>
         <button className="btn small" onClick={() => ops.sliceEqual(Number(prompt("Slice into how many equal pieces?", "4")) || 4)}>Slice ÷n</button>

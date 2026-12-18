@@ -11,6 +11,8 @@ import { buildGraph, scheduleEvents, bufferResolverRef, type BufferResolver } fr
 import { regionEvents } from "./playback-plan";
 import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
+import { prepareWarps } from "./warp";
+import { loadDuckFollower } from "./duck";
 
 export interface RenderOptions {
   sampleRate?: number;
@@ -82,6 +84,8 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
   // every export / region render goes through here: sampled sets must be decoded BEFORE the offline
   // graph is built, or those notes would be silent in the file
   await ensureSampledInstrumentsLoaded(renderedProject);
+  await prepareWarps(events, resolveBuffer);
+  const ducks = renderedProject.mixer.channels.some((c) => c.sidechainFromId && c.sidechainAttack !== undefined);
 
   const buffer = await Tone.Offline(
     async () => {
@@ -90,6 +94,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       transport.bpm.value = renderedProject.bpm;
       transport.timeSignature = [renderedProject.timeSignature.num, renderedProject.timeSignature.den];
       bufferResolverRef.current = resolveBuffer;
+      if (ducks) await loadDuckFollower();
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
       const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
       scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });

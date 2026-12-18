@@ -12,8 +12,10 @@ import { createInstrument, type InstrumentInstance } from "./instruments";
 import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono, isOfflineContext } from "./sampler";
 import { getKit, getKitSound } from "./kits";
 import { FACTORY_RATE, mulberry32, synthMetronomeTick } from "./dsp";
-import type { EventList } from "./events";
+import { isGranular, sourceRate, type AutomationEvent, type EventList } from "./events";
 import { audioInProgress } from "./playback-plan";
+import { warpedBuffer } from "./warp";
+import { createDuckFollower } from "./duck";
 
 export interface MixerNodes {
   channel: MixerChannel;
@@ -25,7 +27,7 @@ export interface MixerNodes {
   sendGains: Tone.Gain[];
   /** send gain per index of channel.sends (null where the send was skipped) — for live level edits */
   sendByIndex: (Tone.Gain | null)[];
-  duck?: { follower: Tone.Follower; scale: Tone.Scale; gain: Tone.Gain };
+  duck?: { follower: Tone.Follower | AudioWorkletNode; scale: Tone.Scale; gain: Tone.Gain };
   meter?: Tone.Meter;
 }
 
@@ -77,9 +79,10 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     let duck: MixerNodes["duck"];
     if (ch.sidechainFromId) {
       const duckGain = new Tone.Gain(0); // signal-driven: follower adds (1-env)
-      const follower = new Tone.Follower(ch.sidechainRelease ?? 0.12);
+      const release = ch.sidechainRelease ?? 0.12;
+      const follower = (ch.sidechainAttack !== undefined && createDuckFollower(ch.sidechainAttack, release)) || new Tone.Follower(release);
       const scale = new Tone.Scale(1, 1 - (ch.sidechainDepth ?? 0.85)); // env 0..1 -> gain 1..floor
-      follower.connect(scale);
+      Tone.connect(follower as Tone.ToneAudioNode, scale);
       scale.connect(duckGain.gain);
       head.connect(duckGain);
       head = duckGain;
@@ -118,7 +121,7 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     }
     if (ch.sidechainFromId && nodes.duck) {
       const key = mixer.get(ch.sidechainFromId);
-      if (key) key.post.connect(nodes.duck.follower);
+      if (key) Tone.connect(key.post, nodes.duck.follower as Tone.ToneAudioNode);
     }
   }
 
@@ -164,7 +167,7 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     for (const m of mixer.values()) {
       m.effects.forEach((e) => e.dispose());
       m.sendGains.forEach((g) => { try { g.dispose(); } catch {} });
-      if (m.duck) { try { m.duck.follower.dispose(); m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
+      if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else m.duck.follower.disconnect(); m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
       try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.meter?.dispose(); } catch {}
     }
     disposables.forEach((d) => { try { d.dispose(); } catch {} });
@@ -208,6 +211,12 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
     if (!nodes || !was) continue;
     if (was.volumeDb !== m.volumeDb) nodes.volume.volume.rampTo(m.volumeDb, RAMP);
     if (was.pan !== m.pan) nodes.panner.pan.rampTo(m.pan, RAMP);
+    if (nodes.duck) {
+      if (was.sidechainDepth !== m.sidechainDepth) nodes.duck.scale.max = 1 - m.sidechainDepth;
+      const f = nodes.duck.follower;
+      if (f instanceof Tone.Follower) { if (was.sidechainRelease !== m.sidechainRelease) f.smoothing = m.sidechainRelease; }
+      else { f.parameters.get("attack")!.value = m.sidechainAttack ?? 0.005; f.parameters.get("release")!.value = m.sidechainRelease; }
+    }
     nodes.volume.mute = m.muted || (soloActive && !m.soloed && m.kind !== "master");
     m.sends.forEach((send, i) => {
       const g = nodes.sendByIndex[i];
@@ -256,7 +265,7 @@ export function scheduleEvents(
   graph: BuiltGraph,
   resolveBuffer: BufferResolver,
   opts: ScheduleOptions = {},
-): { ids: number[]; startAudioAt(startTick: number, atTime?: number): void; wrapAudio(time: number, loopStartTick: number): void; disposeSources(): void } {
+): { ids: number[]; startAudioAt(startTick: number, atTime?: number): void; wrapAudio(time: number, loopStartTick: number): void; restoreAutomation(): void; disposeSources(): void } {
   const transport = Tone.getTransport();
   const ctx = Tone.getContext(); // capture: schedule callbacks fire while another context may be global
   const rng = mulberry32(opts.seed ?? 1234567);
@@ -309,14 +318,17 @@ export function scheduleEvents(
   const startAudioEvent = (ev: (typeof events.audio)[number], time: number, extraOffsetSec: number) => {
     let buffer = resolveBuffer(ev.assetId);
     if (!buffer) return;
+    // stretched or pitched at the same length: the finished copy if it's ready, live grains until then
+    const warped = isGranular(ev) ? warpedBuffer(buffer, ev.stretch, ev.pitchSemitones) : null;
+    if (warped) buffer = warped;
     if (ev.reversed) buffer = reversedOf(buffer);
     const target = graph.mixer.get(ev.mixerChannelId ?? MASTER_ID) ?? graph.mixer.get(MASTER_ID)!;
     const env = new Tone.Gain({ gain: Tone.dbToGain(ev.gainDb), context: ctx });
     env.connect(target.input);
-    // stretch=1 → plain buffer source, pitch via playback rate (repitch, cheapest).
-    // stretch≠1 → granular playback: rate handles time, detune handles pitch, independently.
-    const granular = ev.stretch !== 1;
-    const playbackRate = granular ? 1 / ev.stretch : Math.pow(2, ev.pitchSemitones / 12);
+    // otherwise a plain buffer source, pitch via playback rate (tape style, cheapest)
+    const granular = isGranular(ev) && !warped;
+    const playbackRate = warped ? 1 : sourceRate(ev);
+    const offsetSec = warped ? ev.offsetSec * ev.stretch : ev.offsetSec; // where that moment sits in the finished copy
     let source: Tone.ToneBufferSource | Tone.GrainPlayer;
     if (granular) {
       source = new Tone.GrainPlayer({
@@ -341,7 +353,8 @@ export function scheduleEvents(
         g.linearRampToValueAtTime(0, time + remainDur);
       }
     }
-    source.start(time, ev.offsetSec + extraOffsetSec * playbackRate, remainDur);
+    const at = offsetSec + extraOffsetSec * playbackRate;
+    source.start(time, granular ? at / playbackRate : at, remainDur); // GrainPlayer counts its offset in output time
     // offline renders fire these callbacks before rendering: disposing there silences exported audio clips
     const cleanup = () => { if (!isOfflineContext(source.context)) { try { source.dispose(); env.dispose(); } catch {} } };
     if (source instanceof Tone.GrainPlayer) {
@@ -361,27 +374,57 @@ export function scheduleEvents(
   for (const ev of events.automation) {
     ids.push(
       transport.schedule((time) => {
-        applyAutomationValue(project, graph, ev.target, ev.value, time);
+        applyAutomationValue(project, graph, ev.target, ev.value, time, ticksToSeconds(ev.rampTicks, bpm));
       }, `${Math.max(0, Math.round(ev.tick))}i`),
     );
   }
+
+  // what each automated control should be at a tick: its last move, or the mixer's own setting before the first
+  const automated = new Map<string, AutomationEvent[]>();
+  for (const ev of events.automation) { const k = JSON.stringify(ev.target); automated.set(k, [...(automated.get(k) ?? []), ev]); }
+  const chaseAutomation = (tick: number, time: number) => {
+    for (const list of automated.values()) {
+      const last = list.filter((e) => e.tick <= tick).pop();
+      const value = last ? last.value : settingAsAutomation(project, list[0]!.target);
+      if (value !== null) applyAutomationValue(project, graph, list[0]!.target, value, time);
+    }
+  };
 
   return {
     ids,
     /** start audio clips already in progress at startTick (seek, mid-song play, edit-while-playing) */
     startAudioAt(startTick: number, atTime = Tone.now() + 0.05) {
+      chaseAutomation(startTick, atTime);
       for (const r of audioInProgress(events.audio, startTick, bpm)) startAudioEvent(events.audio[r.index]!, atTime, r.offsetSec);
     },
     /** loop wrap at `time`: cut whatever is still sounding (it would ring past the loop end and
      *  double up with the next pass), then resume the clips that span the loop start */
     wrapAudio(time: number, loopStartTick: number) {
+      chaseAutomation(loopStartTick, time);
       for (const src of liveSources.splice(0)) { try { src.stop(time); } catch { /* already stopped */ } }
       for (const r of audioInProgress(events.audio, loopStartTick, bpm)) startAudioEvent(events.audio[r.index]!, time, r.offsetSec);
     },
+    /** stopped: automated controls go back to where the mixer shows them */
+    restoreAutomation() { chaseAutomation(-1, Tone.now()); },
     disposeSources() {
       liveSources.splice(0).forEach((s) => { try { s.stop(); s.dispose(); } catch {} });
     },
   };
+}
+
+const VOLUME_MIN = -60, VOLUME_SPAN = 72;
+
+/** The control's own setting on automation's 0–1 scale; null when the thing it points at is gone. */
+export function settingAsAutomation(project: Project, target: { kind: string; mixerChannelId?: string; channelId?: string; effectId?: string; param?: string }): number | null {
+  const m = project.mixer.channels.find((c) => c.id === target.mixerChannelId);
+  if (target.kind === "bpm") return (project.bpm - 20) / 380;
+  if (target.kind === "channel-volume") { const c = project.channels.find((x) => x.id === target.channelId); return c ? (c.volumeDb - VOLUME_MIN) / VOLUME_SPAN : null; }
+  if (!m) return null;
+  if (target.kind === "mixer-volume") return (m.volumeDb - VOLUME_MIN) / VOLUME_SPAN;
+  if (target.kind === "mixer-pan") return (m.pan + 1) / 2;
+  const fx = m.effects.find((f) => f.id === target.effectId);
+  const desc = fx && EFFECT_DEFS[fx.type].params.find((p) => p.key === target.param);
+  return desc ? ((fx.params[desc.key] ?? desc.default) - desc.min) / (desc.max - desc.min) : null;
 }
 
 export function applyAutomationValue(
@@ -390,11 +433,12 @@ export function applyAutomationValue(
   target: { kind: string; mixerChannelId?: string; channelId?: string; effectId?: string; param?: string },
   norm: number,
   time: number,
+  rampSec = 0,
 ): void {
-  const ramp = 0.02;
+  const ramp = Math.max(0.02, rampSec);
   if (target.kind === "mixer-volume" && target.mixerChannelId) {
     const nodes = graph.mixer.get(target.mixerChannelId);
-    nodes?.volume.volume.linearRampTo(-60 + norm * 72, ramp, time);
+    if (nodes && !nodes.volume.mute) nodes.volume.volume.linearRampTo(VOLUME_MIN + norm * VOLUME_SPAN, ramp, time); // a ramp would un-mute it
   } else if (target.kind === "mixer-pan" && target.mixerChannelId) {
     const nodes = graph.mixer.get(target.mixerChannelId);
     nodes?.panner.pan.linearRampTo(norm * 2 - 1, ramp, time);
@@ -410,7 +454,7 @@ export function applyAutomationValue(
       if (desc) nodes.effects[fxIndex]!.set(target.param, desc.min + norm * (desc.max - desc.min));
     }
   } else if (target.kind === "channel-volume" && target.channelId) {
-    // rack channel volume automation routes through its instrument output gain — v1 applies via mixer instead
+    graph.strips.get(target.channelId)?.gain.gain.linearRampTo(Tone.dbToGain(VOLUME_MIN + norm * VOLUME_SPAN), ramp, time);
   }
 }
 

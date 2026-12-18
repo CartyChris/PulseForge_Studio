@@ -1,5 +1,7 @@
 /** Right inspector: context-sensitive properties for the current selection. */
 import { useStudio } from "../state/store";
+import { automationReadout, automationTargets, targetKey, targetLabel } from "../state/automation-targets";
+import { automationValueAt, withPoint } from "../../shared/automation";
 import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
 import { DEFAULT_SAMPLER_PARAMS } from "../engine/sampler";
 import { clamp } from "../../shared/time";
@@ -60,7 +62,11 @@ export function Inspector() {
                   <input type="range" min={0.25} max={4} step={0.05} value={clip.stretch}
                     onChange={(e) => update((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, stretch: Number(e.target.value) } : c)) }))} />
                   <span className="val">×{clip.stretch.toFixed(2)}</span></div>
-                <p className="faint small">Pitch & stretch are repitch-style (rate-based).</p>
+                <label className="row small" title="On: pitch changes leave the length alone. Off: tape style, higher is also faster.">
+                  <input type="checkbox" checked={clip.stretch !== 1 || !!clip.keepLength} disabled={clip.stretch !== 1}
+                    onChange={(e) => update((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, keepLength: e.target.checked } : c)) }))} />
+                  Pitch keeps the length</label>
+                <p className="faint small">Stretch changes the length and keeps the pitch.</p>
               </>
             )}
             {clip.kind === "automation" && clip.automationTarget && (
@@ -182,33 +188,38 @@ function AutomationEditor({ clipId }: { clipId: string }) {
   const { project, update } = useStudio();
   const clip = project.clips.find((c) => c.id === clipId);
   if (!clip?.automationTarget) return null;
+  const patch = (p: Partial<typeof clip>) => update((prj) => ({ ...prj, clips: prj.clips.map((c) => (c.id === clipId ? { ...c, ...p } : c)) }));
+  const choices = automationTargets(project);
+  const value = targetKey(clip.automationTarget);
   return (
     <>
-      <p className="dim small">Automation → {clip.automationTarget.kind}{clip.automationTarget.param ? ` (${clip.automationTarget.param})` : ""}</p>
-      <div className="knob-row"><label>Target</label>
-        <select className="sel" style={{ flex: 1 }} value={clip.automationTarget.mixerChannelId ?? "master"}
-          onChange={(e) => update((p) => ({
-            ...p,
-            clips: p.clips.map((c) => (c.id === clipId ? { ...c, automationTarget: { ...c.automationTarget!, mixerChannelId: e.target.value } } : c)),
-          }))}>
-          {project.mixer.channels.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+      <div className="knob-row"><label>Controls</label>
+        <select className="sel" style={{ flex: 1, minWidth: 0 }} value={value} aria-label="What this automation controls"
+          onChange={(e) => {
+            const t = choices.find((c) => c.key === e.target.value);
+            if (t) patch({ automationTarget: t.target, name: `Auto: ${t.label}` });
+          }}>
+          {!choices.some((c) => c.key === value) && <option value={value}>{targetLabel(project, clip.automationTarget)}</option>}
+          {[...new Set(choices.map((c) => c.group))].map((g) => (
+            <optgroup key={g} label={g}>{choices.filter((c) => c.group === g).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</optgroup>
+          ))}
         </select>
       </div>
+      <p className="faint small">Draw it on the Song page: click the clip to add a point, drag points, drag a line to bend it, double-click a point to remove it.</p>
       {clip.automationPoints.map((pt, i) => (
         <div className="knob-row" key={i}>
-          <label>@{pt.tick}t</label>
-          <input type="range" min={0} max={1} step={0.01} value={pt.value}
-            onChange={(e) => update((p) => ({
-              ...p,
-              clips: p.clips.map((c) => (c.id === clipId ? { ...c, automationPoints: c.automationPoints.map((x, j) => (j === i ? { ...x, value: Number(e.target.value) } : x)) } : c)),
-            }), { undoable: false })} />
-          <span className="val">{pt.value.toFixed(2)}</span>
+          <label>Beat {(pt.tick / 96 + 1).toFixed(2).replace(/\.?0+$/, "")}</label>
+          <input type="range" min={0} max={1} step={0.01} value={pt.value} aria-label={`Point ${i + 1} value`}
+            onChange={(e) => patch({ automationPoints: clip.automationPoints.map((x, j) => (j === i ? { ...x, value: Number(e.target.value) } : x)) })} />
+          <span className="val">{automationReadout(project, clip.automationTarget!, pt.value)}</span>
+          <button className="mini-btn" aria-label={`Remove point ${i + 1}`} disabled={clip.automationPoints.length < 2}
+            onClick={() => patch({ automationPoints: clip.automationPoints.filter((_, j) => j !== i) })}>✕</button>
         </div>
       ))}
-      <button className="btn small" onClick={() => update((p) => ({
-        ...p,
-        clips: p.clips.map((c) => (c.id === clipId ? { ...c, automationPoints: [...c.automationPoints, { tick: Math.round(clip.lengthTicks / 2), value: 0.5, curve: 0 }].sort((a, b) => a.tick - b.tick) } : c)),
-      }))}>+ point</button>
+      <button className="btn small" onClick={() => {
+        const tick = clip.offsetTicks + Math.round(clip.lengthTicks / 2);
+        patch({ automationPoints: withPoint(clip.automationPoints, { tick, value: automationValueAt(clip.automationPoints, tick), curve: 0 }) });
+      }}>+ point</button>
     </>
   );
 }

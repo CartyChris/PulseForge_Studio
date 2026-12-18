@@ -140,6 +140,8 @@ export const MixerChannelSchema = z.object({
   /** how far the channel ducks (0–1: 0.85 = down to 15%) and how fast it comes back, seconds */
   sidechainDepth: z.number().min(0).max(1).default(0.85),
   sidechainRelease: z.number().min(0.02).max(1).default(0.12),
+  /** how fast the duck grabs, seconds; unset = the older follower, which grabs as slowly as it lets go */
+  sidechainAttack: z.number().min(0.001).max(0.2).optional(),
 });
 export type MixerChannel = z.infer<typeof MixerChannelSchema>;
 
@@ -194,8 +196,10 @@ export const ClipSchema = z.object({
   fadeOutTicks: z.number().min(0).default(0),
   reversed: z.boolean().default(false),
   pitchSemitones: z.number().min(-24).max(24).default(0),
-  /** playback-rate stretch: 1 = original speed */
+  /** length factor: 2 = twice as long. Pitch is kept */
   stretch: z.number().min(0.25).max(4).default(1),
+  /** pitch changes leave the length alone; off = tape style, higher is also faster (only matters at stretch 1) */
+  keepLength: z.boolean().optional(),
   loopSource: z.boolean().default(false),
   // automation clips
   automationTarget: AutomationTargetSchema.optional(),

@@ -78,7 +78,7 @@ describe("event list building", () => {
     expect(ev.audio).toHaveLength(1);
     const a = ev.audio[0]!;
     expect(a.tick).toBe(384);
-    expect(a.offsetSec).toBeCloseTo(0.5, 5); // 96 ticks at 120bpm = 0.5s
+    expect(a.offsetSec).toBeCloseTo(0.5 * 2 ** (2 / 12), 5); // 96 ticks at 120bpm = 0.5s heard; +2 st tape pitch uses the sample up faster
     expect(a.durSec).toBeCloseTo(2, 5);
     expect(a.gainDb).toBe(-6);
     expect(a.reversed).toBe(true);
@@ -94,7 +94,12 @@ describe("event list building", () => {
       automationPoints: [{ tick: 0, value: 0.5, curve: 0 }, { tick: 150, value: 1, curve: 0 }, { tick: 999, value: 0, curve: 0 }],
     });
     const ev = buildEventList(p);
-    expect(ev.automation.map((a) => a.tick)).toEqual([100, 250]); // out-of-clip point dropped
+    // a smooth line: starts at the first point's value, passes through the second, heads for the one past the end
+    expect(ev.automation[0]).toMatchObject({ tick: 100, value: 0.5, rampTicks: 0 });
+    expect(ev.automation.every((a) => a.tick >= 100 && a.tick + a.rampTicks <= 300)).toBe(true);
+    const arriving = (tick: number) => ev.automation.find((a) => a.tick + a.rampTicks === tick)!.value;
+    expect(arriving(250)).toBe(1);
+    expect(arriving(300)).toBeCloseTo(1 - 50 / 849, 5);
   });
   it("empty project produces empty list", () => {
     const ev = buildEventList(createEmptyProject());
