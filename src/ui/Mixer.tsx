@@ -81,14 +81,15 @@ export function Mixer() {
   const ducked = canDuck && bassCh!.sidechainFromId === kickCh!.id;
 
   return (
-    <div className="mixer">
+    <>
       {canDuck && (
-        <button className={`btn sm ${ducked ? "primary" : ""}`} style={{ alignSelf: "flex-start", flex: "0 0 auto", writingMode: "vertical-rl", padding: "8px 4px" }}
+        <div className="mixer-tools"><button className={`btn small ${ducked ? "primary" : ""}`} aria-pressed={ducked}
           title={ducked ? `${bassCh!.name} ducks under ${kickCh!.name}. Click to turn off.` : `Make ${bassCh!.name} duck under ${kickCh!.name} (pumping sidechain, keeps the low end clean)`}
           onClick={() => dispatch({ type: "setSidechain", mixerChannelId: bassCh!.id, fromMixerChannelId: ducked ? null : kickCh!.id })}>
-          {ducked ? "✓ bass ducks kick" : "Duck bass ↓ kick"}
-        </button>
+          {ducked ? "✓ Bass ducks under the kick" : "Duck the bass under the kick"}
+        </button></div>
       )}
+      <div className="mixer">
       {channels.map((c) => {
         const fed = feeding(c.id);
         return (
@@ -188,7 +189,7 @@ export function Mixer() {
               const level = c.sends.find((s) => s.toChannelId === r.id)?.levelDb ?? -60;
               return (
                 <label key={r.id} className="row" style={{ width: "100%", gap: 2 }} title={`${r.name}: ${level <= -60 ? "off" : `${level} dB`}`} onClick={(e) => e.stopPropagation()}>
-                  <span style={{ fontSize: 8, width: 26, overflow: "hidden", whiteSpace: "nowrap" }} className={level <= -60 ? "faint" : "dim"}>{r.name}</span>
+                  <span style={{ fontSize: 9, width: 34, overflow: "hidden", whiteSpace: "nowrap" }} className={level <= -60 ? "faint" : "dim"}>{r.name}</span>
                   <input type="range" style={{ flex: 1, minWidth: 0, height: 10 }} min={-60} max={6} step={1} value={level} aria-label={`${c.name} to ${r.name}`}
                     onChange={(e) => update((p) => setSend(p, c.id, r.id, Number(e.target.value)))} />
                 </label>
@@ -272,7 +273,8 @@ export function Mixer() {
       </div>
 
       {fxEditor && <EffectEditor channelId={fxEditor.channelId} effectId={fxEditor.effectId} onClose={() => setFxEditor(null)} />}
-    </div>
+      </div>
+    </>
   );
 }
 

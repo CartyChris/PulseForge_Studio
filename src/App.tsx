@@ -67,7 +67,7 @@ const isDesktop = typeof window !== "undefined" && !!(window as unknown as { pul
 function Library() {
   const level = useStudio((s) => s.level);
   return (
-    <PageFrame title="Sounds" icon="library" sub="25 drum kits, 100+ instruments, factory one-shots, your imports and sound packs"
+    <PageFrame title="Sounds" icon="library" sub="29 drum kits, 100+ instruments, factory one-shots, your imports and sound packs"
       tip={<>Click <b>+rack</b> on any sound to add it to your beat, drag samples onto Song lanes, or star favorites. Use <b>+ zip</b> / <b>+ folder</b> to import packs.</>}>
       <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
         <div className="side-panel" style={{ width: levelRank(level) >= 1 ? 420 : "100%", maxWidth: "100%" }}><Browser /></div>

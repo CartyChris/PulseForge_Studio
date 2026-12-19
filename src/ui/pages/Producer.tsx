@@ -88,7 +88,6 @@ export function Producer() {
         </Coach>
         <div className="grid two" style={{ padding: 16, alignItems: "start" }}>
           <div style={{ gridColumn: "1 / -1" }}><ClaudeHostCard /></div>
-          <div style={{ gridColumn: "1 / -1" }}><OnDeviceAI /></div>
           {/* ── request ── */}
           <div className="card">
             <h3><Icon name="wand" /> Describe your beat</h3>
@@ -228,6 +227,7 @@ export function Producer() {
               </div>
             )}
           </div>
+          <div style={{ gridColumn: "1 / -1" }}><OnDeviceAI /></div>
         </div>
       </div>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}

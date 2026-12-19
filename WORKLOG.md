@@ -450,3 +450,27 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - **Speed**: the Piano Roll playhead, LCD, master meter and mixer meters are now small components of their own, so playing no longer redraws the note canvas or the whole mixer. Canvas pixel ratio is capped at 16 MP for iPhone Safari. Idle visuals do no analysis.
 - **Touch**: overscroll containment applies only to the strips that scroll.
 - Tests: `src/round-fixes.test.ts` (11 new). Full run 48 files / 519 tests. typecheck (app + server), eslint and build are clean.
+
+## 2026-12-19: Two rounds merged: new sound tools, then visual and usability polish
+
+**New tools** (from the parallel session)
+- Drawable automation curves with a target picker, and "∿" automate buttons in the mixer and effect editor (`shared/automation.ts`, `AutomationLane`).
+- Feel templates: MPC swing, shuffle, laid-back and more, or save your own from a part (`shared/feel.ts`, `FeelPanel`).
+- Shared reverb / delay returns in the mixer; sidechain attack (`duck-follower` worklet).
+- Pitch and stretch are independent on audio clips (`warp.ts`), worked out in a background worker.
+- Free on-device stem splitting (`stem-split.ts`). ElevenLabs stems, seamless loop and no-vocals options; newer Fish models and speaking speed.
+- MCP endpoint `/api/mcp`, `/api/beat.mid`, and `#beat=` links that open a whole song. Four new kits (29 in all).
+
+**Visualizer**
+- Play button: it was centred with a transform that its own entry animation replaced, so it slid in from the side (193 px off on a 1440 px window). Now centred by layout: 0 px on every frame, desktop and phone.
+- White flashes: Nebula produced invalid pixels (1,541 in the test run) that bloom spread into flashes. Every scene now goes through `guarded()`. Snare flash is down from .35 to .14, exposure adapts, and colours keep their hue when bright.
+- Resizing and quality changes keep the previous picture, so there is no black or bright blink. `AdaptiveScale` stops the quality going up and down.
+- Beat Planet rebuilt (no seams, no dark square, real atmosphere, mirrored ring). Seams and lighting fixed in Skyline, Orbs, Phosphor, Galaxy, Warp, Halo, Cavern, Monolith and Kaleido. Scenes fit an upright phone.
+- `e2e/viz-meter.mjs` measures all 13 scenes for invalid pixels, flashes and resize jumps.
+- The window's background glow is drawn with gradients instead of three huge blur layers (less GPU memory).
+
+**Usability**
+- Beat opens on a pattern with drums, also when a song finishes while the page is open.
+- Song: track names have their own line. Mixer: names and effects stay visible in a short window, and the duck button is a normal button. AI Producer: your request comes first, the on-device models below it.
+- A dialog opened from a page now covers the top and bottom bars. Help fits a phone. Drum pad names, piano key names, channel sliders and list rows no longer collide on small screens.
+- Pages fade in from 40% instead of from nothing.

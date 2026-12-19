@@ -57,8 +57,8 @@ export function ResourceHub() {
 
   return (
     <div className="hub">
-      <div className="row" style={{ marginBottom: 12, maxWidth: 900 }}>
-        <div>
+      <div className="row wrap" style={{ marginBottom: 12, maxWidth: 900 }}>
+        <div style={{ flex: "1 1 260px" }}>
           <h2 style={{ margin: 0, fontSize: 16 }}>Sample Pack Resource Hub</h2>
           <p className="dim small" style={{ margin: "4px 0 0" }}>
             Places to find sounds legally. <strong>“Free” does not always mean copyright-free</strong> — every site and even

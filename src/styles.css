@@ -110,10 +110,11 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 .app { position: relative; display: grid; grid-template-rows: var(--top-h) minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100%; isolation: isolate; }
 .app > .topbar, .app > .main-row, .app > .statusbar { position: relative; z-index: 1; }
 .main-row { display: flex; min-height: 0; min-width: 0; }
+.app:has(.main-row .modal-backdrop) > .main-row { z-index: 60; } /* a dialog opened by a page covers the top and bottom bars too */
 .workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg0) 86%, transparent); }
 .workspace-body { flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .page-anim { height: 100%; animation: pageIn .32s var(--ease) backwards; } /* backwards: no transform left behind to trap fixed dialogs */
-@keyframes pageIn { from { opacity: 0; transform: translateY(6px) scale(.996); } to { opacity: 1; transform: none; } }
+@keyframes pageIn { from { opacity: .4; transform: translateY(6px) scale(.996); } to { opacity: 1; transform: none; } }
 .page { height: 100%; overflow-y: auto; padding: 24px 28px 48px; }
 .page-narrow { max-width: 1140px; margin: 0 auto; }
 
@@ -386,6 +387,8 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .card { position: relative; background: linear-gradient(180deg, color-mix(in srgb, var(--bg2) 92%, transparent), color-mix(in srgb, var(--bg1) 92%, transparent)); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--lift), 0 8px 26px rgba(0,0,0,.18); }
 .card h3 { margin: 0 0 10px; font-size: 14.5px; color: var(--text); display: flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
 .card h3 svg { color: var(--ember); }
+.row > svg { flex-shrink: 0; }
+.card h3.section { margin: 18px 0 9px; font-size: 10.5px; color: var(--dim); letter-spacing: .12em; }
 .card.hover { transition: transform .2s var(--ease), border-color .2s, box-shadow .25s var(--ease); cursor: pointer; }
 .card.hover:hover { transform: translateY(-3px); border-color: var(--line2); box-shadow: var(--shadow); }
 .grid { display: grid; gap: 14px; }
@@ -509,6 +512,7 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .pad::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--pad, var(--ember)); box-shadow: 0 0 12px var(--pad, var(--ember)); opacity: .85; }
 .pad:hover { border-color: color-mix(in srgb, var(--pad, var(--ember)) 60%, transparent); }
 .pad:active, .pad.hit { transform: scale(.95); box-shadow: 0 0 0 2px var(--pad, var(--ember)), 0 0 34px var(--pad, var(--ember)), inset 0 0 30px color-mix(in srgb, var(--pad, var(--ember)) 45%, transparent); background: radial-gradient(120% 120% at 50% 50%, color-mix(in srgb, var(--pad, var(--ember)) 55%, transparent), #141725); }
+.pad > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2; }
 .pad small { font-size: 10px; color: var(--faint); font-weight: 650; font-family: var(--mono); }
 
 /* ── piano roll / playlist / audio editor ──────────────────────────────── */
@@ -521,8 +525,8 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .velocity-lane { height: 90px; border-top: 1px solid var(--line); background: var(--bg1); position: relative; overflow: hidden; }
 .pl-body { flex: 1; overflow: auto; position: relative; min-height: 0; }
 .pl-track-heads { position: sticky; left: 0; z-index: 4; background: var(--bg1); border-right: 1px solid var(--line); }
-.pl-track-head { display: flex; align-items: center; gap: 5px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--bg1); width: 184px; }
-.pl-track-head .name { flex: 1; font-size: 11.5px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.pl-track-head { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 3px 5px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--bg1); width: 184px; }
+.pl-track-head .name { flex: 1 0 100%; font-size: 11.5px; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .pl-ruler { position: sticky; top: 0; z-index: 3; background: var(--bg1); border-bottom: 1px solid var(--line); cursor: pointer; }
 .pl-loop { position: absolute; top: 26px; height: 8px; border-radius: 3px; cursor: grab; }
 .pl-loop.on { background: color-mix(in srgb, var(--cyan) 70%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--cyan) 45%, transparent); }
@@ -535,10 +539,13 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 
 /* ── mixer ─────────────────────────────────────────────────────────────── */
 .mixer { display: flex; gap: 8px; padding: 14px; overflow-x: auto; height: 100%; align-items: stretch; }
-.strip { width: 98px; min-width: 98px; background: linear-gradient(180deg, color-mix(in srgb, var(--bg2) 95%, transparent), var(--bg1)); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; align-items: center; padding: 10px 6px; gap: 6px; box-shadow: var(--lift), 0 8px 20px rgba(0,0,0,.25); transition: border-color .15s, box-shadow .2s; }
+.strip { width: 98px; min-width: 98px; background: linear-gradient(180deg, color-mix(in srgb, var(--bg2) 95%, transparent), var(--bg1)); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; align-items: center; padding: 10px 6px; gap: 6px; min-height: max-content; box-shadow: var(--lift), 0 8px 20px rgba(0,0,0,.25); transition: border-color .15s, box-shadow .2s; }
 .strip.selected { border-color: color-mix(in srgb, var(--ember) 70%, transparent); box-shadow: 0 0 0 1px var(--ember-soft) inset, 0 0 20px var(--ember-soft); }
 .strip.master { border-color: color-mix(in srgb, var(--ember) 40%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--ember) 12%, transparent), var(--bg1)); }
 .strip .sname { font-size: 11px; font-weight: 750; text-align: center; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.strip > * { flex-shrink: 0; } /* a short window scrolls the strip instead of squashing its name and effects away */
+.mixer-tools { display: flex; gap: 8px; padding: 12px 14px 0; }
+.mixer-tools + .mixer { height: calc(100% - 42px); }
 .fader-area { display: flex; gap: 6px; flex: 1; align-items: stretch; min-height: 120px; }
 .fader { writing-mode: vertical-lr; direction: rtl; width: 22px; accent-color: var(--ember); }
 .meter-v { width: 9px; background: var(--well); border: 1px solid var(--line); border-radius: 4px; position: relative; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); }
@@ -776,13 +783,16 @@ html { touch-action: pan-x pan-y; overscroll-behavior: none; }
   .status-lights .mono, .statusbar .hint { display: none; }
   .step { width: 34px; height: 34px; }
   .rack-chan { width: 150px; min-width: 150px; }
-  .modal { min-width: 0; width: calc(100vw - 24px); }
+  .modal { min-width: 0 !important; width: calc(100vw - 24px); } /* beats the widths some dialogs set inline */
+  .modal .grid.two { grid-template-columns: minmax(0, 1fr); }
   .settings-window { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: 86vh; }
   .settings-side { flex-direction: row; overflow-x: auto; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
   .settings-title { display: none; }
   .settings-tab { white-space: nowrap; }
   .palette { width: calc(100vw - 24px); }
   .mixer .strip { width: 86px; min-width: 86px; }
+  .list-row { flex-wrap: wrap; }
+  .list-row .grow { flex: 1 1 180px; } /* the button drops below instead of squeezing the text into a column */
   .rec-grid { grid-template-columns: 1fr; }
   .level-cards { grid-template-columns: 1fr; }
   .page { padding: 14px; }
@@ -895,13 +905,13 @@ html { touch-action: pan-x pan-y; overscroll-behavior: none; }
   /* Beat: pads + step grid share one area; on a phone let it grow so the grid keeps real rows */
   .page-fill > .fill.beat-fill { flex: 1 0 auto; overflow: visible; }
   .beat-rack { min-height: min(440px, calc(var(--app-h, 100dvh) * .6)) !important; }
-  .pad { aspect-ratio: 1.6; }
+  .pad { aspect-ratio: auto; min-height: 62px; padding: 8px 10px; }
 }
 @media (max-width: 760px) {
   /* Channel rack: the name was squeezed to 0 px and the whole column scrolled away with the
      steps. Pin the channel column on the left and give the name room. */
   .rack-row { min-width: max-content; }
-  .rack-chan { width: 204px; min-width: 204px; position: sticky; left: 0; z-index: 3; background-color: #151925; }
+  .rack-chan { width: 228px; min-width: 228px; position: sticky; left: 0; z-index: 3; background-color: #151925; }
   .chan-name { min-width: 58px; }
 }
 @media (max-width: 760px) {

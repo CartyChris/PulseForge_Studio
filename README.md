@@ -127,8 +127,8 @@ volume: kick, snare, hat, bass, chord and lead hits come straight from your patt
 exactly on the beat. Colours come from the song's key; the Beat Matrix scene shows your actual pattern;
 the Orbs scene turns each instrument into a liquid orb in its channel colour.
 
-- **10 GPU scenes**: Classic Flow, Halo, Nebula, Skyline, Orbs, Beat Matrix, Warp, Galaxy, Kaleido,
-  Phosphor. **Auto** changes scene with the song's sections and energy.
+- **13 GPU scenes**: Classic Flow, Halo, Nebula, Skyline, Orbs, Beat Matrix, Warp, Galaxy, Kaleido,
+  Phosphor, and three in raymarched 3D. **Auto** changes scene with the song's sections and energy.
 - **Interactive**: move to bend the light, click for a shockwave, scroll for intensity; **Pads** (keys
   1–8) hit drums and visuals together; ← → change scene, F full screen, H hides the controls.
 - **Record** saves a video of the visualizer with your song's audio (WebM) for socials.
@@ -136,6 +136,17 @@ the Orbs scene turns each instrument into a liquid orb in its channel colour.
   intensity, speed, trails, glow, grain, lens split, render quality (levels show more of these).
 - Around the studio: a live spectrum LCD in the top bar (click it to open the Visualizer) and a live
   scene behind the Home prompt. Toggle these in **Settings → Visuals**.
+
+## Make a beat from Claude (MCP)
+
+The studio has an MCP endpoint, so an AI app can write a beat and hand you a link that opens the whole song here,
+ready to edit, plus a MIDI file. No key, no account.
+
+```bash
+claude mcp add --transport http pulseforge https://pulseforge-studio-app.vercel.app/api/mcp
+```
+
+In the Claude apps, add the same address under *Settings → Connectors → Add custom connector*.
 
 ## Making a beat in 60 seconds
 
@@ -220,8 +231,8 @@ the backend runs as one serverless function.
    their own keys (or sign in to OpenRouter) on the Connect page. Keys stay in that visitor's
    browser and travel only with their own requests; server-side keys are ignored unless you
    deliberately set `PF_ALLOW_SERVER_KEYS=1` (don't, on a public site).
-3. Desktop-only features say so politely on the hosted build: AI CLI subscriptions, local models,
-   stem separation and pack downloads need the Mac app or a local run.
+3. Desktop-only features say so politely on the hosted build: AI CLI subscriptions, Ollama / LM Studio
+   and pack downloads need the Mac app or a local run. Splitting a song into stems runs on the device, so it works everywhere.
 
 ## Keyboard shortcuts
 

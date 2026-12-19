@@ -123,7 +123,8 @@ export function BeatPage() {
   // start of a recording pass = one undo point
   useEffect(() => { if (rec) { const st = useStudio.getState(); st.pushUndo(st.project); } }, [rec]);
   // open on a pattern that actually has drums: a produced song selects its first pattern, which is
-  // often a chords/melody one, and an empty-looking grid reads as "nothing happened". Mount only.
+  // often a chords/melody one, and an empty-looking grid reads as "nothing happened". Runs on opening
+  // the page and when a new song lands while it is open; never after an ordinary edit.
   useEffect(() => {
     const st = useStudio.getState();
     const p = st.project;
@@ -133,7 +134,7 @@ export function BeatPage() {
     if (cur && hits(cur) > 0) return;
     const best = [...p.patterns].sort((a, b) => hits(b) - hits(a))[0];
     if (best && hits(best) > 0) st.select({ patternId: best.id });
-  }, []);
+  }, [project.patterns[0]?.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

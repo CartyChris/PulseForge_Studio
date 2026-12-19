@@ -72,6 +72,7 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
   };
   const up = () => { grab.current = null; setReadout(null); };
 
+  const dense = pts.length > 2 && width / pts.length < 14; // a drawn curve with a point every few pixels: dots, not a string of beads
   const steps = Math.max(2, Math.min(200, Math.round(width / 4)));
   const line = Array.from({ length: steps + 1 }, (_, i) => `${((i / steps) * width).toFixed(1)},${y(automationValueAt(pts, clip.offsetTicks + (i / steps) * clip.lengthTicks)).toFixed(1)}`);
   return (
@@ -80,7 +81,7 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={(e) => e.stopPropagation()}>
       <polygon points={`0,${height} ${line.join(" ")} ${width},${height}`} fill={color} opacity={0.16} />
       <polyline points={line.join(" ")} fill="none" stroke={color} strokeWidth={2} />
-      {pts.map((p, i) => (x(p.tick) < -1 || x(p.tick) > width + 1 ? null : <circle key={i} cx={x(p.tick)} cy={y(p.value)} r={4.5} fill="var(--bg0)" stroke={color} strokeWidth={2} />))}
+      {pts.map((p, i) => (x(p.tick) < -1 || x(p.tick) > width + 1 ? null : <circle key={i} cx={x(p.tick)} cy={y(p.value)} r={dense ? 1.6 : 4.5} fill="var(--bg0)" stroke={color} strokeWidth={2} />))}
       {readout && <text x={clamp(readout.x + 8, 2, Math.max(2, width - 54))} y={clamp(readout.y - 7, 10, height - 3)} fill="var(--text)" fontSize={10} style={{ pointerEvents: "none" }}>{readout.text}</text>}
     </svg>
   );

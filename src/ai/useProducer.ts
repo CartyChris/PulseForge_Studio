@@ -213,7 +213,8 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     studio.setFlags({ aiBusy: false, cloudActive: false });
     if (!result.error) {
       const p = useStudio.getState().project;
-      useStudio.getState().select({ patternId: p.patterns[0]?.id ?? null, channelId: p.channels[0]?.id ?? null });
+      const open = useStudio.getState().selection.patternId; // a page opened meanwhile may already show the right pattern
+      useStudio.getState().select({ patternId: (p.patterns.find((x) => x.id === open) ?? p.patterns[0])?.id ?? null, channelId: p.channels[0]?.id ?? null });
       useStudio.getState().setPlayMode("song");
       void useStudio.getState().save();
       studio.toast(`Beat ready — ${result.spec ? result.summary : "done"}`, "success");

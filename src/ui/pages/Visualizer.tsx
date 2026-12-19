@@ -247,7 +247,7 @@ export function VisualizerPage() {
       {!playing && !title && (
         <div className="viz-hint">
           <button className="viz-play-hero" onClick={() => void engine.play()} aria-label="Play"><Icon name="play" size={30} /></button>
-          <span>Press <span className="kbd">Space</span> to play. Move, click and drag to play with the light.</span>
+          <span>{matchMedia("(pointer: coarse)").matches ? "Tap to play. Drag on the picture to bend the light." : <>Press <span className="kbd">Space</span> to play. Move, click and drag to bend the light.</>}</span>
         </div>
       )}
 

@@ -196,7 +196,7 @@ export function Recording() {
           <h3>1 · Microphone</h3>
           {!rec.active ? (
             <>
-              <p className="dim small">PulseForge records locally — audio never leaves this Mac unless you explicitly send it to an AI provider. Your browser will ask for microphone permission.</p>
+              <p className="dim small">PulseForge records locally — audio never leaves this device unless you explicitly send it to an AI provider. Your browser will ask for microphone permission.</p>
               <button className="btn primary" onClick={() => openMic()}>Enable Microphone</button>
               {rec.permission === "denied" && <p className="warn">Permission denied. Allow microphone access for this site in your browser settings (Safari/Chrome → Settings → Websites → Microphone), then retry.</p>}
             </>

@@ -124,6 +124,7 @@ export function InstrumentEditor() {
                   background: black ? "#0a0d14" : "#dde4f2", color: black ? "#dde4f2" : "#0a0d14",
                   border: "1px solid var(--line)", borderRadius: "0 0 4px 4px", cursor: "pointer", fontSize: 9,
                   marginLeft: black ? -14 : 0, marginRight: black ? -14 : 0, zIndex: black ? 2 : 1, position: "relative",
+                  display: "flex", alignItems: "flex-end", justifyContent: "center", padding: "0 0 6px", flexShrink: 0, // names sit below the black keys
                 }}
                 title={midiToName(pitch)}
                 onMouseDown={() => engine.auditionNote(channel.id, pitch, 0.5, 0.85)}>

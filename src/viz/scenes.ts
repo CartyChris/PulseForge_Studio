@@ -249,10 +249,10 @@ void main() {
   float tile = step(.8, cellId) * (.35 + 1.4 * uHat) * (.5 + .5 * sin(cellId * 40. + uTime * 2.));
   float fade = smoothstep(.02, .3, r);
   vec3 c = pal(depth * .05 + .12 * cos(a));
-  vec3 col = c * ((line + halo) * (.7 + .9 * uKick + .4 * uBandsA.y) * (.6 + ring) + tile * .3) * fade;
+  vec3 col = c * ((line + halo) * (.85 + .5 * uKick + .4 * uBandsA.y) * (.6 + ring) + tile * .3) * fade;
   col += c * ring * .12 * fade;
   col += mix(uColA, vec3(1.), .5) * exp(-r * 12.) * (.3 + .8 * uSnare + .3 * uRms);
-  col *= 1. + .4 * uSnare * smoothstep(.2, .6, r);
+  col *= 1. + .2 * uSnare * smoothstep(.2, .6, r);
   col *= uIntensity;
   vec3 prev = texture(uPrev, (vUv - .5) * 1.01 + .5).rgb;
   outColor = vec4(col + prev * .3 * uTrails + ripples(p) * uColB, 1.);
