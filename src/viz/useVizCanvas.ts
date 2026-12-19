@@ -3,6 +3,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { VizRenderer, type VizSettings } from "./renderer";
 import { vizFeed, type VizFrame } from "./feed";
+import { useStudio } from "../state/store";
 
 export interface VizCanvasOpts {
   scene: string;
@@ -39,6 +40,7 @@ export function useVizCanvas(ref: RefObject<HTMLCanvasElement | null>, opts: Viz
       last = ts;
       r.setScene(cur.scene);
       r.settings = cur.settings;
+      r.calm = useStudio.getState().reducedMotion;
       r.render(f);
       rendered = true;
       cur.onFrame?.(f, r);

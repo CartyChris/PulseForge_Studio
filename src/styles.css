@@ -97,10 +97,13 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 /* ── ambient light behind the glass ───────────────────────────────────── */
 .ambient { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; --pulse: 0; transition: opacity .6s var(--ease); }
 .ambient.off { opacity: .55; }
-.ambient i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: calc(.16 + var(--pulse) * .22); transform: scale(calc(1 + var(--pulse) * .08)); transition: opacity .12s linear, transform .12s linear; will-change: opacity, transform; }
-.ambient .a1 { width: 52vw; height: 52vw; left: -14vw; top: -22vw; background: var(--ambient-a); }
-.ambient .a2 { width: 46vw; height: 46vw; right: -16vw; top: -10vw; background: var(--ambient-b); animation: drift 26s ease-in-out infinite alternate; }
-.ambient .a3 { width: 40vw; height: 40vw; left: 30vw; bottom: -30vw; background: var(--ambient-c); opacity: calc(.08 + var(--pulse) * .12); animation: drift 34s ease-in-out infinite alternate-reverse; }
+/* soft by gradient, not filter: blur(90px). Three blurred layers bigger than the window, re-blurred on every beat, could
+   run the GPU out of tile memory next to the WebGL canvas, and then the whole window blinks */
+.ambient i { position: absolute; border-radius: 50%; opacity: calc(.2 + var(--pulse) * .24); transition: opacity .12s linear; will-change: opacity; }
+.ambient .a1 { width: 74vw; height: 74vw; left: -25vw; top: -33vw; --glow: var(--ambient-a); }
+.ambient i { background: radial-gradient(closest-side, var(--glow), color-mix(in srgb, var(--glow) 62%, transparent) 30%, color-mix(in srgb, var(--glow) 24%, transparent) 58%, color-mix(in srgb, var(--glow) 6%, transparent) 82%, transparent); }
+.ambient .a2 { width: 68vw; height: 68vw; right: -27vw; top: -21vw; --glow: var(--ambient-b); animation: drift 26s ease-in-out infinite alternate; }
+.ambient .a3 { width: 62vw; height: 62vw; left: 19vw; bottom: -41vw; --glow: var(--ambient-c); opacity: calc(.1 + var(--pulse) * .13); animation: drift 34s ease-in-out infinite alternate-reverse; }
 @keyframes drift { from { translate: 0 0; } to { translate: -6vw 4vw; } }
 
 /* ── app frame ─────────────────────────────────────────────────────────── */
@@ -687,13 +690,18 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .viz-signals .led i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: calc(.18 + var(--v) * .82); box-shadow: 0 0 calc(var(--v) * 14px) var(--c); }
 .viz-signals .bands { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; margin-left: 4px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.12); }
 .viz-signals .bands i { --v: 0; width: 4px; height: calc(2px + var(--v) * 14px); border-radius: 2px; background: linear-gradient(0deg, var(--ember), #fff); }
-.viz-title { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; animation: vizTitle 2.6s var(--ease) both; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
+.viz-title { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 0 24px 4vh; text-align: center; pointer-events: none; animation: vizTitle 2.6s var(--ease) both; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
 .viz-title b { display: block; font-family: var(--font-display); font-size: clamp(30px, 5vw, 60px); font-weight: 800; letter-spacing: -.04em; color: #fff; }
 .viz-title span { display: block; font-size: 14px; color: rgba(235,238,250,.8); margin-top: 6px; max-width: 520px; }
-@keyframes vizTitle { 0% { opacity: 0; transform: translate(-50%, -46%) scale(.97); filter: blur(6px); } 14% { opacity: 1; transform: translate(-50%, -50%); filter: none; } 72% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -53%); filter: blur(4px); } }
-.viz-hint { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; color: rgba(235,238,250,.75); font-size: 13px; animation: fadein .5s var(--ease); }
+@keyframes vizTitle { 0% { opacity: 0; transform: translateY(10px) scale(.98); } 14% { opacity: 1; transform: none; } 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+/* centred by layout, not by transform: an entry animation that also sets transform would push it off centre */
+.viz-hint { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; animation: fade .4s var(--ease); }
+.viz-hint > * { grid-area: 1 / 1; pointer-events: auto; }
+.viz-hint > span { margin-top: 150px; max-width: calc(100% - 48px); padding: 7px 14px; border-radius: 999px; text-align: center; color: rgba(240,242,252,.9); font-size: 13px; background: rgba(8,9,16,.42); pointer-events: none; }
 .viz-play-hero { width: 84px; height: 84px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.1); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 20px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.2); transition: transform .25s var(--spring), background .2s; }
 .viz-play-hero:hover { transform: scale(1.07); background: rgba(255,255,255,.16); }
+.viz-play-hero:active { transform: scale(.96); }
+.viz-play-hero:focus-visible { outline: 3px solid rgba(255,255,255,.75); outline-offset: 4px; }
 .viz-play-hero svg { margin-left: 4px; }
 .viz-dock { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 7px; border-radius: 22px; max-width: calc(100% - 28px); }
 .viz-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 10px; justify-content: center; border-radius: 13px; border: 0; background: none; color: rgba(240,242,250,.85); font-size: 12px; font-weight: 650; cursor: pointer; transition: background .15s, color .15s, transform .15s var(--ease); flex-shrink: 0; }

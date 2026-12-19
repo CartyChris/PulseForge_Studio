@@ -5,7 +5,7 @@
  * Resolution adapts to keep the frame rate up. Falls back to a Canvas2D spectrum when WebGL2 is
  * unavailable, so a visualizer never shows a blank box.
  */
-import { SCENES, VERT_FULLSCREEN, POINT_FRAG, POST, type SceneDef } from "./scenes";
+import { SCENES, guarded, VERT_FULLSCREEN, POINT_FRAG, POST, type SceneDef } from "./scenes";
 import { SPEC_BINS, WAVE_LEN, MAX_ORBS, type VizFrame } from "./feed";
 import { hslToRgb, type Rgb } from "./song";
 
@@ -31,7 +31,7 @@ const UNIFORMS_COMMON = [
   "uRes", "uTime", "uBeats", "uBeatPhase", "uBarPhase", "uPlaying", "uDt", "uKick", "uSnare", "uHat", "uCymbal", "uBass", "uChord", "uLead",
   "uRms", "uEnergy", "uPeak", "uBandsA", "uBandsB", "uColA", "uColB", "uColC", "uPointer", "uPointerDown", "uPointerVel", "uRipples",
   "uKickRings", "uOrbs", "uOrbCol", "uOrbCount", "uIntensity", "uSpeed", "uTrails", "uTravel", "uHueShift", "uSpec", "uWave", "uGrid",
-  "uPrev", "uGridSteps", "uGridRows", "uStepPos", "uRowCol", "uDpr", "uBandsHi",
+  "uPrev", "uGridSteps", "uGridRows", "uStepPos", "uRowCol", "uDpr", "uBandsHi", "uFadeIn",
 ];
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -59,6 +59,29 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string, names: string[
 
 interface Ripple { x: number; y: number; t0: number; s: number }
 
+const unit = (v: number) => (v > 0 ? (v < 1 ? v : 1) : 0); // NaN becomes 0 too
+
+/**
+ * Render scale that follows the machine. Every change is slightly visible, so it goes down as soon as it must, but back
+ * up only after a calm spell that doubles each time going up turned out to be too much.
+ */
+export class AdaptiveScale {
+  scale = 1;
+  private calm = 0;
+  private wait = 8;
+  private raised = false;
+  /** call with the typical frame time (ms) of each ~40 frames */
+  step(ms: number): void {
+    if (ms > 24) {
+      if (this.raised) this.wait = Math.min(256, this.wait * 2);
+      this.raised = false; this.calm = 0;
+      this.scale = Math.max(0.45, this.scale * 0.82);
+    } else if (ms < 18 && this.scale < 1) {
+      if (++this.calm >= this.wait) { this.calm = 0; this.raised = true; this.scale = Math.min(1, this.scale / 0.82); }
+    } else this.calm = 0;
+  }
+}
+
 export class VizRenderer {
   readonly gl: WebGL2RenderingContext | null;
   private ctx2d: CanvasRenderingContext2D | null = null;
@@ -70,8 +93,8 @@ export class VizRenderer {
   private texSpec: WebGLTexture | null = null;
   private texWave: WebGLTexture | null = null;
   private texGrid: WebGLTexture | null = null;
-  private specBytes = new Uint8Array(SPEC_BINS * 2);
-  private waveBytes = new Uint8Array(WAVE_LEN * 2);
+  private specData = new Float32Array(SPEC_BINS * 3);
+  private waveData = new Float32Array(WAVE_LEN * 2);
   private gridBytes = new Uint8Array(64 * 16);
   private halfFloat = false;
   private sceneId = SCENES[0]!.id;
@@ -83,7 +106,10 @@ export class VizRenderer {
   private lastKick = 0;
   private travel = 0;
   private orbState = new Map<string, { a: number; r: number; x: number; y: number }>();
-  private scale = 1;
+  private quality = new AdaptiveScale();
+  private fadeFrom = -1;
+  /** Reduced Motion: the same picture, without the flashes */
+  calm = false;
   private frameTimes: number[] = [];
   private lastFrameAt = 0;
   private lost = false;
@@ -105,26 +131,27 @@ export class VizRenderer {
   }
 
   private onLost = (e: Event) => { e.preventDefault(); this.lost = true; };
-  private onRestored = () => { this.lost = false; this.progs.clear(); this.targets = null; this.init(); };
+  private onRestored = () => { this.lost = false; this.progs.clear(); this.targets = null; this.prevSceneId = ""; this.init(); };
 
   private init(): void {
     const gl = this.gl!;
     this.vao = gl.createVertexArray();
     try { this.post = link(gl, VERT_FULLSCREEN, POST, ["uScene", "uRes", "uTime", "uKick", "uSnare", "uBloom", "uGrain", "uAberr", "uVignette", "uExposure", "uFlash"]); }
     catch (e) { this.errors.push(`post: ${String(e)}`); }
-    const mk = (w: number, h: number, fmt: "R8") => {
+    const mk = (w: number, h: number, fmt: "R8" | "R16F") => {
       const t = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      // half floats for the signals: 256 steps show up as terraces once they shape a surface
+      if (fmt === "R8") gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      void fmt;
       return t;
     };
-    this.texSpec = mk(SPEC_BINS, 2, "R8");
-    this.texWave = mk(WAVE_LEN, 2, "R8");
+    this.texSpec = mk(SPEC_BINS, 3, "R16F");
+    this.texWave = mk(WAVE_LEN, 2, "R16F");
     this.texGrid = mk(64, 16, "R8");
     gl.bindTexture(gl.TEXTURE_2D, this.texGrid);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -136,7 +163,7 @@ export class VizRenderer {
     let pr = this.progs.get(def.id);
     if (pr) return pr;
     try {
-      pr = { scene: link(gl, VERT_FULLSCREEN, def.frag, UNIFORMS_COMMON) };
+      pr = { scene: link(gl, VERT_FULLSCREEN, guarded(def.frag), UNIFORMS_COMMON) };
       if (def.points) pr.points = link(gl, def.points.vert, POINT_FRAG, UNIFORMS_COMMON);
       this.progs.set(def.id, pr);
       return pr;
@@ -156,24 +183,29 @@ export class VizRenderer {
   setScene(id: string): void { if (SCENES.some((s) => s.id === id)) this.sceneId = id; }
   get scene(): string { return this.sceneId; }
 
+  /** canvas-relative 0..1 (y down) to the shaders' cuv(): the shorter side spans -.5 to .5 */
+  private toScene(nx: number, ny: number): [number, number] {
+    const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight), m = Math.min(w, h);
+    return [((nx - 0.5) * w) / m, ((0.5 - ny) * h) / m];
+  }
+
   /** pointer in canvas-relative 0..1 coordinates (y down) */
   setPointer(nx: number, ny: number, down: boolean): void {
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
-    const x = (nx - 0.5) * asp, y = (0.5 - ny);
+    const [x, y] = this.toScene(nx, ny);
     this.pointer.vx = x - this.pointer.lastX; this.pointer.vy = y - this.pointer.lastY;
     this.pointer.lastX = x; this.pointer.lastY = y;
     this.pointer.x = x; this.pointer.y = y; this.pointer.down = down ? 1 : 0;
   }
   burst(nx: number, ny: number, strength = 1): void {
-    const asp = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
-    this.ripples.push({ x: (nx - 0.5) * asp, y: 0.5 - ny, t0: performance.now() / 1000, s: strength });
+    const [x, y] = this.toScene(nx, ny);
+    this.ripples.push({ x, y, t0: performance.now() / 1000, s: strength });
     if (this.ripples.length > 4) this.ripples.shift();
   }
 
   private ensureTargets(w: number, h: number): void {
     const gl = this.gl!;
     if (this.targets && this.targets[0].w === w && this.targets[0].h === h) return;
-    if (this.targets) for (const t of this.targets) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
+    const old = this.targets;
     const mk = (): Target => {
       const tex = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -191,6 +223,14 @@ export class VizRenderer {
       return { fb, tex, w, h };
     };
     this.targets = [mk(), mk()];
+    if (old) {
+      // carry the picture over: starting the trails from black at every quality step was a visible blink
+      const last = old[this.ping ? 0 : 1], into = this.targets[this.ping ? 0 : 1];
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, last.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into.fb);
+      gl.blitFramebuffer(0, 0, last.w, last.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      for (const t of old) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -243,49 +283,52 @@ export class VizRenderer {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
     if (cw < 2 || ch < 2) return;
     const nowMs = performance.now();
-    if (this.lastFrameAt) {
-      this.frameTimes.push(nowMs - this.lastFrameAt);
+    const gap = nowMs - this.lastFrameAt;
+    if (this.lastFrameAt && gap < 250) { // longer: the tab was hidden or a song was loading, not a slow GPU
+      this.frameTimes.push(gap);
       if (this.frameTimes.length >= 40) {
-        const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+        this.quality.step([...this.frameTimes].sort((a, b) => a - b)[20]!);
         this.frameTimes = [];
-        if (!this.settings.quality) {
-          if (avg > 24 && this.scale > 0.45) this.scale *= 0.82;
-          else if (avg < 15 && this.scale < 1) this.scale = Math.min(1, this.scale * 1.1);
-        }
       }
     }
     this.lastFrameAt = nowMs;
-    const dpr = Math.min(this.maxDpr, window.devicePixelRatio || 1) * (this.settings.quality || this.scale);
+    const dpr = Math.min(this.maxDpr, window.devicePixelRatio || 1) * (this.settings.quality || this.quality.scale);
     const w = Math.max(2, Math.round(cw * dpr)), h = Math.max(2, Math.round(ch * dpr));
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    const resize = () => { if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; } };
     this.hueTime += f.dt;
-    if (!this.gl) return this.render2d(f, w, h);
+    if (!this.gl) { resize(); return this.render2d(f, w, h); }
 
     const gl = this.gl;
     const def = SCENES.find((s) => s.id === this.sceneId) ?? SCENES[0]!;
     const prog = this.program(def);
     if (!prog || !this.post) return;
+    resize(); // only now: resizing wipes the canvas, and a scene that can't draw would leave it blank
+    if (this.calm) f = { ...f, kick: f.kick * 0.3, snare: f.snare * 0.2, hat: f.hat * 0.4 };
     this.ensureTargets(w, h);
     const [A, B] = this.targets!;
     const cur = this.ping ? B : A, prev = this.ping ? A : B;
     this.ping ^= 1;
     if (this.prevSceneId !== def.id) {
-      // a new scene starts from a clean feedback buffer
-      for (const t of this.targets!) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+      this.fadeFrom = this.prevSceneId ? f.time : -1; // dissolve from the old scene
       this.prevSceneId = def.id;
     }
 
     // data textures
-    for (let i = 0; i < SPEC_BINS; i++) { this.specBytes[i] = f.spectrum[i]! * 255; this.specBytes[SPEC_BINS + i] = f.peaks[i]! * 255; }
+    for (let i = 0; i < SPEC_BINS; i++) { this.specData[i] = unit(f.spectrum[i]!); this.specData[SPEC_BINS + i] = unit(f.peaks[i]!); }
+    for (let i = 0; i < SPEC_BINS; i++) { // third row: the spectrum through a soft (Hann) window
+      let sum = 0, weight = 0;
+      for (let k = -7; k <= 7; k++) { const j = i + k, g = 1 + Math.cos((Math.PI * k) / 8); if (j >= 0 && j < SPEC_BINS) { sum += this.specData[j]! * g; weight += g; } }
+      this.specData[SPEC_BINS * 2 + i] = sum / weight;
+    }
     for (let i = 0; i < WAVE_LEN; i++) {
-      this.waveBytes[i] = Math.max(0, Math.min(255, (f.waveL[i]! * 0.5 + 0.5) * 255));
-      this.waveBytes[WAVE_LEN + i] = Math.max(0, Math.min(255, (f.waveR[i]! * 0.5 + 0.5) * 255));
+      this.waveData[i] = unit(f.waveL[i]! * 0.5 + 0.5);
+      this.waveData[WAVE_LEN + i] = unit(f.waveR[i]! * 0.5 + 0.5);
     }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texSpec);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPEC_BINS, 2, gl.RED, gl.UNSIGNED_BYTE, this.specBytes);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPEC_BINS, 3, gl.RED, gl.FLOAT, this.specData);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.texWave);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_LEN, 2, gl.RED, gl.UNSIGNED_BYTE, this.waveBytes);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_LEN, 2, gl.RED, gl.FLOAT, this.waveData);
     const grid = f.grid;
     if (def.id === "matrix") {
       for (let i = 0; i < 64 * 16; i++) this.gridBytes[i] = grid.cells[i]! * 255;
@@ -317,6 +360,8 @@ export class VizRenderer {
     const s = this.settings;
     this.pointer.vx *= 0.9; this.pointer.vy *= 0.9;
 
+    const since = this.fadeFrom < 0 ? 1 : (f.time - this.fadeFrom) / 0.6;
+    const fadeIn = since >= 1 ? 1 : 0.04 + 0.5 * Math.max(0, since); // blended over itself every frame, so this adds up fast
     const setCommon = (pr: Prog) => {
       const u = (n: string) => pr.u.get(n) ?? null;
       gl.uniform2f(u("uRes"), w, h);
@@ -359,6 +404,7 @@ export class VizRenderer {
       gl.uniform1f(u("uStepPos"), stepPos);
       gl.uniform3fv(u("uRowCol"), rowCols);
       gl.uniform1f(u("uDpr"), dpr);
+      gl.uniform1f(u("uFadeIn"), fadeIn);
     };
 
     gl.bindVertexArray(this.vao);
@@ -394,7 +440,7 @@ export class VizRenderer {
     gl.uniform1f(pu("uGrain"), s.grain);
     gl.uniform1f(pu("uAberr"), s.aberration);
     gl.uniform1f(pu("uVignette"), 0.9);
-    gl.uniform1f(pu("uExposure"), 0.95);
+    gl.uniform1f(pu("uExposure"), 1.2);
     gl.uniform1f(pu("uFlash"), 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -441,7 +487,9 @@ export class VizRenderer {
     for (const t of [this.texSpec, this.texWave, this.texGrid]) if (t) gl.deleteTexture(t);
     if (this.vao) gl.deleteVertexArray(this.vao);
     this.progs.clear(); this.targets = null; this.post = null;
-    // no loseContext(): a remount (React StrictMode, HMR) gets the same canvas context back
+    // a remount (React StrictMode, HMR) gets the same canvas context back, so only give it up once the canvas is really
+    // gone. Browsers keep about 16: past that they kill the oldest, which may be the one on screen
+    setTimeout(() => { if (!this.canvas.isConnected) gl.getExtension("WEBGL_lose_context")?.loseContext(); }, 1000);
   }
 }
 

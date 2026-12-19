@@ -381,7 +381,7 @@ export function scheduleEvents(
 
   // what each automated control should be at a tick: its last move, or the mixer's own setting before the first
   const automated = new Map<string, AutomationEvent[]>();
-  for (const ev of events.automation) { const k = JSON.stringify(ev.target); automated.set(k, [...(automated.get(k) ?? []), ev]); }
+  for (const ev of events.automation) { const k = JSON.stringify(ev.target); const list = automated.get(k); if (list) list.push(ev); else automated.set(k, [ev]); }
   const chaseAutomation = (tick: number, time: number) => {
     for (const list of automated.values()) {
       const last = list.filter((e) => e.tick <= tick).pop();
