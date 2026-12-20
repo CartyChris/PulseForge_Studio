@@ -1084,6 +1084,93 @@ function mixPlanFor(spec: ResolvedSpec, sections: ProducedSection[]): MixPlan {
 
 // ───────────────────────────── main entry ─────────────────────────────
 
+// ───────────────────────────── song complexity ─────────────────────────────
+
+export const COMPLEXITIES = ["low", "medium", "high"] as const;
+export type Complexity = (typeof COMPLEXITIES)[number];
+
+type SpecSectionT = z.infer<typeof SpecSection>;
+const HOOKISH = new Set<SectionRole>(["chorus", "hook", "drop"]);
+const LIFTS = new Set<SectionRole>(["pre-chorus", "build"]);
+const MAX_SECTIONS = 16;
+
+/**
+ * Shape a spec's song form for the chosen complexity. Pure, genre-agnostic and idempotent (applying
+ * it twice changes nothing more), so a variation or revision of a "high" song doesn't keep growing.
+ *   low     fewer layers: no counter-melody, no detours (bridge/pre-chorus), straight to the hook
+ *   medium  the spec as planned
+ *   high    a full song: intro and outro, a lift (pre-chorus / build) into every hook, a contrasting
+ *           bridge or breakdown, verse 2+ rewritten as its own variation, counter-melodies in the
+ *           verses after the first, and a final hook at full energy with every layer
+ */
+export function applyComplexity(spec: ProductionSpec, level: Complexity = "medium"): ProductionSpec {
+  if (level === "medium") return spec;
+  const t = GENRES[spec.genre];
+  let secs: SpecSectionT[] = (spec.sections?.length
+    ? spec.sections
+    : FORMS[t.form][spec.length].map(([name, role, bars, energy]) => ({ name, role, bars, energy }))
+  ).map((x) => ({ ...x }));
+  const partsOf = (x: SpecSectionT) => x.parts ?? defaultParts(x.role, x.energy, t.form);
+
+  if (level === "low") {
+    const core = secs.filter((x) => !LIFTS.has(x.role) && x.role !== "bridge" && x.role !== "breakdown");
+    if (core.length >= 2) secs = core;
+    secs = secs.map((x) => ({ ...x, parts: partsOf(x).filter((p) => p !== "counter") }));
+    return ProductionSpecSchema.parse({ ...spec, sections: secs });
+  }
+
+  const room = () => secs.length < MAX_SECTIONS;
+  const edm = t.form === "edm";
+  // intro / outro
+  if (secs[0]?.role !== "intro" && room()) secs.unshift({ name: "Intro", role: "intro", bars: 4, energy: 0.3 });
+  if (secs[secs.length - 1]?.role !== "outro" && room()) secs.push({ name: "Outro", role: "outro", bars: 4, energy: 0.28 });
+  // a contrasting bridge/breakdown before the last hook
+  const lastHook = () => secs.map((x) => HOOKISH.has(x.role)).lastIndexOf(true);
+  if (!secs.some((x) => x.role === "bridge" || x.role === "breakdown") && lastHook() > 0 && room()) {
+    secs.splice(lastHook(), 0, edm
+      ? { name: "Breakdown", role: "breakdown", bars: 8, energy: 0.42 }
+      : { name: "Bridge", role: "bridge", bars: 8, energy: 0.45, parts: ["chords", "melody", "counter"] });
+  }
+  // a lift into every hook that doesn't already have one
+  for (let i = 1; i < secs.length && room(); i++) {
+    if (HOOKISH.has(secs[i]!.role) && !LIFTS.has(secs[i - 1]!.role) && !HOOKISH.has(secs[i - 1]!.role)) {
+      secs.splice(i, 0, edm ? { name: "Build", role: "build", bars: 4, energy: 0.72 } : { name: "Pre-Chorus", role: "pre-chorus", bars: 4, energy: 0.74 });
+      i++;
+    }
+  }
+  // verse 2+ is its own variation (new patterns), with a counter-melody on top
+  let verses = 0;
+  secs = secs.map((x) => {
+    if (x.role !== "verse") return x;
+    verses++;
+    if (verses === 1) return x;
+    const name = /\d$/.test(x.name) ? x.name : `${x.name} ${verses}`;
+    const parts = partsOf(x);
+    return { ...x, name, parts: parts.includes("counter") ? parts : [...parts, "counter"] };
+  });
+  // the last hook goes all in
+  const li = lastHook();
+  if (li >= 0) {
+    const x = secs[li]!;
+    secs[li] = { ...x, energy: 1, parts: [...new Set([...partsOf(x), "drums", "bass", "chords", "melody", "counter"] as PartRole[])] };
+  }
+  return ProductionSpecSchema.parse({ ...spec, sections: secs.slice(0, MAX_SECTIONS) });
+}
+
+/** What the planner is told per complexity (appended to the user's prompt). Works for any genre. */
+export const COMPLEXITY_PLAN_HINT: Record<Complexity, string> = {
+  low: "\n\nKeep it simple: few layers, a short straightforward form, no counter-melody.",
+  medium: "",
+  high: "\n\nMake this a fully developed song, whatever the genre (EDM, hip-hop, pop, folk, instrumental or classical-style): a memorable, singable hook/chorus motif, pre-chorus or build lifts into each hook, a contrasting bridge or breakdown, a second verse that varies the first, a counter-melody, and a final hook at full energy.",
+};
+
+/** The extra AI passes a "high" run makes, each one re-editing the whole plan. */
+export const COMPLEXITY_REFINE_PASSES = [
+  { label: "Strengthening the hook", ask: "Make the hook/chorus stronger and more memorable: a catchier, more singable motif that repeats with small variations, the highest energy and fullest parts in the chorus. Keep the same seed, genre, tempo and key." },
+  { label: "Adding contrast and lifts", ask: "Develop the arrangement: pre-chorus or build sections that lift into each chorus, a bridge or breakdown that contrasts with the chorus, a second verse that varies the first, and a counter-melody. Keep the same seed, genre, tempo and key." },
+  { label: "Polishing the form", ask: "Polish the song form as a producer would: a clear intro, smooth transitions and energy curve, a final chorus that lands hardest, a proper outro; tighten anything that drags. Keep the same seed, genre, tempo and key." },
+] as const;
+
 export function buildProduction(raw: ProductionSpec | ResolvedSpec): Production {
   const spec = "template" in raw ? raw : resolveSpec(raw);
   const parts: ProducedPart[] = [];

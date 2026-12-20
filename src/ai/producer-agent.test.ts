@@ -189,3 +189,55 @@ describe("autoMixCommands", () => {
     expect(c).toContain("Piano: p (Piano)");
   });
 });
+
+describe("runProducer — song complexity", () => {
+  it("high: the AI re-edits the plan three times, pass by pass, and the user's choices still win", async () => {
+    const asks: string[] = [];
+    const refineWithAI = vi.fn(async (_g: string, spec: ReturnType<typeof ProductionSpecSchema.parse>, ask: string) => {
+      asks.push(ask);
+      return ProductionSpecSchema.parse({ ...spec, title: `pass ${asks.length}`, bpm: 99 }); // the AI tries to change the tempo
+    });
+    const planWithAI = vi.fn(async (prompt: string) => { expect(prompt).toMatch(/memorable, singable hook/); return ProductionSpecSchema.parse({ genre: "pop", title: "plan" }); });
+    const h = harness({ planWithAI, refineWithAI });
+    const updates: ProducerRunState[] = [];
+    const s = await runProducer({ prompt: "folk ballad", complexity: "high", overrides: { bpm: 84 } }, h.deps, (u) => updates.push(u));
+    expect(s.error).toBeUndefined();
+    expect(refineWithAI).toHaveBeenCalledTimes(3);
+    expect(asks[0]).toMatch(/hook/); expect(asks[1]).toMatch(/bridge/);
+    expect(s.spec!.title).toBe("pass 3");
+    expect(s.spec!.bpm).toBe(84); // overrides beat every AI pass
+    expect(s.spec!.sections!.some((x) => x.role === "bridge" || x.role === "breakdown")).toBe(true);
+    expect(updates.some((u) => /pass 2 of 3/.test(u.stages[0]!.detail ?? ""))).toBe(true); // progress is shown
+  });
+
+  it("medium and low never call the re-edit loop (no extra usage)", async () => {
+    for (const complexity of ["medium", "low"] as const) {
+      const refineWithAI = vi.fn();
+      const h = harness({ refineWithAI });
+      const s = await runProducer({ prompt: "house", complexity }, h.deps);
+      expect(s.error).toBeUndefined();
+      expect(refineWithAI).not.toHaveBeenCalled();
+    }
+  });
+
+  it("high with no AI still builds the full form offline, and says why there were no AI passes", async () => {
+    const s = await runProducer({ prompt: "techno", complexity: "high" }, harness().deps);
+    expect(s.error).toBeUndefined();
+    expect(s.notes.join(" ")).toMatch(/built offline/);
+    expect(s.spec!.sections![0]!.role).toBe("intro");
+  });
+
+  it("a failing pass is skipped, the rest still run; cancel during the loop stops the run", async () => {
+    let n = 0;
+    const flaky = vi.fn(async (_g: string, spec: ReturnType<typeof ProductionSpecSchema.parse>) => { if (++n === 2) throw new Error("rate limited"); return spec; });
+    const s = await runProducer({ prompt: "trap", complexity: "high" }, harness({ refineWithAI: flaky }).deps);
+    expect(flaky).toHaveBeenCalledTimes(3);
+    expect(s.notes.join(" ")).toMatch(/pass 2 skipped \(rate limited\)/);
+
+    const ctl = new AbortController();
+    const slow = vi.fn(async (_g: string, spec: ReturnType<typeof ProductionSpecSchema.parse>) => { ctl.abort(); return spec; });
+    const c = await runProducer({ prompt: "trap", complexity: "high" }, harness({ refineWithAI: slow, signal: ctl.signal }).deps);
+    expect(c.error).toBe("Cancelled");
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+});

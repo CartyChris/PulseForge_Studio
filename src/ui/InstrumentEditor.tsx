@@ -108,12 +108,13 @@ export function InstrumentEditor() {
       {(inst.type === "drum-sound" || inst.type === "drum-kit") && <p className="dim">Drum channel — audition below, program it in the Channel Rack.</p>}
 
       <div className="card" style={{ maxWidth: 640, marginTop: 12 }}>
-        <h3>Keyboard <span className="dim small">(octave {octave} — Z/X to shift, A–K plays while this tab is open)</span></h3>
+        <h3>Keyboard</h3>
+        <p className="dim small" style={{ margin: "-4px 0 8px" }}>Octave {octave}. Z/X shifts it; A–K plays while this tab is open.</p>
         <div className="row">
           <button className="btn small" onClick={() => setOctave((o) => Math.max(0, o - 1))}>− oct</button>
           <button className="btn small" onClick={() => setOctave((o) => Math.min(7, o + 1))}>+ oct</button>
         </div>
-        <div className="row" style={{ gap: 2, marginTop: 8, alignItems: "flex-start" }}>
+        <div className="row" style={{ gap: 2, marginTop: 8, alignItems: "flex-start", overflowX: "auto", paddingBottom: 4 }}>{/* the octave scrolls inside its card on a narrow screen instead of poking out */}
           {Array.from({ length: 13 }, (_, i) => {
             const pitch = (octave + 1) * 12 + i;
             const black = [1, 3, 6, 8, 10].includes(i % 12);

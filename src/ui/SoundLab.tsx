@@ -170,12 +170,12 @@ export function SoundLab() {
             {provider?.id === "fish-audio" && kind === "speech" && <label className="row small">Speed <input type="range" min={0.5} max={2} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speaking speed" /><span className="mono">{speed.toFixed(2)}×</span></label>}
             <button className="btn small" onClick={() => setSetupOpen(true)} aria-label="Set up audio providers">⚙</button>
           </div>
-          <div className="row" style={{ marginTop: 8 }}>
-            <textarea style={{ flex: 1, minHeight: 44 }} className="search-box" placeholder="Describe the sound…" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+          <div className="row wrap" style={{ marginTop: 8 }}>
+            <textarea style={{ flex: "1 1 200px", minHeight: 44 }} className="search-box" placeholder="Describe the sound…" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
             <button className="btn primary" onClick={generate} disabled={!prompt.trim() || provider?.id === "manual-import"}>Generate</button>
           </div>
           <p className="faint small">Generations call your configured provider and may use paid credits — nothing is sent until you click Generate. The cloud light in the top bar shows active uploads.</p>
-          <div className="row" style={{ marginTop: 4 }}>
+          <div className="row wrap" style={{ marginTop: 4 }}>
             <button className="btn small" onClick={manualImport} title="For services without an API: generate on their site, download, import here">Manual import (no API)</button>
             <button className="btn small" onClick={resampleRegion} title="Render the loop region (your layered AI + manual sounds) into a new sample">Resample loop region</button>
           </div>

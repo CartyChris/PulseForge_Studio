@@ -12,7 +12,7 @@
 import { foldTail } from "../../shared/wav";
 import { runProducer, type ProducerDeps, type ProducerRunState } from "./producer-agent";
 import { directFromPrompt } from "../../shared/director";
-import { ProductionSpecSchema, type ProductionSpec, type PartRole } from "../../shared/producer";
+import { ProductionSpecSchema, applyComplexity, type ProductionSpec, type PartRole, type Complexity } from "../../shared/producer";
 import { createEmptyProject, type Project } from "../../shared/project";
 import { applyCommands } from "../state/commands";
 import { PPQ } from "../../shared/time";
@@ -31,6 +31,8 @@ export interface GenerateAudioRequest {
   parts?: PartRole[];
   /** user choices that win over the plan (applied after AI/offline planning) */
   overrides?: Partial<Pick<ProductionSpec, "genre" | "bpm" | "key" | "scale" | "length">>;
+  /** song form detail for a full-song render (loops and stems keep their single section) */
+  complexity?: Complexity;
 }
 
 export interface GeneratedClip {
@@ -109,7 +111,7 @@ export async function generateAudio(req: GenerateAudioRequest, deps: GenerateAud
   const ov = Object.fromEntries(Object.entries(req.overrides ?? {}).filter(([, v]) => v !== undefined && v !== ""));
   if (Object.keys(ov).length) base = ProductionSpecSchema.parse({ ...base, ...ov });
   const bars = req.loopBars ?? 8;
-  const spec = req.output === "song" ? base : loopSpec(base, bars, req.parts);
+  const spec = req.output === "song" ? applyComplexity(base, req.complexity) : loopSpec(base, bars, req.parts);
 
   // scratch session: the producer pipeline runs entirely against this local project
   let scratch: Project = createEmptyProject(spec.title, spec.bpm ?? 120);

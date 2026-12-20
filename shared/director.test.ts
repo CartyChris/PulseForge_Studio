@@ -72,3 +72,14 @@ describe("chopped & screwed genre", () => {
     expect(buildProduction(ProductionSpecSchema.parse({ genre: "screwed", seed: 5 })).parts.some((p) => p.role === "drums")).toBe(true);
   });
 });
+
+describe("director — styles without their own template", () => {
+  it("folk, acoustic, classical and instrumental prompts get the gentle template, not a default trap beat", () => {
+    for (const p of ["acoustic folk ballad", "classical piano piece", "cinematic orchestral", "ambient instrumental"]) expect(directFromPrompt(p).spec.genre, p).toBe("lofi");
+  });
+  it("a named genre still wins over those words", () => {
+    expect(directFromPrompt("trap instrumental").spec.genre).toBe("trap");
+    expect(directFromPrompt("pop ballad").spec.genre).toBe("pop");
+    expect(directFromPrompt("heavy riddim").spec.genre).toBe("dubstep");
+  });
+});

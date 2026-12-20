@@ -231,7 +231,7 @@ select.sel option { background: var(--bg2); color: var(--text); }
 .spacer { flex: 1; }
 
 /* segmented control (level switch, play mode) */
-.seg { display: inline-flex; background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; flex-shrink: 0; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+.seg { display: inline-flex; flex-wrap: wrap; max-width: 100%; background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; flex-shrink: 0; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
 .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--dim); height: calc(var(--ctrl-h) - 6px); padding: 0 11px; border-radius: 9px; cursor: pointer; font-size: 12px; font-weight: 650; white-space: nowrap; transition: background .2s var(--ease), color .15s, box-shadow .2s; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.07)); color: var(--text); box-shadow: 0 2px 8px rgba(0,0,0,.35), var(--lift); }
@@ -392,7 +392,8 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .card.hover { transition: transform .2s var(--ease), border-color .2s, box-shadow .25s var(--ease); cursor: pointer; }
 .card.hover:hover { transform: translateY(-3px); border-color: var(--line2); box-shadow: var(--shadow); }
 .grid { display: grid; gap: 14px; }
-.grid.two { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.grid.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(320px, calc(50% - 20px))), 1fr)); } /* two columns at most: on a wide screen auto-fit made five narrow ones */
+.topbar .seg { flex-wrap: nowrap; }
 .grid.three { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .hero {
   position: relative; overflow: hidden; border-radius: 26px; padding: 34px 34px 28px; margin-bottom: 26px; isolation: isolate;
@@ -556,6 +557,9 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .fx-list { width: 100%; display: flex; flex-direction: column; gap: 3px; max-height: 128px; overflow-y: auto; }
 .fx-chip { font-size: 10px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 2px; transition: border-color .12s, background .12s; }
 .fx-chip.bypassed { opacity: .45; }
+.fx-chip > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long effect name gives way, the ↑ ✕ buttons stay inside the chip */
+.fx-chip > .row { flex-shrink: 0; }
+.complexity-warn { color: var(--text); background: rgba(242,180,80,.10); border: 1px solid rgba(242,180,80,.38); border-radius: 9px; padding: 7px 10px; line-height: 1.45; }
 .fx-chip:hover { border-color: var(--line2); background: rgba(255,255,255,.08); }
 
 /* ── dialogs, palette, toasts ──────────────────────────────────────────── */

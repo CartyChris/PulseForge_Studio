@@ -16,6 +16,11 @@ import { useGenerate, previewAsset, placeOnSong, stopPreview } from "../../audio
 import type { AudioOutput } from "../../ai/generate-audio";
 
 const STAGE_ICON: Record<string, IconName> = { plan: "sparkles", compose: "keys", arrange: "song", mix: "mixer", review: "headphones" };
+const COMPLEXITY_NOTE = {
+  low: "Quicker and lighter: fewer layers and a short, simple form.",
+  medium: "Balanced: a full arrangement planned in one AI pass. The default.",
+  high: "Takes much, much longer and uses much more of your AI usage: after planning, the AI re-edits the whole song three more times, building a proper hook or chorus, lifts into it, a contrasting bridge or breakdown, a varied second verse and counter-melodies. Works for any style, EDM to folk, instrumental or classical-style. With no AI connected, the same full form is built offline.",
+} as const;
 const REVISE_IDEAS = ["faster", "darker", "hit harder", "more swing", "another version", "longer", "softer, more space", "use a piano"];
 
 export function Producer() {
@@ -42,7 +47,7 @@ export function Producer() {
   const go = () => {
     if (audioMode) {
       void g.start({
-        prompt: prompt || (genre ? GENRES[genre].name : "beat"), output, loopBars: 8,
+        prompt: prompt || (genre ? GENRES[genre].name : "beat"), output, loopBars: 8, complexity: p.complexity,
         overrides: { genre: genre || undefined, bpm: bpm ? Math.max(50, Math.min(200, Number(bpm))) : undefined, key: key || undefined, scale: scale || undefined, length: length || undefined },
       });
       return;
@@ -119,13 +124,21 @@ export function Producer() {
               </div>
             </ShowAt>
 
-            <h3 className="section">What do you want back?</h3>
+            <h3 className="section">Song complexity</h3>
+          <div className="seg" role="radiogroup" aria-label="Song complexity">
+            {(["low", "medium", "high"] as const).map((c) => (
+              <button key={c} role="radio" aria-checked={p.complexity === c} className={p.complexity === c ? "on" : ""} onClick={() => p.setComplexity(c)}>{c === "low" ? "Low" : c === "medium" ? "Medium" : "High"}</button>
+            ))}
+          </div>
+          <p className={`small ${p.complexity === "high" ? "complexity-warn" : "faint"}`} style={{ margin: "6px 0 0" }}>{COMPLEXITY_NOTE[p.complexity]}</p>
+
+          <h3 className="section">What do you want back?</h3>
             <div className="seg" role="radiogroup" aria-label="Output">
               {([["project", "Editable song", "song"], ["song", "Full song audio", "wave"], ["loop", "Loop / sample", "loop"], ["stems", "Stem pack", "layers"]] as const).map(([id, label, icon]) => (
                 <button key={id} role="radio" aria-checked={output === id} className={output === id ? "on" : ""} onClick={() => setOutput(id)}><Icon name={icon} size={14} />{label}</button>
               ))}
             </div>
-            <div className="row" style={{ marginTop: 12 }}>
+            <div className="row wrap" style={{ marginTop: 12 }}>
               {!running
                 ? <button className="btn primary big" onClick={go}><Icon name="sparkles" /> {audioMode ? "Make audio" : "Produce beat"}</button>
                 : <button className="btn danger big" onClick={audioMode ? g.cancel : p.cancel}><Icon name="stop" /> Cancel</button>}

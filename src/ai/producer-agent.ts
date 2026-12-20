@@ -15,7 +15,7 @@
 import type { Project } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
-import { buildProduction, describeProduction, GENRES, type Production, type ProductionSpec, ProductionSpecSchema } from "../../shared/producer";
+import { buildProduction, describeProduction, GENRES, type Production, type ProductionSpec, ProductionSpecSchema, applyComplexity, COMPLEXITY_PLAN_HINT, COMPLEXITY_REFINE_PASSES, type Complexity } from "../../shared/producer";
 import { directFromPrompt } from "../../shared/director";
 import type { ProduceCritique } from "../../shared/producer-ai";
 import { applyProduction } from "../state/production";
@@ -48,11 +48,15 @@ export interface ProducerRequest {
   mode?: "replace" | "append";
   review?: boolean;
   autoApplyFixes?: boolean;
+  /** song complexity: "high" adds AI re-edit passes (much slower, much more AI usage) and a fuller form */
+  complexity?: Complexity;
 }
 
 export interface ProducerDeps {
   planWithAI?: (prompt: string, catalog: string) => Promise<ProductionSpec>;
   critiqueWithAI?: (goal: string, spec: ProductionSpec, metricsText: string, projectSummary: string) => Promise<ProduceCritique>;
+  /** one AI re-edit of the whole plan (used by "high" complexity) */
+  refineWithAI?: (goal: string, spec: ProductionSpec, instruction: string) => Promise<ProductionSpec>;
   getProject(): Project;
   commit(next: Project): void;
   dispatchMany(cmds: DawCommand[]): boolean;
@@ -182,11 +186,12 @@ export async function runProducer(req: ProducerRequest, deps: ProducerDeps, onUp
   try {
     // ── 1. plan ──
     stage("plan", "running");
+    const level: Complexity = req.complexity ?? "medium";
     let spec: ProductionSpec | null = req.spec ?? null;
     if (spec) state.notes.push("Using the revised plan.");
     if (!spec && deps.planWithAI) {
       try {
-        spec = await deps.planWithAI(req.prompt, deps.catalog());
+        spec = await deps.planWithAI(req.prompt + COMPLEXITY_PLAN_HINT[level], deps.catalog());
         state.usedAI = true;
       } catch (e) {
         state.notes.push(`AI planning failed (${errMsg(e).slice(0, 160)}) — used the offline producer instead.`);
@@ -194,13 +199,30 @@ export async function runProducer(req: ProducerRequest, deps: ProducerDeps, onUp
     }
     if (!spec) spec = directFromPrompt(req.prompt, req.overrides?.seed).spec;
     const o = req.overrides ?? {};
-    spec = ProductionSpecSchema.parse({
-      ...spec,
-      ...Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")),
-      seed: o.seed ?? spec.seed ?? Math.floor(Math.random() * 2_000_000_000),
-    });
+    const chosen = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== ""));
+    spec = ProductionSpecSchema.parse({ ...spec, ...chosen, seed: o.seed ?? spec.seed ?? Math.floor(Math.random() * 2_000_000_000) });
+    // "high": the AI re-edits its own plan pass by pass (a fresh plan only; a variation/revision is already one)
+    if (level === "high" && !req.spec) {
+      if (deps.refineWithAI) {
+        for (const [i, pass] of COMPLEXITY_REFINE_PASSES.entries()) {
+          if (aborted()) throw new Error("Cancelled");
+          stage("plan", "running", `High complexity, pass ${i + 1} of ${COMPLEXITY_REFINE_PASSES.length}: ${pass.label}…`);
+          try {
+            const seed: number | undefined = spec.seed;
+            spec = ProductionSpecSchema.parse({ ...(await deps.refineWithAI(req.prompt, spec, pass.ask)), ...chosen, seed });
+            state.usedAI = true;
+          } catch (e) {
+            if (aborted()) throw new Error("Cancelled");
+            state.notes.push(`High complexity pass ${i + 1} skipped (${errMsg(e).slice(0, 120)}).`);
+          }
+        }
+      } else {
+        state.notes.push("High complexity: no AI that can re-edit a plan is connected, so the full song form was built offline (no extra AI passes).");
+      }
+    }
+    spec = applyComplexity(spec, level);
     state.spec = spec;
-    stage("plan", "done", `${GENRES[spec.genre].name}${spec.bpm ? ` · ${spec.bpm} BPM` : ""}${spec.key ? ` · ${spec.key} ${spec.scale ?? ""}` : ""}${state.usedAI ? " · planned by AI" : " · offline producer"}`);
+    stage("plan", "done", `${GENRES[spec.genre].name}${spec.bpm ? ` · ${spec.bpm} BPM` : ""}${spec.key ? ` · ${spec.key} ${spec.scale ?? ""}` : ""}${state.usedAI ? " · planned by AI" : " · offline producer"}${level === "medium" ? "" : ` · ${level} complexity`}`);
     if (aborted()) throw new Error("Cancelled");
 
     // ── 2. compose ──

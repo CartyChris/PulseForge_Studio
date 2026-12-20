@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   GENRE_IDS, GENRES, buildProduction, resolveSpec, validateProductionSpec, ProductionSpecSchema,
-  parseChordToken, normalizeKey, parseGrid, describeProduction, type Production,
+  parseChordToken, normalizeKey, parseGrid, describeProduction, type Production, applyComplexity,
 } from "./producer";
 import { directFromPrompt } from "./director";
 import { SCALES, TICKS_PER_STEP } from "./time";
@@ -235,5 +235,48 @@ describe("styles with their own drum kit", () => {
       expect(DRUM_KITS.some((k) => k.id === kit)).toBe(true);
     }
     expect(directFromPrompt("dark trap", 1).spec.instruments.kit).toBeUndefined();
+  });
+});
+
+describe("producer — song complexity", () => {
+  const build = buildProduction, IDS = GENRE_IDS, S = ProductionSpecSchema;
+  const roles = (s: ReturnType<typeof applyComplexity>) => (s.sections ?? []).map((x) => x.role);
+
+  it("high builds a full song for EVERY genre and length: intro, outro, a bridge/breakdown, a lift into every hook", () => {
+    for (const genre of IDS) for (const length of ["short", "standard", "extended"] as const) {
+      const hi = applyComplexity(S.parse({ genre, length, seed: 7 }), "high");
+      const r = roles(hi);
+      expect(r[0], `${genre}/${length}`).toBe("intro");
+      expect(r[r.length - 1]).toBe("outro");
+      expect(r.some((x) => x === "bridge" || x === "breakdown")).toBe(true);
+      r.forEach((x, i) => { if (i > 0 && ["chorus", "hook", "drop"].includes(x)) expect(["pre-chorus", "build", "chorus", "hook", "drop"]).toContain(r[i - 1]); });
+      expect(r.length).toBeLessThanOrEqual(16);
+      const last = hi.sections![r.map((x) => ["chorus", "hook", "drop"].includes(x)).lastIndexOf(true)]!;
+      expect(last.energy).toBe(1);
+      expect(last.parts).toContain("counter");
+      expect(build(hi).parts.length).toBeGreaterThan(0); // the engine still renders it
+    }
+  });
+
+  it("high makes a fuller song than medium, and medium is the spec untouched", () => {
+    const spec = S.parse({ genre: "trap", length: "standard", seed: 3 });
+    expect(applyComplexity(spec, "medium")).toBe(spec);
+    const mid = build(spec), hi = build(applyComplexity(spec, "high"));
+    expect(hi.sections.length).toBeGreaterThan(mid.sections.length);
+    expect(hi.parts.length).toBeGreaterThan(mid.parts.length); // verse 2, lifts and bridge get their own patterns
+  });
+
+  it("is idempotent: re-applying (a variation of a high song) doesn't keep growing it", () => {
+    for (const level of ["low", "high"] as const) {
+      const once = applyComplexity(S.parse({ genre: "house", length: "extended", seed: 1 }), level);
+      expect(applyComplexity(once, level)).toEqual(once);
+    }
+  });
+
+  it("low drops the counter-melody and the detours", () => {
+    const lo = applyComplexity(S.parse({ genre: "pop", length: "extended", seed: 2 }), "low");
+    expect(lo.sections!.every((x) => !x.parts!.includes("counter"))).toBe(true);
+    expect(roles(lo).some((x) => ["pre-chorus", "build", "bridge", "breakdown"].includes(x))).toBe(false);
+    expect(build(lo).parts.some((p) => p.role === "counter")).toBe(false);
   });
 });

@@ -17,7 +17,7 @@ import { DRUM_KITS } from "../engine/kits";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
 import { DRUM_ROLES } from "../../shared/composition";
 import { ONDEVICE_ID, NANO_ID, isClientBrain, planOnDevice, useOnDevice, pickedModel } from "./ondevice";
-import type { GenreId } from "../../shared/producer";
+import type { GenreId, Complexity } from "../../shared/producer";
 
 /** Preference order for "Auto": subscriptions via CLI first, then keys, then local models. */
 const AUTO_ORDER = [
@@ -63,6 +63,8 @@ interface ProducerStore {
   choice: ProviderChoice;
   review: boolean;
   autoApply: boolean;
+  /** song complexity (saved): "high" makes the AI re-edit the song several times */
+  complexity: Complexity;
   lastRequest: ProducerRequest | null;
   reviseLog: string[];
   controller: AbortController | null;
@@ -71,6 +73,7 @@ interface ProducerStore {
   setChoice(c: ProviderChoice): void;
   setReview(v: boolean): void;
   setAutoApply(v: boolean): void;
+  setComplexity(v: Complexity): void;
   refreshProviders(): Promise<void>;
   resolvedProvider(): ProviderInfo | null;
   candidates(): ProviderInfo[];
@@ -97,6 +100,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   choice: load("pf_producer_ai", "") || load("pf_provider", "") || "auto", // AI Chat used to keep its own choice
   review: load("pf_producer_review", "1") === "1",
   autoApply: load("pf_producer_autoapply", "0") === "1",
+  complexity: ((c) => (c === "low" || c === "high" ? c : "medium"))(load("pf_producer_complexity", "medium")),
   lastRequest: null,
   reviseLog: [],
   controller: null,
@@ -105,6 +109,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   setChoice(c) { save("pf_producer_ai", c); set({ choice: c }); },
   setReview(v) { save("pf_producer_review", v ? "1" : "0"); set({ review: v }); },
   setAutoApply(v) { save("pf_producer_autoapply", v ? "1" : "0"); set({ autoApply: v }); },
+  setComplexity(v) { save("pf_producer_complexity", v); set({ complexity: v }); },
 
   async refreshProviders() {
     let server: ProviderInfo[] = [];
@@ -195,6 +200,18 @@ export const useProducer = create<ProducerStore>((set, get) => ({
         for (const p of serverTries) { try { return (await api.produceCritique(p.id, goal, spec, metrics, summary)).critique; } catch (e) { last = e; } }
         throw last;
       } : undefined,
+      // "high" complexity: each pass is one AI re-edit of the whole plan (an edit-style answer doesn't count)
+      refineWithAI: serverTries.length ? async (_goal, spec, instruction) => {
+        let last: unknown = null;
+        for (const p of serverTries) {
+          try {
+            const { result } = await api.produceRevise(p.id, instruction, spec, projectSummary(useStudio.getState().project), catalogText());
+            if (result.action === "respec") return result.spec;
+            last = new Error("the AI answered with a mixer edit, not a revised song");
+          } catch (e) { last = e; if (controller.signal.aborted) throw e; }
+        }
+        throw last;
+      } : undefined,
       getProject: () => useStudio.getState().project,
       commit: (next) => useStudio.getState().update(() => next),
       dispatchMany: (cmds) => useStudio.getState().dispatchMany(cmds),
@@ -207,7 +224,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
       projectSummary,
       signal: controller.signal,
     };
-    const result = await runProducer({ ...req, review: get().review, autoApplyFixes: get().autoApply }, deps, (s) => set({ run: { ...s, notes: [...brainNotes, ...s.notes] } }));
+    const result = await runProducer({ complexity: get().complexity, ...req, review: get().review, autoApplyFixes: get().autoApply }, deps, (s) => set({ run: { ...s, notes: [...brainNotes, ...s.notes] } }));
     result.notes = [...brainNotes, ...result.notes];
     set({ running: false, controller: null, run: result });
     studio.setFlags({ aiBusy: false, cloudActive: false });

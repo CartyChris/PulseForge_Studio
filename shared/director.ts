@@ -26,6 +26,9 @@ const GENRE_WORDS: Array<[RegExp, GenreId]> = [
   [/\bsynth[\s-]*wave\b|\bretro[\s-]*wave\b|\b80'?s\b|\boutrun\b|\bvaporwave\b/i, "synthwave"],
   [/\bpop\b|\bradio\b|\bmainstream\b/i, "pop"],
   [/\btrap\b|\brage\b|\bplugg\b|\bhip[\s-]*hop\b|\brap\b|\b808s?\b/i, "trap"],
+  // ponytail: no folk/classical template yet; the gentlest one (warm keys, soft drums) beats a default trap beat.
+  // Last in the table, so "trap instrumental" or "pop ballad" still go to their own genre.
+  [/\bfolk\b|\bacoustic\b|\bballad\b|\bsinger[\s-]*songwriter\b|\bcountry\b|\bclassical\b|\borchestral\b|\bcinematic\b|\bpiano\s*(piece|solo)\b|\binstrumental\b|\bambient\b/i, "lofi"],
 ];
 
 /** instrument words → preset ids (first existing wins at apply time) */

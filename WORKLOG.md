@@ -474,3 +474,9 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - Song: track names have their own line. Mixer: names and effects stay visible in a short window, and the duck button is a normal button. AI Producer: your request comes first, the on-device models below it.
 - A dialog opened from a page now covers the top and bottom bars. Help fits a phone. Drum pad names, piano key names, channel sliders and list rows no longer collide on small screens.
 - Pages fade in from 40% instead of from nothing.
+
+## 2026-12-20: Song complexity, controls that stay inside their cards
+
+- **Song complexity (AI Producer, Low / Medium / High, saved).** Low drops the counter-melody and the detours. Medium is the old behaviour. High tells the planner to write a fully developed song. On a fresh plan, the AI then re-edits the whole song three more times (hook, then lifts/bridge/verse-2 variation, then form polish), with progress shown and Cancel working between passes. After that, `applyComplexity` guarantees an intro, an outro, a lift into every hook, a bridge or breakdown, a varied verse 2 and a full-energy final hook, for every genre and length. It is pure and idempotent, so variations don't keep growing. With no AI connected, High builds the same form offline and says so. Full-song audio renders use it too.
+- **Layout.** `.grid.two` caps at two columns: at 2000 px auto-fit used to make five narrow ones, which pushed the "What do you want back?" control 150–200 px out of its card. `.seg` wraps inside its parent. The mixer's effect-chip buttons, the Instrument keyboard and the Sound Lab rows no longer poke out at tablet width. A sweep of 15 pages × 5 sizes now reports nothing outside its card.
+- Offline director: folk/acoustic/ballad/classical/cinematic/instrumental/ambient prompts get the gentle Lo-Fi template, not the default trap beat. There is no folk or classical template yet.
