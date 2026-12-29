@@ -17,6 +17,10 @@ export const NoteSchema = z.object({
   velocity: z.number().min(0).max(1).default(0.8),
   pan: z.number().min(-1).max(1).default(0),
   probability: z.number().min(0).max(1).default(1),
+  /** kept in the roll, never played */
+  muted: z.boolean().optional(),
+  /** a slide note makes no sound of its own: it bends the notes already sounding on its channel to its pitch, over its length */
+  slide: z.boolean().optional(),
 });
 export type Note = z.infer<typeof NoteSchema>;
 
@@ -26,6 +30,13 @@ export const StepSchema = z.object({
   probability: z.number().min(0).max(1).default(1),
   /** micro-timing offset in ticks, ± half a step */
   micro: z.number().min(-12).max(12).default(0),
+  /** play the hit this many times, evenly, inside the step (2-8) */
+  ratchet: z.number().int().min(1).max(8).optional(),
+  /** semitones up or down from the channel's normal pitch */
+  pitch: z.number().int().min(-24).max(24).optional(),
+  pan: z.number().min(-1).max(1).optional(),
+  /** only on some passes: [2, 4] = the 2nd of every 4 times the pattern comes round */
+  every: z.tuple([z.number().int().min(1).max(8), z.number().int().min(2).max(8)]).optional(),
 });
 export type Step = z.infer<typeof StepSchema>;
 
@@ -82,6 +93,8 @@ export const ChannelSchema = z.object({
   muted: z.boolean().default(false),
   soloed: z.boolean().default(false),
   mixerChannelId: z.string().nullable().default(null),
+  /** drum channels in the same group cut each other off (an open hat stops when the closed one hits) */
+  chokeGroup: z.number().int().min(1).max(8).optional(),
 });
 export type Channel = z.infer<typeof ChannelSchema>;
 
@@ -95,6 +108,8 @@ export const PatternSchema = z.object({
   /** channelId -> piano-roll notes */
   notes: z.record(z.string(), z.array(NoteSchema)).default({}),
   swing: z.number().min(0).max(1).default(0),
+  /** channelId -> its own length in steps, looping inside the pattern (polymeter); absent = the pattern's length */
+  channelLengths: z.record(z.string(), z.number().int().min(1).max(256)).optional(),
 });
 export type Pattern = z.infer<typeof PatternSchema>;
 
@@ -103,6 +118,7 @@ export const EffectTypeSchema = z.enum([
   "phaser", "distortion", "saturation", "filter", "widener", "tremolo", "gain",
   "deesser", "bitcrusher", "lofi", "transient",
   "multiband", "autopan", "pingpong", "autowah", "pitchshift", "vibrato", "ringmod",
+  "eq8", "shaper", "midside", "ott", "clipper",
 ]);
 export type EffectType = z.infer<typeof EffectTypeSchema>;
 
@@ -112,6 +128,10 @@ export const EffectInstanceSchema = z.object({
   enabled: z.boolean().default(true),
   params: z.record(z.string(), z.number()).default({}),
   presetName: z.string().optional(),
+  /** params that follow the tempo instead of their number: param key -> note length ("1/8", "1/8d" dotted, "1/8t" triplet) */
+  sync: z.record(z.string(), z.string()).optional(),
+  /** dry/wet for the whole effect; absent = fully the effect (its own wet knob still applies) */
+  mix: z.number().min(0).max(1).optional(),
 });
 export type EffectInstance = z.infer<typeof EffectInstanceSchema>;
 
