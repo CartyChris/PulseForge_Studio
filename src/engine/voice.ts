@@ -55,7 +55,7 @@ export class Curve {
   cut(t: number): number {
     const v = this.at(t);
     const next = this.moves.find((m) => m.t >= t);
-    const midRamp = next?.kind === "line" && next.t > t;
+    const midRamp = next?.kind === "line"; // on its way (or just arriving): keep the way there
     let kept = this.moves.filter((m) => m.t < t);
     let last = kept.length - 1;
     while (last > 0 && kept[last]!.kind === "near") last--;

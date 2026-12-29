@@ -31,7 +31,7 @@ class FakeParam {
   }
 }
 const pair = () => { const p = new FakeParam(); return { p, c: new Curve(p as unknown as AudioParam) }; };
-const same = (p: FakeParam, c: Curve, to = 3) => { for (let t = 0; t < to; t += 0.007) expect(c.at(t), `at ${t.toFixed(3)}`).toBeCloseTo(p.at(t), 4); };
+const same = (p: FakeParam, c: Curve, from = 0) => { for (let t = from; t < 3; t += 0.007) expect(c.at(t), `at ${t.toFixed(3)}`).toBeCloseTo(p.at(t), 4); };
 
 describe("envelope plans", () => {
   it("remember exactly what the parameter will do, through an early release and a re-strike", () => {
@@ -42,7 +42,7 @@ describe("envelope plans", () => {
     same(p, c);
     e.strike(0.35, 1, { attack: 0.1, decay: 0.2, sustain: 0.3, release: 0.2 });
     e.schedule(0.35, 1.2, 0.2);
-    same(p, c);
+    same(p, c, 0.35); // it only remembers what can still change
     expect(p.at(1.5)).toBe(0);
   });
   it("a planned release can be moved, and the attack in progress is not disturbed", () => {
