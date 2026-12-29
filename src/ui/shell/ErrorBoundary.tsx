@@ -12,7 +12,7 @@ interface Props { children: ReactNode; label: string; onHome?: () => void }
 interface State { error: Error | null; attempt: number; busy?: boolean; note?: string }
 
 /** every browser words a failed download its own way */
-const DOWNLOAD = /dynamically imported module|Importing a module script failed|Unable to preload|Loading chunk|Failed to fetch/i;
+const DOWNLOAD = /dynamically imported module|Importing a module script failed|Unable to preload|Loading chunk|Failed to fetch|JavaScript MIME type|expected expression, got '<'/i;
 
 export class PageBoundary extends Component<Props, State> {
   state: State = { error: null, attempt: 0 };

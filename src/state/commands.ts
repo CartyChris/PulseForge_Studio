@@ -22,6 +22,17 @@ function findOrThrow<T extends { id: string }>(arr: T[], id: string, what: strin
   return x;
 }
 
+/** Does the sound of one mixer channel end up in another, through outputs and sends? A way back in would feed on itself. */
+export function flowsInto(channels: Project["mixer"]["channels"], from: string, to: string): boolean {
+  const byId = new Map(channels.map((c) => [c.id, c])), seen = new Set([from]);
+  for (const id of seen) { // a Set grows while it is walked
+    if (id === to) return true;
+    const c = byId.get(id);
+    if (c && c.kind !== "master") for (const next of [c.outputId ?? MASTER_ID, ...c.sends.map((s) => s.toChannelId)]) seen.add(next);
+  }
+  return false;
+}
+
 export function applyCommand(p: Project, cmd: DawCommand): Project {
   switch (cmd.type) {
     case "pulseTune":
@@ -134,7 +145,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
     }
     case "splitClip": {
       const clip = findOrThrow(p.clips, cmd.clipId, "Clip");
-      if (cmd.atTick <= clip.startTick || cmd.atTick >= clip.startTick + clip.lengthTicks) {
+      if (cmd.atTick - clip.startTick < 1 || clip.startTick + clip.lengthTicks - cmd.atTick < 1) { // a song can't hold a sliver under a tick
         throw new CommandError("Split point outside clip");
       }
       const leftLen = cmd.atTick - clip.startTick;
@@ -223,6 +234,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
       findOrThrow(p.mixer.channels, cmd.fromMixerChannelId, "Mixer channel");
       findOrThrow(p.mixer.channels, cmd.toMixerChannelId, "Mixer channel");
       if (cmd.fromMixerChannelId === cmd.toMixerChannelId) throw new CommandError("Cannot send a channel to itself");
+      if (flowsInto(p.mixer.channels, cmd.toMixerChannelId, cmd.fromMixerChannelId)) throw new CommandError("That send would feed the sound back into itself");
       return {
         ...p,
         mixer: {

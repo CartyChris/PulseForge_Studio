@@ -32,9 +32,9 @@ export function glue(notes: Note[], slack = 1): Note[] {
   return out;
 }
 
-/** Cut one note at these ticks. Cuts on or outside its edges do nothing; the first piece keeps the note's id. */
+/** Cut one note at these ticks. Cuts on or outside its edges, or leaving a sliver under a tick (a song can't hold one), do nothing; the first piece keeps the note's id. */
 export function cutNote(note: Note, ticks: number[]): Note[] {
-  const at = [...new Set(ticks.map(Math.round))].filter((t) => t > note.startTick && t < end(note)).sort((a, b) => a - b);
+  const at = [...new Set(ticks.map(Math.round))].filter((t) => t - note.startTick >= 1 && end(note) - t >= 1).sort((a, b) => a - b);
   const edges = [note.startTick, ...at, end(note)];
   return edges.slice(0, -1).map((t, i) => ({ ...note, id: i ? newId("n") : note.id, startTick: t, lengthTicks: edges[i + 1]! - t }));
 }

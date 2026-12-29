@@ -7,8 +7,10 @@
  * one-file backup (.pfbackup: a ZIP of every project and its audio) that restores anywhere,
  * including the Mac app.
  */
-import { zipSync, unzipSync, strToU8, strFromU8, type Zippable } from "fflate";
-import { migrateProject, type Project } from "../../shared/project";
+import { zipSync, strToU8, strFromU8, type Zippable } from "fflate";
+import { forSaving, type Project } from "../../shared/project";
+import { repairProject } from "../../shared/project-repair";
+import { unzipSafely } from "../../shared/safe-unzip";
 import { allProjectIds, loadProjectWithRecovery, restoreProjectRecord } from "./projects";
 import { getBlobStore, safeBlobKey } from "./blobs";
 import { idb } from "./db";
@@ -16,11 +18,24 @@ import { exportVersions, importVersion, recordVersion } from "./versions";
 
 export const BACKUP_FORMAT = "pulseforge-backup";
 export const BACKUP_VERSION = 1;
-const MAX_ENTRY = 512 * 1024 * 1024;
 const LAST_BACKUP_KEY = "lastBackupAt";
 
-export interface BackupSummary { projects: number; assets: number; bytes: number }
-export interface RestoreSummary { added: number; updated: number; skipped: number; assets: number; versions: number }
+export interface BackupSummary {
+  projects: number; assets: number; bytes: number;
+  /** sounds the songs use whose audio isn't on this device */
+  missing: number;
+  /** songs nothing could be read from: they are in the file exactly as stored */
+  damaged: number;
+}
+export interface RestoreSummary {
+  added: number; updated: number; assets: number; versions: number;
+  /** here already, as new or newer than the backup's copy: left alone */
+  skipped: number;
+  /** in the backup, but not readable: not restored */
+  unreadable: number;
+  /** ids of the songs that were written */
+  restored: string[];
+}
 
 /** Zip every project (newest of saved/autosaved) with all of its audio, and its version history unless told not to. */
 export async function exportBackup(opts: { versions?: boolean; /** don't squeeze the audio: a bigger file, but the studio doesn't stall */ quick?: boolean } = {}): Promise<{ blob: Blob; summary: BackupSummary }> {
@@ -28,6 +43,7 @@ export async function exportBackup(opts: { versions?: boolean; /** don't squeeze
   const files: Zippable = {};
   const ids = await allProjectIds();
   const included: string[] = [];
+  let damaged = 0;
   const blobKeys = new Set<string>();
   for (const id of ids) {
     // a song this studio can't read (made by a newer one, say) is packed as it is instead of failing the whole backup
@@ -35,8 +51,12 @@ export async function exportBackup(opts: { versions?: boolean; /** don't squeeze
       const raw = (await idb.get<{ json: string }>("projects", id)) ?? (await idb.get<{ json: string }>("projects", `autosave:${id}`));
       try { const project = JSON.parse(raw!.json) as Project; return Array.isArray(project.assets) ? { project } : null; } catch { return null; }
     });
-    if (!rec) continue;
-    files[`projects/${safeBlobKey(id)}.json`] = strToU8(JSON.stringify(rec.project));
+    if (!rec) {
+      damaged++;
+      for (const key of [id, `autosave:${id}`]) { const raw = await idb.get<{ json: string }>("projects", key); if (raw) files[`damaged/${safeBlobKey(key)}.txt`] = strToU8(String(raw.json)); }
+      continue;
+    }
+    files[`projects/${safeBlobKey(id)}.json`] = strToU8(JSON.stringify(forSaving(rec.project)));
     included.push(id);
     for (const a of rec.project.assets) {
       blobKeys.add(a.blobKey);
@@ -51,15 +71,15 @@ export async function exportBackup(opts: { versions?: boolean; /** don't squeeze
     if (mine.length) files["versions.json"] = strToU8(JSON.stringify(mine.map((m) => ({ ...m, file: place.get(m.dataKey) }))));
     for (const m of mine) for (const b of m.blobs) blobKeys.add(b);
   }
-  let assets = 0;
+  let assets = 0, missing = 0;
   for (const key of blobKeys) {
     const data = await store.get(key);
-    if (data) { files[`assets/${safeBlobKey(key)}`] = [new Uint8Array(data), { level: opts.quick ? 0 : 6 }]; assets++; }
+    if (data) { files[`assets/${safeBlobKey(key)}`] = [new Uint8Array(data), { level: opts.quick ? 0 : 6 }]; assets++; } else missing++;
   }
   files["backup.json"] = strToU8(JSON.stringify({ format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: new Date().toISOString(), projects: included }, null, 2));
   const zipped = zipSync(files, { level: 6 });
   await idb.put("kv", new Date().toISOString(), LAST_BACKUP_KEY).catch(() => {});
-  return { blob: new Blob([zipped.slice().buffer as ArrayBuffer], { type: "application/zip" }), summary: { projects: included.length, assets, bytes: zipped.byteLength } };
+  return { blob: new Blob([zipped.slice().buffer as ArrayBuffer], { type: "application/zip" }), summary: { projects: included.length, assets, bytes: zipped.byteLength, missing, damaged } };
 }
 
 /**
@@ -67,18 +87,14 @@ export async function exportBackup(opts: { versions?: boolean; /** don't squeeze
  * recently than the backup's copy is kept; older or missing ones are restored with their audio.
  */
 export async function importBackup(data: ArrayBuffer): Promise<RestoreSummary> {
-  const entries = unzipSync(new Uint8Array(data));
+  const entries = unzipSafely(data);
   const head = entries["backup.json"];
   if (!head) throw new Error("This isn't a PulseForge backup (no backup.json). For a single project use Import Portable Project.");
   const meta = JSON.parse(strFromU8(head)) as { format?: string; version?: number };
   if (meta.format !== BACKUP_FORMAT) throw new Error("This isn't a PulseForge backup");
   if ((meta.version ?? 0) > BACKUP_VERSION) throw new Error("This backup was made by a newer PulseForge. Update the app to restore it");
-  for (const [name, bytes] of Object.entries(entries)) {
-    if (name.includes("..") || name.startsWith("/") || /^[a-zA-Z]:/.test(name)) throw new Error(`Unsafe path in backup: ${name}`);
-    if (bytes.length > MAX_ENTRY) throw new Error(`Backup entry too large: ${name}`);
-  }
   const store = await getBlobStore();
-  const out: RestoreSummary = { added: 0, updated: 0, skipped: 0, assets: 0, versions: 0 };
+  const out: RestoreSummary = { added: 0, updated: 0, skipped: 0, unreadable: 0, assets: 0, versions: 0, restored: [] };
   const restoreAudio = async (project: Project) => {
     for (const a of project.assets) {
       for (const key of [a.blobKey, a.originalBlobKey]) {
@@ -91,13 +107,20 @@ export async function importBackup(data: ArrayBuffer): Promise<RestoreSummary> {
   for (const [name, bytes] of Object.entries(entries)) {
     if (!name.startsWith("projects/") || !name.endsWith(".json")) continue;
     let project: Project;
-    try { project = migrateProject(JSON.parse(strFromU8(bytes))); } catch { out.skipped++; continue; } // one unreadable song must not keep the rest out
-    const local = await loadProjectWithRecovery(project.id);
-    if (local && local.project.modifiedAt >= project.modifiedAt) { out.skipped++; continue; }
+    // one unreadable song must not keep the rest out
+    try {
+      const read = repairProject(JSON.parse(strFromU8(bytes)));
+      if (!read) throw new Error();
+      project = read.project;
+    } catch { out.unreadable++; continue; }
+    let local: Awaited<ReturnType<typeof loadProjectWithRecovery>>;
+    try { local = await loadProjectWithRecovery(project.id); } catch { out.skipped++; continue; } // the one here is from a newer studio
+    if (local && !((Date.parse(project.modifiedAt) || 0) > (Date.parse(local.project.modifiedAt) || 0))) { out.skipped++; continue; }
     await restoreAudio(project);
     if (local) await recordVersion(local.project, { kind: "before", label: "Before restoring a backup" });
     if (local) await recordVersion(project, { kind: "saved", label: "From a backup" });
     await restoreProjectRecord(project);
+    out.restored.push(project.id);
     if (local) out.updated++; else out.added++;
   }
   let metas: unknown = [];
@@ -107,6 +130,14 @@ export async function importBackup(data: ArrayBuffer): Promise<RestoreSummary> {
     if (project) { await restoreAudio(project); out.versions++; }
   }
   return out;
+}
+
+/** What a restore did, in words. */
+export function restoreText(r: RestoreSummary): string {
+  const n = (count: number, one: string, many = one) => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+  const parts = [...n(r.added, "added"), ...n(r.updated, "updated"), ...n(r.skipped, "already here and just as new"), ...n(r.versions, "older version", "older versions")];
+  const bad = r.unreadable ? `. ${r.unreadable} song${r.unreadable === 1 ? "" : "s"} in the backup could not be read and ${r.unreadable === 1 ? "was" : "were"} not restored: keep that file` : "";
+  return `${parts.length || !bad ? `Restore complete: ${parts.join(", ") || "nothing to restore"}` : "Nothing was restored"}${bad}`;
 }
 
 export async function lastBackupAt(): Promise<string | null> {

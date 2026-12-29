@@ -9,6 +9,7 @@ import { engine } from "../engine/engine";
 import { getEngine, type ParamDesc } from "../engine/instruments";
 import { FACTORY_SAMPLES } from "../engine/kits";
 import { saveProject } from "../storage/projects";
+import { flowsInto } from "./commands";
 import { flushAutosave, useStudio } from "./store";
 
 const HOSTED = "https://pulseforge-studio-app.vercel.app/";
@@ -26,6 +27,24 @@ export function songLink(p: Project): { url: string; missing: string[]; tooLong:
 /** A song someone sent, waiting for a decision. The open song isn't touched until then. */
 export const useIncoming = create<{ song: SharedSong | null }>(() => ({ song: null }));
 
+/** dB a strip can add on its way through: its faders and the loudest setting of each effect. */
+function boost(c: Project["mixer"]["channels"][number]): number {
+  const louder = (e: (typeof c.effects)[number]) => Math.max(0, ...(EFFECT_DEFS[e.type] as EffectDef).params.filter((d) => /\(dB\)/.test(d.name)).map((d) => e.params[d.key] ?? 0));
+  return Math.max(0, c.volumeDb) + c.effects.filter((e) => e.enabled).reduce((sum, e) => sum + louder(e), 0);
+}
+/** Routes that lead back to where they came from are cut: with a delay on the way they get louder without end. */
+function withoutLoops(channels: Project["mixer"]["channels"]): Project["mixer"]["channels"] {
+  const out = channels.map((c) => ({ ...c, sends: [] as typeof c.sends, outputId: null as string | null }));
+  channels.forEach((c, i) => {
+    const mine = out[i]!, free = (to: string) => to !== c.id && !flowsInto(out, to, c.id);
+    if (c.outputId && c.kind !== "master" && free(c.outputId)) mine.outputId = c.outputId;
+    for (const s of c.sends) if (free(s.toChannelId)) mine.sends.push(s);
+  });
+  return out;
+}
+/** no real strip adds this much: compressor make-up, an EQ boost and a gain effect, all the way up, are 72 dB */
+const MAX_BOOST = 72;
+
 /** Settings from a stranger stay inside the range the knobs have: no link may blast your speakers. */
 export function tame(p: Project): Project {
   const inRange = (params: Record<string, number>, descs: ParamDesc[]) => { const defs = new Map(descs.map((d) => [d.key, d])); return Object.fromEntries(Object.entries(params).flatMap(([k, v]) => { const d = defs.get(k); return d ? [[k, Math.min(d.max, Math.max(d.min, v))]] : []; })); };
@@ -33,7 +52,7 @@ export function tame(p: Project): Project {
     ...p,
     channels: p.channels.map((c) => (c.instrument.type === "synth" ? { ...c, instrument: { ...c.instrument, params: inRange(c.instrument.params, getEngine(c.instrument.synthId).params) } } : c)),
     clips: p.clips.map((c) => (c.automationPoints.length ? { ...c, automationPoints: c.automationPoints.map((a) => ({ ...a, value: Math.min(1, Math.max(0, a.value)) })) } : c)),
-    mixer: { channels: p.mixer.channels.map((c) => ({
+    mixer: { channels: withoutLoops(p.mixer.channels).map((c) => ({
       ...c,
       effects: c.effects.map((e) => {
         const def = EFFECT_DEFS[e.type] as EffectDef | undefined;
@@ -44,8 +63,9 @@ export function tame(p: Project): Project {
 }
 
 export function receiveSong(code: string): void {
-  const s = decodeSong(code);
-  useIncoming.setState({ song: { ...s, project: tame(s.project) } });
+  const s = decodeSong(code), project = tame(s.project);
+  if (project.mixer.channels.some((c) => boost(c) > MAX_BOOST)) throw new Error("This song link turns the sound up far beyond any real song, so it was not opened");
+  useIncoming.setState({ song: { ...s, project } });
 }
 
 /** Factory sounds are made again here, since a link only says which ones it used. */
@@ -69,7 +89,12 @@ async function withFactorySounds(p: Project): Promise<Project> {
 
 export async function openIncoming(): Promise<void> {
   const song = useIncoming.getState().song;
-  if (!song) return;
+  if (!song || opening) return; // a double click must not make two songs
+  opening = true;
+  try { await open(song); } finally { opening = false; }
+}
+let opening = false;
+async function open(song: SharedSong): Promise<void> {
   engine.stop();
   await flushAutosave(); // what was open is kept
   const project = await withFactorySounds(song.project);

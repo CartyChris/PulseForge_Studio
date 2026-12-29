@@ -73,6 +73,7 @@ export function MixPage() {
       const to = Math.min(end || from + 8 * 384, from + 8 * 384);
       const r = await renderProject(project, (id) => engine.getAssetBuffer(id), { fromTick: from, toTick: Math.max(from + 384, to), tailSec: 0.4, sampleRate: 22050 }, "quick-mix");
       if (!r) return;
+      if (useStudio.getState().project.id !== project.id) return toast("Another song was opened, so Auto-mix changed nothing");
       const m = mixMetrics(r.channelData, r.sampleRate);
       setMetrics(m);
       const genre = ((project.ui as { production?: { genre?: GenreId } }).production?.genre) ?? "trap";

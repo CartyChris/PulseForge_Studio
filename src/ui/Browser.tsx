@@ -298,7 +298,9 @@ export function Browser() {
           <button className="mini-btn" title="Delete asset" onClick={async (e) => {
             e.stopPropagation();
             const usedBy = project.clips.filter((c) => c.assetId === a.id).length;
-            if (!confirm(`Delete "${a.name}"?${usedBy ? ` It is used by ${usedBy} clip(s), which will go silent.` : ""}`)) return;
+            const parts = project.channels.filter((c) => c.instrument.type === "sampler" && (c.instrument.assetId === a.id || c.instrument.params.zones?.some((z) => z.assetId === a.id))).map((c) => c.name);
+            const uses = [...(usedBy ? [`${usedBy} clip${usedBy === 1 ? "" : "s"}`] : []), ...parts];
+            if (!confirm(`Delete "${a.name}"?${uses.length ? ` It is used by ${uses.join(", ")}, which will go silent.` : ""}`)) return;
             update((p) => ({ ...p, assets: p.assets.filter((x) => x.id !== a.id), clips: p.clips.filter((c) => c.assetId !== a.id) }));
             await deleteAssetBlobs(a);
           }}>✕</button>

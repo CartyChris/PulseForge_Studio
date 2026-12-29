@@ -1,12 +1,12 @@
 /**
- * PulseForge project format, schema version 1.
+ * PulseForge project format. Version 2 = version 1 plus optional things; a song that uses none of them is still written as 1.
  * Everything in a project serializes to this shape; Zod validates on load,
  * migrateProject() upgrades older versions.
  */
 import { z } from "zod";
 import { keepOldSound, SOUND_VERSION } from "./old-sound";
 
-export const PROJECT_SCHEMA_VERSION = 1;
+export const PROJECT_SCHEMA_VERSION = 2;
 
 const id = z.string().min(1);
 
@@ -381,6 +381,26 @@ export function createEmptyProject(name = "Untitled", bpm = 120): Project {
     },
   });
 }
+
+const V2_EFFECTS: ReadonlySet<string> = new Set(["eq8", "shaper", "midside", "ott", "clipper"]);
+const V2_SAMPLER = ["oneShot", "filterQ", "filterEnv", "filterAttack", "filterDecay", "lfoRate", "lfoPitch", "lfoFilter", "zones"] as const;
+const has = (v: object, ...keys: string[]) => keys.some((k) => (v as Record<string, unknown>)[k] !== undefined);
+
+/**
+ * The oldest format that holds all of this song. Studio 2.0 (and the Mac app 2.0.0) reads version 1 and silently drops
+ * what it doesn't know, so its next save would strip the song. Marked 2, it leaves the song alone and says it is too new.
+ */
+export function neededVersion(p: Project): 1 | 2 {
+  const newer = p.live !== undefined
+    || p.channels.some((c) => has(c, "chokeGroup") || (c.instrument.type === "sampler" && has(c.instrument.params, ...V2_SAMPLER)))
+    || p.mixer.channels.some((c) => c.effects.some((e) => V2_EFFECTS.has(e.type) || has(e, "sync", "mix")))
+    || p.patterns.some((x) => has(x, "channelLengths")
+      || Object.values(x.steps).some((l) => l.some((s) => has(s, "ratchet", "pitch", "pan", "every")))
+      || Object.values(x.notes).some((l) => l.some((n) => has(n, "muted", "slide"))));
+  return newer ? 2 : 1;
+}
+/** How a song is written, everywhere it is kept or handed over. */
+export const forSaving = (p: Project): Project => (p.schemaVersion > PROJECT_SCHEMA_VERSION ? p : { ...p, schemaVersion: neededVersion(p) });
 
 /** Upgrade any older project JSON to the current schema. Throws on invalid input. */
 export function migrateProject(raw: unknown): Project {

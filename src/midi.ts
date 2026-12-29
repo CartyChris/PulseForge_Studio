@@ -76,6 +76,7 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
   const numTracks = view.getUint16(10);
   const division = view.getUint16(12);
   if (division & 0x8000) throw new Error("SMPTE time division not supported");
+  if (!division) throw new Error("This MIDI file is damaged");
   const scale = PPQ / division;
 
   let pos = 14;
@@ -87,7 +88,7 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
     if (String.fromCharCode(...bytes.subarray(pos, pos + 4)) !== "MTrk") break;
     const len = view.getUint32(pos + 4);
     let p = pos + 8;
-    const end = p + len;
+    const end = Math.min(p + len, bytes.length);
     let tick = 0;
     let running = 0;
     const open = new Map<number, { tick: number; velocity: number }>();
@@ -96,14 +97,31 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
       let v = 0;
       while (p < end) {
         const b = bytes[p++]!;
-        v = (v << 7) | (b & 0x7f);
+        v = v * 128 + (b & 0x7f);
+        if (v > 0x0fffffff) throw new Error("This MIDI file is damaged"); // four bytes is the most the format allows
         if (!(b & 0x80)) break;
       }
       return v;
     };
 
+    const close = (pitch: number) => {
+      const start = open.get(pitch);
+      if (!start) return;
+      open.delete(pitch);
+      notes.push({
+        id: newId("n"),
+        pitch,
+        startTick: Math.round(start.tick * scale),
+        lengthTicks: Math.max(1, Math.round((tick - start.tick) * scale)),
+        velocity: start.velocity / 127,
+        pan: 0,
+        probability: 1,
+      });
+    };
+
     while (p < end) {
       tick += readVlq();
+      if (p >= end) break;
       let status = bytes[p]!;
       if (status < 0x80) status = running;
       else { p++; running = status; }
@@ -113,39 +131,28 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
         const metaLen = readVlq();
         if (metaType === 0x51 && metaLen === 3) {
           const us = (bytes[p]! << 16) | (bytes[p + 1]! << 8) | bytes[p + 2]!;
-          bpm ??= Math.round((60_000_000 / us) * 10) / 10; // the tempo it starts with
+          if (us) bpm ??= Math.min(400, Math.max(20, Math.round((60_000_000 / us) * 10) / 10)); // the tempo it starts with
         } else if (metaType === 0x03 && !name) {
-          name = new TextDecoder().decode(bytes.subarray(p, p + metaLen));
+          name = new TextDecoder().decode(bytes.subarray(p, Math.min(end, p + metaLen))).slice(0, 200);
         }
         p += metaLen;
       } else if (status === 0xf0 || status === 0xf7) {
         p += readVlq();
       } else if (type === 0x90 || type === 0x80) {
-        const pitch = bytes[p++]!;
-        const vel = bytes[p++]!;
+        if (p + 2 > end) break;
+        const pitch = bytes[p++]! & 0x7f;
+        const vel = bytes[p++]! & 0x7f;
         if (type === 0x90 && vel > 0) {
+          close(pitch); // struck again before it was let go
           open.set(pitch, { tick, velocity: vel });
-        } else {
-          const start = open.get(pitch);
-          if (start) {
-            open.delete(pitch);
-            notes.push({
-              id: newId("n"),
-              pitch,
-              startTick: Math.round(start.tick * scale),
-              lengthTicks: Math.max(1, Math.round((tick - start.tick) * scale)),
-              velocity: start.velocity / 127,
-              pan: 0,
-              probability: 1,
-            });
-          }
-        }
+        } else close(pitch);
       } else if (type === 0xc0 || type === 0xd0) {
         p += 1;
       } else {
         p += 2;
       }
     }
+    for (const pitch of [...open.keys()]) close(pitch); // never let go: it ends with the track
     pos = end;
   }
   return { notes, bpm, name };

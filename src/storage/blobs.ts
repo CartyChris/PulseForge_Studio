@@ -1,5 +1,6 @@
 /**
- * Audio blob storage: Origin Private File System when available, IndexedDB fallback.
+ * Audio blob storage: Origin Private File System when available, IndexedDB fallback. Reading looks in both: which one
+ * a browser offers changes (Safari learned to write to the first one later on), and the audio must not vanish that day.
  * Keys are flat safe names; large audio lives here, project JSON lives in IndexedDB.
  */
 import { idb } from "./db";
@@ -22,15 +23,20 @@ class OpfsStore implements BlobStore {
   constructor(private dir: FileSystemDirectoryHandle) {}
   async put(key: string, data: Blob | ArrayBuffer): Promise<void> {
     const handle = await this.dir.getFileHandle(safeBlobKey(key), { create: true });
-    const w = await handle.createWritable();
-    await w.write(data);
-    await w.close();
+    try {
+      const w = await handle.createWritable();
+      await w.write(data);
+      await w.close();
+    } catch (e) { // asking for the file made an empty one: it must not pass for the audio
+      if (await handle.getFile().then((f) => !f.size, () => false)) await this.dir.removeEntry(safeBlobKey(key)).catch(() => {});
+      throw e;
+    }
   }
   async get(key: string): Promise<ArrayBuffer | null> {
     try {
       const handle = await this.dir.getFileHandle(safeBlobKey(key));
       const file = await handle.getFile();
-      return await file.arrayBuffer();
+      return file.size ? await file.arrayBuffer() : null; // empty = a write that never finished
     } catch {
       return null;
     }
@@ -64,23 +70,36 @@ class IdbBlobStore implements BlobStore {
   }
 }
 
+/** Writes go to `main`; what was once written to the other place is still found, listed and deleted. */
+export function bothStores(main: BlobStore, other: BlobStore): BlobStore {
+  return {
+    kind: main.kind,
+    put: (key, data) => main.put(key, data),
+    get: async (key) => (await main.get(key)) ?? (await other.get(key).catch(() => null)),
+    delete: async (key) => { await main.delete(key); await other.delete(key).catch(() => {}); },
+    keys: async () => [...new Set([...(await main.keys()), ...(await other.keys().catch(() => []))])],
+  };
+}
+
 let storePromise: Promise<BlobStore> | null = null;
 export function getBlobStore(): Promise<BlobStore> {
   if (!storePromise) {
     storePromise = (async () => {
+      let files: OpfsStore | null = null;
       try {
         if (typeof navigator !== "undefined" && navigator.storage?.getDirectory) {
           const root = await navigator.storage.getDirectory();
           const dir = await root.getDirectoryHandle("pulseforge-audio", { create: true });
+          files = new OpfsStore(dir);
           // probe write access
           const probe = await dir.getFileHandle("__probe", { create: true });
           const w = await probe.createWritable();
           await w.close();
           await dir.removeEntry("__probe");
-          return new OpfsStore(dir);
+          return bothStores(files, new IdbBlobStore());
         }
       } catch {}
-      return new IdbBlobStore();
+      return files ? bothStores(new IdbBlobStore(), files) : new IdbBlobStore();
     })();
   }
   return storePromise;

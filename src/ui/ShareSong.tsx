@@ -33,7 +33,7 @@ export function ShareSong({ onClose }: { onClose: () => void }) {
       <p className="small faint">Left out on purpose: session notes, marker comments, takes, AI prompts and file details.</p>
       <div className="row end">
         <button className={`btn ${link.tooLong ? "primary" : ""}`} onClick={async () => {
-          try { await exportPortable(project); toast("Portable project exported", "success"); } catch (e) { toast(errText(e), "error"); }
+          try { const note = await exportPortable(project); toast(`Portable project exported${note && `. ${note}`}`, "success"); } catch (e) { toast(errText(e), "error"); }
         }}>Save as a file (.pfproj)</button>
       </div>
     </Sheet>

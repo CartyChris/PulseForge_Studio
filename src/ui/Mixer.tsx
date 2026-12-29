@@ -2,6 +2,7 @@
  * sends, sidechain, buses, routing display, chain presets. */
 import { useEffect, useState } from "react";
 import { useStudio } from "../state/store";
+import { flowsInto } from "../state/commands";
 import type { MixerChannel } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import { addReturn, isReturn, setSend } from "../../shared/returns";
@@ -149,7 +150,7 @@ export function Mixer() {
                 <select className="sel" style={{ fontSize: 9, maxWidth: "100%" }} value={c.outputId ?? MASTER_ID} title="Output routing"
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => patchChannel(c.id, { outputId: e.target.value === MASTER_ID ? null : e.target.value })}>
-                  {project.mixer.channels.filter((x) => x.id !== c.id && x.kind !== "track").map((x) => (
+                  {project.mixer.channels.filter((x) => x.id !== c.id && x.kind !== "track" && (x.id === c.outputId || !flowsInto(project.mixer.channels, x.id, c.id))).map((x) => (
                     <option key={x.id} value={x.id}>→ {x.name}</option>
                   ))}
                 </select>

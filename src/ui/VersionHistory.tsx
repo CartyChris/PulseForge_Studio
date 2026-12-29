@@ -30,6 +30,7 @@ export async function restoreVersion(v: VersionMeta): Promise<void> {
   await keepVersion("before", `Before going back to ${v.label ? `"${v.label}"` : clock(v.at)}`);
   stopPreview();
   await ensureProjectAssetsLoaded(next);
+  if (useStudio.getState().project.id !== v.projectId) throw new Error("Another song was opened, so nothing was changed"); // its audio can take a while to load
   useStudio.getState().update(() => next);
   await keepVersion("saved", `Back to ${v.label ? `"${v.label}"` : clock(v.at)}`);
   const { selection, select, save } = useStudio.getState();

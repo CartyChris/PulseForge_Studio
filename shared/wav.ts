@@ -150,17 +150,17 @@ export function parseWavHeader(buffer: ArrayBuffer): WavInfo {
   while (off + 8 <= view.byteLength) {
     const id = str(off, 4);
     const size = view.getUint32(off + 4, true);
-    if (id === "fmt ") {
+    if (id === "fmt " && off + 24 <= view.byteLength) {
       channels = view.getUint16(off + 10, true);
       sampleRate = view.getUint32(off + 12, true);
       bitDepth = view.getUint16(off + 22, true);
     } else if (id === "data") {
-      dataSize = size;
+      dataSize = Math.min(size, view.byteLength - off - 8); // a cut-off file says more than it holds
     }
     off += 8 + size + (size % 2);
   }
-  if (!sampleRate || !channels) throw new Error("Malformed WAV: missing fmt chunk");
-  const frames = dataSize / (channels * (bitDepth / 8));
+  if (!sampleRate || !channels || ![8, 16, 24, 32, 64].includes(bitDepth)) throw new Error("Malformed WAV: missing fmt chunk");
+  const frames = Math.floor(dataSize / (channels * (bitDepth / 8)));
   return { sampleRate, channels, bitDepth, frames, durationSec: frames / sampleRate };
 }
 
