@@ -294,11 +294,12 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       const n = new Tone.StereoWidener(p.width ?? 0.7);
       if (!p.old) return simple(n, { width: at((x) => x.width) });
       // a song from before the mixer was stereo: only the middle ever got here, so there were no sides to turn up
-      const middle = new Tone.Gain(1);
+      const middle = new Tone.Gain(1), both = new Tone.Gain(1); // folded to one channel, then the same on both sides
       middle.channelCount = 1;
-      middle.channelCountMode = "explicit";
-      middle.connect(n);
-      return { input: middle, output: n, set: (k, v, time, ramp) => { if (k === "width") at(() => n.width)(0, v, time, ramp); }, dispose: () => { middle.dispose(); n.dispose(); } };
+      both.channelCount = 2;
+      middle.channelCountMode = both.channelCountMode = "explicit";
+      middle.chain(both, n);
+      return { input: middle, output: n, set: (k, v, time, ramp) => { if (k === "width") at(() => n.width)(0, v, time, ramp); }, dispose: () => { middle.dispose(); both.dispose(); n.dispose(); } };
     },
   },
   tremolo: {
