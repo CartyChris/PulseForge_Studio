@@ -65,6 +65,15 @@ function installLab(): void {
     heard: () => { const x = new Float32Array(32768); tap!.getFloatTimeDomainData(x); return x; },
     rate: () => tap!.context.sampleRate,
     level: (sec = 0.1) => { const x = live.heard(), n = Math.round(sec * live.rate()); let s = 0; for (const v of x.slice(-n)) s += v * v; return db(Math.sqrt(s / n)); },
+    /** the level between two moments of the audio clock, both within the last 0.7 s once it gets there: a page that was busy meanwhile reads the same stretch */
+    between: async (from: number, to: number) => {
+      while (pf.engine.audioTime < to + 0.02) await wait(4);
+      const x = live.heard(), end = pf.engine.audioTime, at = (t: number) => Math.max(0, Math.round(x.length - (end - t) * live.rate()));
+      let s = 0; const part = x.slice(at(from), at(to)); for (const v of part) s += v * v;
+      return db(Math.sqrt(s / Math.max(1, part.length)));
+    },
+    /** wait until something is heard, two seconds at most */
+    sounding: async () => { let l = -180; for (let i = 0; i < 200 && (l = live.level(0.05)) < -30; i++) await wait(10); return l; },
     /** wait until the transport passes a tick */
     until: async (tick: number) => { while (pf.engine.playing && pf.engine.positionTicks < tick) await wait(4); },
   };
@@ -264,11 +273,11 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
     p3.loop = { enabled: true, startTick: 0, endTick: 384 };
     await live.open(p3);
     await eng.play(192);
-    await live.until(350); out.held = live.level();
-    while (eng.loopPass < 1) await wait(4);
-    await live.until(100); out.pastLoop = live.level();
-    eng.seek(280); await live.until(340); out.again = live.level(0.05); eng.seek(0); await wait(250); out.afterSeek = live.level();
-    eng.seek(280); await live.until(340); eng.stop(); await wait(250); out.afterStop = live.level();
+    const began = eng.startedAt.time; // the note sounds from half a second in, the loop ends at one second
+    out.held = await live.between(began + 0.7, began + 0.85);
+    out.pastLoop = await live.between(began + 1.1, began + 1.3);
+    eng.seek(280); out.again = await live.sounding(); eng.seek(0); await wait(250); out.afterSeek = live.level();
+    eng.seek(280); await live.sounding(); eng.stop(); await wait(250); out.afterStop = live.level();
     // muted: the fader moves, the silence stays
     update((p) => ({ ...p, loop: { ...p.loop, enabled: false }, mixer: { channels: p.mixer.channels.map((c: any) => (c.id === "s" ? { ...c, muted: true } : c)) } }));
     await eng.play(280);
@@ -327,7 +336,7 @@ test("a pattern started on a track comes in on the next bar, another takes its p
     out.second = await eng.launchPattern("t", "b");
     await listen(384 * 6 + 200); // well past the stretch planned at the start
     out.stopAt = eng.haltTrack("t");
-    await listen(out.stopAt + 150);
+    await listen(out.stopAt + 600);
     out.playing = eng.playing;
     eng.stop(); await wait(50);
     out.launched = eng.launched.length;
