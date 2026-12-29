@@ -27,7 +27,7 @@ export function Knob({ desc, value, label, size, onChange, text, dest, linked, a
   const step = desc.step ? desc.step / (desc.max - desc.min) : 0.02;
   const link = armed && dest !== undefined;
   return (
-    <div className={`fg-knob ${size ?? ""} ${link ? "can-link" : ""}`} data-dest={dest}>
+    <div className={`fg-knob ${size ?? ""} ${link ? "can-link" : ""}`} data-dest={dest} data-param={desc.key}>
       <svg viewBox="0 0 48 48" role="slider" tabIndex={0} aria-label={label} aria-valuemin={desc.min} aria-valuemax={desc.max} aria-valuenow={value} aria-valuetext={shown}
         onPointerDown={(e) => {
           if (link) { onLink?.(dest); return; }

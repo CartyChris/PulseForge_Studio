@@ -132,8 +132,9 @@ test("the panel: sounds, wave, links and surprise work by mouse and by keyboard"
 for (const [width, height, level] of [[1440, 900, "expert"], [1024, 768, "intermediate"], [390, 844, "expert"], [390, 844, "beginner"]] as const) {
   test(`the panel at ${width} px, ${level}: nothing cut off, no errors`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await page.addInitScript(() => localStorage.setItem("pf_nav_custom", '{"instrument":"show"}')); // Beginner has to pin this page first
     const errors = await openForge(page, "forge-growl-beast", level);
-    await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().setTab("instrument")); // not in the Beginner rail by default
+    await goTo(page, "Instrument");
     await expect(page.getByTestId("forge")).toBeVisible();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${RESULTS}/screens/forge-${width}-${level}.png` });
