@@ -123,11 +123,13 @@ function applySlides(notes: NoteEvent[], slides: NoteEvent[]): void {
 
 /** `anyPass`: one pass that stands for all of them, its "1 of 4" hits marked instead of left out (pattern mode loops it) */
 function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList, anyPass = false) {
+  // chances go by place, not by id: a split clip, a copy of the song and a stem all land the same hits
+  const origin = clip.startTick - clip.offsetTicks;
   const rackSolo = project.channels.some((c) => c.soloed);
   const clipStart = clip.startTick, clipEnd = clip.startTick + clip.lengthTicks;
   const patternTicks = pattern.lengthSteps * TICKS_PER_STEP;
   const swing = pattern.swing || project.swing;
-  for (const channel of project.channels) {
+  for (const [row, channel] of project.channels.entries()) {
     if (!channelAudible(channel, rackSolo)) continue;
     const id = channel.id, steps = !!pattern.steps[id]?.length, drawn = pattern.notes[id]?.length ? notesIn(pattern, id, pattern.notes[id]!) : [];
     if (!steps && !drawn.length) continue;
@@ -144,7 +146,7 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
         if (h.roll && (base + h.tick < clipStart || base + h.tick >= clipEnd)) continue; // the rest of a roll is not piled up there
         out.drums.push({
           tick: Math.min(clipEnd - 1, Math.max(clipStart, base + h.tick)), durTicks: h.lengthTicks, channelId: id, velocity: h.velocity,
-          probability: h.probability, chance: `${clip.id}|${id}|${pass}|${h.step}`, pitch: h.pitch, pan: h.pan, ...(h.every ? { every: h.every } : {}),
+          probability: h.probability, chance: `${row}|${origin}|${pass}|${h.step}`, pitch: h.pitch, pan: h.pan, ...(h.every ? { every: h.every } : {}),
         });
       }
       for (const { note, start } of drawn) {
@@ -152,7 +154,7 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
         if (tick < clipStart || tick >= clipEnd) continue;
         (note.slide ? slides : notes).push({
           tick, durTicks: Math.min(note.lengthTicks, clipEnd - tick), channelId: id, pitch: note.pitch, velocity: note.velocity,
-          probability: note.probability, chance: `${clip.id}|${note.id}|${pass}|${start}`, pan: note.pan,
+          probability: note.probability, chance: `${row}|${origin}|${pass}|${start}|${note.pitch}`, pan: note.pan,
         });
       }
     }

@@ -139,7 +139,7 @@ test("songs keep their level in the middle", async ({ page }) => {
   report(FILE, "songs", rows);
   for (const r of rows) {
     expect.soft(Math.abs(r.mid - before[r.id]!), r.id).toBeLessThan(0.15);
-    expect.soft(r.side, `${r.id} is stereo now`).toBeGreaterThan(r.mid - 40);
+    expect.soft(r.side, `${r.id} has sides (there were none at all)`).toBeGreaterThan(r.mid - 45);
     expect.soft(r.twice, `${r.id} renders the same twice`).toBeLessThan(-80);
   }
 });

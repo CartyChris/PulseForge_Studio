@@ -189,7 +189,7 @@ class AudioEngine {
     if (!this._initialized) return;
     const transport = Tone.getTransport();
     // while an automated tempo runs, the schedule sets it: an edit must not throw it back
-    if (!(this.playing && this.tempo().changes.length) && transport.bpm.value !== project.bpm) transport.bpm.value = project.bpm;
+    if (!(this.playing && this.tempoMoves) && transport.bpm.value !== project.bpm) transport.bpm.value = project.bpm;
     transport.timeSignature = [project.timeSignature.num, project.timeSignature.den];
     this.applyLoopSettings();
     bufferResolverRef.current = (id) => this.getAssetBuffer(id);
@@ -204,7 +204,7 @@ class AudioEngine {
       this.rebuildGraph();
     } else if (prev && prev !== project) {
       applyLiveParams(this.graph, prev, project);
-      if (this.playing && !this.tempo().changes.length && (prev.bpm !== project.bpm || prev.timeSignature !== project.timeSignature)) syncToTransport(this.graph.mixer, project);
+      if (this.playing && !this.tempoMoves && (prev.bpm !== project.bpm || prev.timeSignature !== project.timeSignature)) syncToTransport(this.graph.mixer, project);
     }
     // and only a change in what would be heard needs a reschedule
     if (this.playing && this.currentEventSig() !== this.eventSig) this.debouncedReschedule();
@@ -214,6 +214,11 @@ class AudioEngine {
   private tempo(): TempoMap {
     const p = this.project;
     return !p || this.playMode === "pattern" ? { bpm: p?.bpm ?? 120, changes: [] } : tempoOf(p);
+  }
+
+  private get tempoMoves(): boolean {
+    const t = this.tempo();
+    return t.changes.length > 0 || t.bpm !== this.project?.bpm;
   }
 
   private currentEventSig(): string {
@@ -285,7 +290,7 @@ class AudioEngine {
   private scheduleAll(): void {
     if (!this.project || !this.graph) return;
     const patternId = this.playMode === "pattern"
-      ? (this.activePatternId ?? this.project.patterns[0]?.id)
+      ? (this.project.patterns.find((p) => p.id === this.activePatternId) ?? this.project.patterns[0])?.id // as planLoop picks it
       : undefined;
     const events = buildEventList(this.project, patternId ? { patternId } : undefined);
     this.warps = prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start

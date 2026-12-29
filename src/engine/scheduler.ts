@@ -256,7 +256,7 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
       at(next, () => { clear(next); plan(to); });
     }
   };
-  const aimTempo = (tick: number, time: number) => { if (tempo.changes.length) transport.bpm.setValueAtTime(bpmAt(tempo, tick), time); };
+  const aimTempo = (tick: number, time: number) => { transport.bpm.setValueAtTime(bpmAt(tempo, tick), time); };
   return {
     start(tick, time) {
       clear();
