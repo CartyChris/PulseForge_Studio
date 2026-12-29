@@ -174,7 +174,7 @@ export function encodeFlac(pcm: Int32Array[], opts: FlacOptions): Uint8Array {
 
     const window = n === BLOCK ? full : tukey(n);
     const chans = pcm.map((c) => Float64Array.from(c.subarray(from, from + n)));
-    let plans: Plan[], signals = chans, depth = chans.map(() => bps), assignment = channels - 1;
+    let plans: Plan[], signals: Float64Array[] = chans, depth: number[] = chans.map(() => bps), assignment = channels - 1;
     if (channels === 2) {
       const [l, r] = chans as [Float64Array, Float64Array];
       const side = l.map((v, i) => v - r[i]!), mid = l.map((v, i) => Math.floor((v + r[i]!) / 2));

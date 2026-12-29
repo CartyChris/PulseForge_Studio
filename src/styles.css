@@ -973,3 +973,34 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .statusbar > .brain-btn { display: inline-flex; max-width: 62vw; order: -1; }
 }
 .bk-sheet section:not(:has(.bk-row)):not(:has(p)) { display: none; } /* a group with nothing matching the search */
+
+/* ---------- Export window (src/ui/ExportDialog.tsx) ---------- */
+.export-win { width: min(640px, calc(100vw - 24px)); min-width: 0; outline: none; }
+.export-win fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.export-win fieldset:disabled { opacity: .55; }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ex-format { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; text-align: left; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--dim); font: inherit; font-size: 11.5px; line-height: 1.4; cursor: pointer; }
+.ex-format strong { font-size: 14px; color: var(--text); }
+.ex-format:hover { border-color: var(--line2); }
+.ex-format.on { border-color: var(--ember); background: var(--ember-soft); }
+.ex-format:focus-visible, .export-win summary:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.export-win details { border-top: 1px solid var(--line); padding-top: 10px; }
+.export-win summary { cursor: pointer; font-size: 12.5px; font-weight: 650; margin-bottom: 10px; overflow-wrap: anywhere; }
+.export-win summary .mono { margin-left: 8px; font-weight: 400; }
+.ex-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.ex-grid .field > input, .ex-grid .field > select, .export-win details > .field > input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ex-progress { display: grid; gap: 6px; margin-top: 10px; }
+.ex-progress progress { width: 100%; height: 6px; accent-color: var(--ember); }
+.ex-results { margin-top: 10px; }
+.ex-file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ex-loudness { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.ex-loudness th, .ex-loudness td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 400; }
+.ex-loudness thead th, .ex-loudness tbody th { color: var(--dim); }
+.ex-note { font-size: 12.5px; line-height: 1.5; margin: 8px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+.ex-note.bad { border-color: var(--red); }
+.ex-bad { color: var(--red); }
+@media (max-width: 560px) {
+  .ex-formats, .ex-grid { grid-template-columns: minmax(0, 1fr); }
+  .ex-format { padding: 9px 12px; }
+}

@@ -1,4 +1,6 @@
 /** WAV encode/decode — pure TypeScript, runs in browser and Node (tests). */
+import { concatBytes, type AudioTags } from "./audio-tags";
+import { quantizeAll, type Dither } from "./dither";
 
 export interface WavInfo {
   sampleRate: number;
@@ -10,64 +12,128 @@ export interface WavInfo {
 
 export type BitDepth = 16 | 24 | 32; // 32 = IEEE float
 
-export function encodeWav(channelData: Float32Array[], sampleRate: number, bitDepth: BitDepth = 16): ArrayBuffer {
+export interface WavExtras {
+  /** noise that hides rounding; 16 and 24-bit only */
+  dither?: Dither;
+  tags?: AudioTags;
+  /** song markers, in samples */
+  markers?: Array<{ name: string; sample: number }>;
+  /** the file is exactly this many beats: other DAWs then drop it in at their own tempo */
+  loop?: { beats: number; timeSignature?: { num: number; den: number } };
+}
+
+export function encodeWav(channelData: Float32Array[], sampleRate: number, bitDepth: BitDepth = 16, extras: WavExtras = {}): ArrayBuffer {
   const channels = channelData.length;
   if (channels < 1) throw new Error("encodeWav: no channels");
   const frames = channelData[0]!.length;
-  const bytesPerSample = bitDepth / 8;
-  const blockAlign = channels * bytesPerSample;
-  const dataSize = frames * blockAlign;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-  const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  const blockAlign = (channels * bitDepth) / 8, dataSize = frames * blockAlign;
+  const fmt = new DataView(new ArrayBuffer(16));
+  fmt.setUint16(0, bitDepth === 32 ? 3 : 1, true); // 3 = IEEE float
+  fmt.setUint16(2, channels, true);
+  fmt.setUint32(4, sampleRate, true);
+  fmt.setUint32(8, sampleRate * blockAlign, true);
+  fmt.setUint16(12, blockAlign, true);
+  fmt.setUint16(14, bitDepth, true);
+  const { before, after } = describe(extras);
+  const head = concatBytes([chunk("fmt ", new Uint8Array(fmt.buffer)), ...before]), tail = concatBytes(after), pad = dataSize % 2;
+  const size = 12 + head.length + 8 + dataSize + pad + tail.length;
+  if (size > 0xffffffff) throw new Error("That's over 4 GB, more than a WAV file can hold");
+  const buffer = new ArrayBuffer(size), bytes = new Uint8Array(buffer), view = new DataView(buffer);
+  bytes.set(ascii("RIFF"));
+  view.setUint32(4, size - 8, true);
+  bytes.set(ascii("WAVE"), 8);
+  bytes.set(head, 12);
+  let off = 12 + head.length;
+  bytes.set(ascii("data"), off);
+  view.setUint32(off + 4, dataSize, true);
+  off += 8;
+  bytes.set(tail, off + dataSize + pad);
 
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, bitDepth === 32 ? 3 : 1, true); // 3 = IEEE float
-  view.setUint16(22, channels, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * blockAlign, true);
-  view.setUint16(32, blockAlign, true);
-  view.setUint16(34, bitDepth, true);
-  writeStr(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  let off = 44;
-  for (let f = 0; f < frames; f++) {
-    for (let c = 0; c < channels; c++) {
-      const sample = Math.max(-1, Math.min(1, channelData[c]![f] ?? 0));
-      if (bitDepth === 16) {
-        view.setInt16(off, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-        off += 2;
-      } else if (bitDepth === 24) {
-        const v = Math.round(sample < 0 ? sample * 0x800000 : sample * 0x7fffff);
-        view.setUint8(off, v & 0xff);
-        view.setUint8(off + 1, (v >> 8) & 0xff);
-        view.setUint8(off + 2, (v >> 16) & 0xff);
-        off += 3;
-      } else {
-        view.setFloat32(off, sample, true);
-        off += 4;
-      }
-    }
+  if (bitDepth === 32) { // float keeps peaks over 0 dB: nothing is lost, and turning it down brings them back
+    for (let f = 0; f < frames; f++) for (let c = 0; c < channels; c++, off += 4) view.setFloat32(off, channelData[c]![f] ?? 0, true);
+    return buffer;
+  }
+  const pcm = quantizeAll(channelData, bitDepth, extras.dither ?? "off");
+  for (let f = 0; f < frames; f++) for (const ch of pcm) {
+    const v = ch[f]!;
+    bytes[off++] = v;
+    bytes[off++] = v >> 8;
+    if (bitDepth === 24) bytes[off++] = v >> 16;
   }
   return buffer;
 }
 
-/** Seamless loop: add everything after `loopSamples` (reverb/delay tail) back onto the start. */
-export function foldTail(channelData: Float32Array[], loopSamples: number): Float32Array[] {
-  return channelData.map((c) => {
-    const out = new Float32Array(loopSamples);
-    out.set(c.subarray(0, loopSamples));
-    for (let i = loopSamples; i < c.length; i++) { const j = (i - loopSamples) % loopSamples; out[j] = out[j]! + c[i]!; }
-    let peak = 0;
-    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]!));
-    if (peak > 0.98) for (let i = 0; i < out.length; i++) out[i] = out[i]! * (0.98 / peak);
-    return out;
+const ascii = (s: string) => Uint8Array.from([...s].map((c) => (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : 63)));
+const utf8 = (s: string) => new TextEncoder().encode(s);
+const chunk = (id: string, body: Uint8Array) => {
+  const out = new Uint8Array(8 + body.length + (body.length % 2));
+  out.set(ascii(id));
+  new DataView(out.buffer).setUint32(4, body.length, true);
+  out.set(body, 8);
+  return out;
+};
+const zeroEnded = (s: string) => concatBytes([utf8(s), new Uint8Array(1)]);
+
+/** The chunks that go before and after the audio. */
+function describe({ tags, markers, loop }: WavExtras): { before: Uint8Array[]; after: Uint8Array[] } {
+  const before: Uint8Array[] = [], after: Uint8Array[] = [];
+  if (tags) {
+    const about = [tags.title, tags.artist && `by ${tags.artist}`, tags.bpm && `${tags.bpm} BPM`, tags.key].filter(Boolean).join(", ");
+    const bext = new Uint8Array(602);
+    bext.set(ascii(about).subarray(0, 255));
+    bext.set(ascii("PulseForge Studio"), 256);
+    new DataView(bext.buffer).setUint16(346, 1, true); // version
+    before.push(chunk("bext", bext));
+    const info: Uint8Array[] = [ascii("INFO")];
+    const add = (id: string, v?: string) => { if (v) info.push(chunk(id, zeroEnded(v))); };
+    add("INAM", tags.title); add("IART", tags.artist); add("ICMT", [tags.bpm && `${tags.bpm} BPM`, tags.key].filter(Boolean).join(", ")); add("ISFT", "PulseForge Studio");
+    after.push(chunk("LIST", concatBytes(info)));
+  }
+  if (loop && tags?.bpm) {
+    const acid = new DataView(new ArrayBuffer(24)), root = rootNote(tags.key);
+    acid.setUint32(0, 4 | (root === null ? 0 : 2), true); // may be stretched; root note known
+    acid.setUint16(4, root ?? 60, true);
+    acid.setUint16(6, 0x8000, true);
+    acid.setUint32(12, Math.max(1, Math.round(loop.beats)), true);
+    acid.setUint16(16, loop.timeSignature?.den ?? 4, true);
+    acid.setUint16(18, loop.timeSignature?.num ?? 4, true);
+    acid.setFloat32(20, tags.bpm, true);
+    before.push(chunk("acid", new Uint8Array(acid.buffer)));
+  }
+  if (markers?.length) {
+    const cue = new DataView(new ArrayBuffer(4 + markers.length * 24)), names: Uint8Array[] = [ascii("adtl")];
+    cue.setUint32(0, markers.length, true);
+    markers.forEach((m, i) => {
+      const at = 4 + i * 24;
+      cue.setUint32(at, i + 1, true);
+      cue.setUint32(at + 4, m.sample, true);
+      new Uint8Array(cue.buffer).set(ascii("data"), at + 8);
+      cue.setUint32(at + 20, m.sample, true);
+      names.push(chunk("labl", concatBytes([new Uint8Array(Uint32Array.of(i + 1).buffer), zeroEnded(m.name)])));
+    });
+    after.push(chunk("cue ", new Uint8Array(cue.buffer)), chunk("LIST", concatBytes(names)));
+  }
+  return { before, after };
+}
+
+/** "F# minor" -> 66 (the octave above middle C, where samplers expect it). */
+function rootNote(key?: string): number | null {
+  const m = /^([A-G])([#b]?)/.exec(key ?? "");
+  return m ? 60 + ((({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]!] ?? 0) + (m[2] === "#" ? 1 : m[2] === "b" ? 11 : 0)) % 12) : null;
+}
+
+/** Seamless loop: add everything after `loopSamples` (reverb/delay tail) back onto the start.
+ *  Too loud after that? Both sides come down together (`keepUnder` = 0 leaves the level alone). */
+export function foldTail(channelData: Float32Array[], loopSamples: number, keepUnder = 0.98): Float32Array[] {
+  const out = channelData.map((c) => {
+    const o = new Float32Array(loopSamples);
+    o.set(c.subarray(0, loopSamples));
+    for (let i = loopSamples; i < c.length; i++) { const j = (i - loopSamples) % loopSamples; o[j] = o[j]! + c[i]!; }
+    return o;
   });
+  const peak = peakLevel(out);
+  if (keepUnder && peak > keepUnder) for (const o of out) for (let i = 0; i < o.length; i++) o[i] = o[i]! * (keepUnder / peak);
+  return out;
 }
 
 export function parseWavHeader(buffer: ArrayBuffer): WavInfo {

@@ -4,6 +4,7 @@
  * loop's tempo, clearly labeled as estimates in the UI.
  */
 import { mulberry32, biquad } from "./dsp";
+import { measureLoudness } from "../../shared/loudness";
 
 /** Min/max peak pairs for waveform drawing. */
 export function computePeaks(data: Float32Array, buckets: number): Float32Array {

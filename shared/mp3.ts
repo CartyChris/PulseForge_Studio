@@ -120,11 +120,11 @@ function blockTypes(data: Float32Array[], granules: number): Uint8Array {
     let p1 = 0, p2 = 0;
     for (let j = 0; j * STEP < x.length; j++) {
       let e = 0;
-      for (let i = j * STEP; i < Math.min(x.length, (j + 1) * STEP); i++) { const v = x[i]!, d = v - 1.5 * p1 + 0.6 * p2; p2 = p1; p1 = v; e += d * d; }
+      for (let i = j * STEP; i < Math.min(x.length, (j + 1) * STEP); i++) { const v = x[i]!, d = v - 2 * p1 + p2; p2 = p1; p1 = v; e += d * d; }
       e /= STEP;
       let ref = 0;
       for (let k = 0; k < 12; k++) ref += recent[k]!;
-      if (e > 1e-7 && e > (ref / 12) * 7) {
+      if (e > 1e-7 && e > (ref / 12) * 10) {
         const slot = (LEAD + j * STEP + 225) / 32, half = Math.floor(slot / 18), s = slot % 18;
         if (s < 12 && half < granules) types[half] = 2;
         if (s >= 6 && half + 1 < granules) types[half + 1] = 2;
@@ -183,7 +183,7 @@ class Masking {
       for (let i = a; i < z; i++) { sum += p[i]!; logs += Math.log(p[i]!); }
       const flat = 10 * Math.log10(Math.exp(logs / (z - a)) / (sum / (z - a)));
       const tonal = Math.max(0, Math.min(1, (-flat - 3) / 10)); // noise hides noise well, a clean tone hides little
-      masker[b] = e * 10 ** (-(tonal * 18 + (1 - tonal) * 6) / 10);
+      masker[b] = e * 10 ** (-(tonal * 18 + (1 - tonal) * 8) / 10);
     }
     for (let b = 0; b < count; b++) {
       let t = 0;
@@ -258,7 +258,7 @@ interface Coded {
 
 const POW43 = new Float64Array(8210);
 for (let i = 0; i < POW43.length; i++) POW43[i] = i ** (4 / 3);
-const BIAS = 0.4054;
+const BIAS = 0.38;
 /** Rounds x^(3/4)/step^(3/4); gains are offset by 210 as in the stream. */
 const INV34 = new Float64Array(400), STEP = new Float64Array(400);
 for (let g = 0; g < 400; g++) { STEP[g] = 2 ** ((g - 60 - 210) / 4); INV34[g] = STEP[g]! ** -0.75; }
@@ -295,7 +295,7 @@ class Quantizer {
 
     // per band: the coarsest step whose noise stays hidden, and the step where the band disappears
     const want = new Int32Array(bands), gone = new Int32Array(bands);
-    const floor = Math.ceil(214 + 4 * Math.log2(loudest / POW43[8190]!)); // values above 8191 can't be stored; scale factors round down by up to 3
+    const floor = Math.ceil(214 + 4 * Math.log2(loudest / POW43[8190]!)); // values above 8191 can't be stored
     for (let b = 0; b < bands; b++) {
       const lo = edge[b]!, hi = edge[b + 1]!;
       let max = 0, roots = 0;
@@ -309,7 +309,7 @@ class Quantizer {
       want[b] = g;
     }
 
-    const fits = (ease: number) => { this.shape(c, want, gone, edge, ease, floor); return this.count(c, edge, false) <= budget; };
+    const fits = (ease: number, finer = 0, thorough = false) => { this.shape(c, want, gone, edge, ease, floor, finer); return this.count(c, edge, thorough) <= budget; };
     let ease = this.lastEase;
     if (fits(ease)) {
       let jump = 1;
@@ -322,17 +322,20 @@ class Quantizer {
       while (jump > 1) { jump >>= 1; if (fits(ease - jump)) ease -= jump; }
     }
     this.lastEase = Math.max(-60, Math.min(80, ease));
-    this.shape(c, want, gone, edge, ease, floor);
-    this.count(c, edge, true);
+    // that search guessed how to split the Huffman regions; a proper split leaves bits over: spend them, low bands first
+    while (ease > -120 && fits(ease - 1, 0, true)) ease--;
+    let finer = 0;
+    for (let jump = 16; jump; jump >>= 1) if (finer + jump < bands && fits(ease, finer + jump, true)) finer += jump;
+    fits(ease, finer, true);
     return c;
   }
 
   /** Turn wanted steps into the stream's global gain, window gains and scale factors, then quantize. */
-  private shape(c: Coded, want: Int32Array, gone: Int32Array, edge: Int32Array, ease: number, floor: number): void {
+  private shape(c: Coded, want: Int32Array, gone: Int32Array, edge: Int32Array, ease: number, floor: number, finer: number): void {
     const { x34 } = this, q = c.q, isShort = c.type === 2, bands = want.length, group = isShort ? 3 : 1, tail = bands - group;
     const w = new Int32Array(bands);
     let top = -1000;
-    for (let b = 0; b < bands; b++) { w[b] = gone[b]! < 0 ? -1000 : Math.max(floor, Math.min(gone[b]!, want[b]! + ease)); if (w[b]! > top) top = w[b]!; }
+    for (let b = 0; b < bands; b++) { w[b] = gone[b]! < 0 ? -1000 : Math.max(floor, Math.min(gone[b]!, want[b]! + ease - (b < finer ? 1 : 0))); if (w[b]! > top) top = w[b]!; }
     const per = [-1000, -1000, -1000];
     if (isShort) for (let b = 0; b < bands; b++) per[b % 3] = Math.max(per[b % 3]!, w[b]!);
     const limit = (b: number) => (b >= tail ? 0 : Math.floor(b / group) < (isShort ? 6 : 11) ? 15 : 7);
@@ -347,7 +350,7 @@ class Quantizer {
       for (let b = tail; b < bands; b++) short = Math.max(short, under(b) - this.topSlack); // the top band has no scale factor of its own
       if (short > 0 && gain > floor) { gain = Math.max(floor, gain - short); continue; }
       const unit = c.scale ? 4 : 2;
-      for (let b = 0; b < bands; b++) c.sf[b] = b < tail ? Math.max(0, Math.min(limit(b), Math.ceil(under(b) / unit))) : 0;
+      for (let b = 0; b < bands; b++) c.sf[b] = b < tail ? Math.max(0, Math.min(limit(b), Math.floor(under(b) / unit))) : 0;
       break;
     }
     c.gain = gain;
@@ -516,7 +519,7 @@ export function encodeMp3(data: Float32Array[], opts: Mp3Options): Uint8Array {
         } else {
           maskLong.measure(x, 0, energy, limit);
           const prev = previous[c]!;
-          for (let b = 0; b < 22; b++) { const now = limit[b]!; limit[b] = Math.max(long.quiet[b]!, Math.min(now, prev[b]! * 4)); prev[b] = now; } // don't let a new sound excuse noise that starts before it
+          for (let b = 0; b < 22; b++) { const now = limit[b]!; limit[b] = Math.max(long.quiet[b]!, Math.min(now, prev[b]! * 2)); prev[b] = now; } // don't let a new sound excuse noise that starts before it
         }
         return { energy, limit };
       });
@@ -549,7 +552,7 @@ export function encodeMp3(data: Float32Array[], opts: Mp3Options): Uint8Array {
       usualDemand = usualDemand ? usualDemand * 0.98 + sum * 0.02 : sum;
       const even = total / 2;
       const have = reservoir + total - spent - (g ? 0 : total / 2); // the most this granule may take
-      let want = Math.max(0.6, Math.min(2.2, sum / usualDemand)) * (total / 2);
+      let want = Math.max(0.85, Math.min(2.2, sum / usualDemand)) * (total / 2);
       if (want > even) want = Math.min(want, even + (have - even) * 0.6);
       want = Math.max(want, have - reservoirMax); // a full reservoir can't save more
       want = Math.floor(Math.min(want, have));

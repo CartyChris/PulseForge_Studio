@@ -9,7 +9,6 @@ import { goTo, openStudio, report, RESULTS, unknownOffenders } from "./helpers";
  *  every run; whoever fixes one removes its line, and from then on it is enforced. */
 export const KNOWN_ISSUES: Record<string, string> = {
   "escape/settings": "Settings listens for Esc, but the global shortcut's own Esc handling (src/keyboard.ts) changes the store first; that re-renders the window, which re-adds its listener (src/ui/Settings.tsx, the effect on onClose) in the middle of the key press",
-  "escape/export": "the Export window has no Esc handling at all (src/ui/ProjectMenu.tsx, ExportDialog), though Help says Esc closes",
 };
 
 const RAIL: Record<string, string> = {
