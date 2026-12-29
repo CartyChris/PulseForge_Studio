@@ -352,6 +352,11 @@ test("using them: draw an EQ, sync a delay, reorder, copy a chain, keep it, comp
   await goTo(page, "Mix");
   const chan = (id: string) => page.evaluate((k) => (window as any).__pulseforge.useStudio.getState().project.mixer.channels.find((c: any) => c.id === k), id);
   const undoDepth = () => page.evaluate(() => (window as any).__pulseforge.useStudio.getState().undoStack.length);
+  const escape = async () => {
+    const focus = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120));
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".modal"), `Esc closes the editor (focus was on ${focus})`).toHaveCount(0);
+  };
   const add = page.getByLabel("Add an effect to Keys");
   await add.selectOption("eq8");
   await add.selectOption("delay");
@@ -374,13 +379,16 @@ test("using them: draw an EQ, sync a delay, reorder, copy a chain, keep it, comp
   p = (await chan("keys")).effects[0].params;
   expect(p.b4freq).toBe(1200);
   await expect(page.locator(".eq-num i")).toContainText("D6");
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().dispatch({ type: "setEffectParameter", mixerChannelId: "keys", effectId: (window as any).__pulseforge.useStudio.getState().project.mixer.channels.find((c: any) => c.id === "keys").effects[0].id, param: "b4freq", value: 1234.5 }));
+  await page.getByLabel("Band frequency (Hz)").click(); await page.getByLabel("Band Q").click(); // looking is not typing
+  expect((await chan("keys")).effects[0].params.b4freq).toBe(1234.5);
   const moved = (await page.locator('[data-band="3"] .dot').boundingBox())!;
   await page.mouse.dblclick(moved.x + moved.width / 2, moved.y + moved.height / 2);
   expect((await chan("keys")).effects[0].params.b4gain).toBe(0);
   const graph = (await page.locator(".eq-graph").boundingBox())!;
   await page.mouse.dblclick(graph.x + graph.width * 0.62, graph.y + 30);
   expect(Object.entries((await chan("keys")).effects[0].params).some(([k, v]) => /gain$/.test(k) && (v as number) > 10)).toBe(true);
-  await page.keyboard.press("Escape");
+  await escape();
 
   // delay: free, then back on the beat
   await page.locator(".fx-name", { hasText: "Delay" }).click();
@@ -389,7 +397,16 @@ test("using them: draw an EQ, sync a delay, reorder, copy a chain, keep it, comp
   await page.getByRole("button", { name: "sec", exact: true }).click();
   expect((await chan("keys")).effects[1]).toMatchObject({ params: { time: 0.5 } });
   expect((await chan("keys")).effects[1].sync).toBeUndefined();
-  await page.keyboard.press("Escape");
+  await escape();
+
+  // Esc with the cursor in a number box: drops what was typed first, then closes the window
+  await page.locator(".fx-name", { hasText: "Delay" }).click();
+  const box = page.getByLabel("Feedback value");
+  await box.fill("0.9"); await page.keyboard.press("Escape");
+  await expect(page.locator(".modal")).toHaveCount(1);
+  expect((await chan("keys")).effects[1].params.feedback).toBeUndefined();
+  await box.click();
+  await escape();
 
   // order: drag the delay above the EQ, then back with the menu
   const chips = page.locator(".strip:not(.master) .fx-chip");

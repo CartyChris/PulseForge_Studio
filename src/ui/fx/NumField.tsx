@@ -7,14 +7,16 @@ export function NumField({ value, min, max, step = 0.1, show, label, onChange, c
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const put = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v * 1000) / 1000)));
-  const keep = () => { const v = draft === null ? null : parseNumber(draft); if (v !== null) put(v); setDraft(null); };
+  const typed = draft !== null && draft !== show(value); // only looked at: the shown number is rounded, so writing it back would change it
+  const keep = () => { const v = typed ? parseNumber(draft) : null; if (v !== null) put(v); setDraft(null); };
   return (
     <input className={`num-field ${className}`} type="text" inputMode="text" aria-label={label} title={`${label}: click to type a value`} value={draft ?? show(value)}
-      onClick={(e) => e.stopPropagation()} onFocus={(e) => { setDraft(show(value)); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+      onClick={(e) => e.stopPropagation()} onFocus={(e) => { setDraft(show(value)); const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
       onChange={(e) => setDraft(e.target.value)} onBlur={keep}
       onKeyDown={(e) => {
+        if (e.key === "Escape" && !typed) return; // nothing typed: Esc is for the window around it
         e.stopPropagation();
-        if (e.key === "Enter") { keep(); e.currentTarget.blur(); }
+        if (e.key === "Enter") e.currentTarget.blur();
         else if (e.key === "Escape") { setDraft(null); const el = e.currentTarget; requestAnimationFrame(() => el.blur()); }
         else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); put(value + (e.key === "ArrowUp" ? step : -step)); setDraft(null); }
       }} />
