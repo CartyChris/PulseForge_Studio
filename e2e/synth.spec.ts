@@ -89,7 +89,7 @@ test("every engine: a held note sounds until let go, then stops; stop is quick a
   for (const r of rows) {
     expect.soft(r.early, `${r.id} speaks`).toBeGreaterThan(-45);
     if (!["pluck", "string", "fm", "piano", "epiano"].includes(r.id)) expect.soft(r.held, `${r.id} still sounding at 1 s`).toBeGreaterThan(-45);
-    expect.soft(Math.abs(r.reuse), `${r.id} third note as loud as a first`).toBeLessThan(1);
+    expect.soft(Math.abs(r.reuse), `${r.id} third note as loud as a first`).toBeLessThan(2.5); // a stacked old note adds 6 dB; a chorus idling before its first note moves it by 1.5
     expect.soft(r.after, `${r.id} silent after release`).toBeLessThan(-70);
     expect.soft(r.stopped, `${r.id} silenced by releaseAll`).toBeLessThan(-60);
     expect.soft(r.click, `${r.id} stops without a click`).toBeLessThan(1.6);
@@ -106,6 +106,7 @@ test("no dead knobs: every control of every engine changes the sound while it pl
     // what has to be on for the others to matter
     const on: Record<string, number> = { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5 };
     for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-"))) {
+      let was: any = null, wasFor = "";
       for (const d of e.params) {
         if (d.key === "voices") continue; // a limit, not a sound
         const base = Object.fromEntries(e.params.filter((q: any) => q.key in on).map((q: any) => [q.key, on[q.key]]));
@@ -115,17 +116,19 @@ test("no dead knobs: every control of every engine changes the sound while it pl
         const to = Math.abs(d.max - from) > Math.abs(from - d.min) ? d.max : d.min;
         const play = (set: object | null) => S.render(S.synth(e.id, base), [
           [0, (i: any) => { i.attack(48, 0, 0.8); }],
-          [0.25, (i: any) => { if (set) i.set(set); }],
-          [0.4, (i: any, t: number) => i.attack(55, t, 0.8)],
-          [0.55, (i: any, t: number) => { i.release(48, t); i.release(55, t); }],
-          [0.9, (i: any, t: number) => i.triggerAttackRelease(52, 0.3, t, 0.8)],
-        ], 1.4);
-        const was = await play(null), now = await play({ [d.key]: to });
+          [0.15, (i: any) => { if (set) i.set(set); }],
+          [0.25, (i: any, t: number) => i.attack(55, t, 0.8)],
+          [0.35, (i: any, t: number) => { i.release(48, t); i.release(55, t); }],
+          [0.65, (i: any, t: number) => i.triggerAttackRelease(52, 0.2, t, 0.8)],
+        ], 0.95);
+        const same = JSON.stringify(base);
+        if (same !== wasFor) { was = await play(null); wasFor = same; }
+        const now = await play({ [d.key]: to });
         // the 20 ms where it matters most, against the level of the whole
         let part = 0, diff = 0, sum = 0, before = 0;
         for (let i = 0; i < was.length; i++) {
           const q = (was[i] - now[i]) ** 2;
-          if (i < 0.24 * S.RATE) before += q;
+          if (i < 0.14 * S.RATE) before += q;
           part += q; sum += (was[i] ** 2 * 882) / was.length;
           if (i % 882 === 881) { diff = Math.max(diff, part); part = 0; }
         }
@@ -269,6 +272,20 @@ test("Instrument page: knobs act on the playing sound with no rebuild, the envel
   await page.locator(".snd-group .knob-row", { hasText: "Filter Cutoff" }).locator("label").dblclick();
   expect((await state()).params.cutoff).toBe(4000);
   await page.evaluate(() => (window as any).__pulseforge.engine.stop());
+
+  // held by hand on the real output, not in a render
+  const byHand = (what: "attack" | "release") => page.evaluate((w) => {
+    const pf = (window as any).__pulseforge, id = pf.useStudio.getState().selection.channelId;
+    pf.engine.graph.instruments.get(id)[w](45, pf.Tone.now(), 0.8);
+  }, what);
+  const level = () => page.evaluate(() => (window as any).__pulseforge.engine.status().masterRmsDb);
+  for (let again = 0; again < 2; again++) {
+    await byHand("attack");
+    await page.waitForTimeout(500);
+    expect(await level()).toBeGreaterThan(-40);
+    await byHand("release");
+    await expect.poll(level, { timeout: 5000 }).toBeLessThan(-70);
+  }
 
   const box = (await page.locator('.env-dot[data-dot="decay"]').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
