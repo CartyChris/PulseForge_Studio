@@ -108,6 +108,11 @@ export function drawRoll(canvas: HTMLCanvasElement, s: Scene): number {
     if (sel !== pass) continue;
     const x = X(n.startTick), y = Y(rowOf(n.pitch)) + 1, w = Math.max(4, n.lengthTicks * v.pxPerTick - 1);
     const base: [number, number, number] = sel ? SELECTED : th.accentRgb;
+    if (!rich && !sel && !n.muted && !n.slide) { // a wall of notes: plain bars, a fraction of the work
+      ctx.fillStyle = rgba(base, 0.42 + n.velocity * 0.58 * (0.45 + 0.55 * n.probability));
+      ctx.fillRect(x, y, w, h);
+      continue;
+    }
     ctx.beginPath();
     ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, Math.min(3, h / 3));
     if (n.muted) {
