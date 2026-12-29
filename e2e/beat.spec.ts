@@ -99,8 +99,10 @@ test("the graph draws values across steps in one undo step", async ({ page }) =>
   await write(page, "c0", [0, 4, 8, 12]);
   const slots = page.locator(".lane-slot");
   const box = async (i: number) => (await slots.nth(i).boundingBox())!;
+  /** where a slot is once it has stopped moving */
+  const still = async (i: number) => { for (let was = await box(i); ;) { await page.waitForTimeout(50); const now = await box(i); if (now.x === was.x && now.y === was.y) return now; was = now; } };
   const draw = async (from: number, y0: number, to: number, y1: number) => {
-    const a = await box(from), b = await box(to);
+    const a = await still(from), b = await box(to);
     await page.mouse.move(a.x + a.width / 2, a.y + a.height * (1 - y0));
     await page.mouse.down();
     await page.mouse.move(b.x + b.width / 2, b.y + b.height * (1 - y1), { steps: 6 });
@@ -114,7 +116,9 @@ test("the graph draws values across steps in one undo step", async ({ page }) =>
   expect(await undos(page)).toBe(before + 1);
   await undo(page);
   expect((await steps(page)).map((s) => s.velocity)).toEqual([0.8, 0.8, 0.8, 0.8]);
-  await page.getByRole("radio", { name: "Roll", exact: true }).click();
+  const roll = page.getByRole("radio", { name: "Roll", exact: true });
+  await roll.click();
+  await expect(roll).toBeChecked(); // the graph shows rolls now
   await draw(4, 0.4, 4, 0.45);
   expect((await steps(page)).map((s) => s.ratchet)).toEqual([undefined, 3, undefined, undefined]);
   // the graph stands exactly under the grid

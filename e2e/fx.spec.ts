@@ -120,14 +120,17 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
     an.fftSize = 128;
     slot().output.output.connect(an);
     const buf = new Float32Array(128);
+    // at least this long, and on a slow machine until there are enough readings to judge by
     const look = async (ms: number) => {
       let right = 0, wrong = 0;
-      const until = performance.now() + ms;
-      while (performance.now() < until) {
+      const from = performance.now(), more = () => { const t = performance.now() - from; return t < ms || (right + wrong < 20 && t < 15_000); };
+      while (more()) {
         await wait(7);
+        const before = raw.currentTime;
         an.getFloatTimeDomainData(buf);
-        const lag = 0.05 + 64 / raw.sampleRate; // the transport reads ahead of what is sounding
+        const lag = pf.engine.lookAhead + 64 / raw.sampleRate; // the transport reads ahead of what is sounding
         const tick = pf.engine.positionTicks - (lag * st().project.bpm * 96) / 60;
+        if (raw.currentTime - before > 0.01) continue; // the page was held up between hearing and reading the position
         const beat = ((((tick % 288) + 288) % 288) % 96) / 96;
         if (beat < 0.08 || beat > 0.92 || Math.abs(beat - 0.5) < 0.08) continue; // too near an edge to call
         if (Math.abs(buf[64]! / 0.25 - (beat < 0.5 ? 1 : 0)) < 0.1) right++; else wrong++;
@@ -141,6 +144,13 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
     pf.engine.seek(130);
     await wait(150);
     out.seek = await look(3000);
+    // the page hangs for a moment just as the shape is being started: it comes in late, but on the beat
+    const make = raw.createBufferSource, hang = () => { const end = performance.now() + 200; while (performance.now() < end); raw.createBufferSource = make; return make.call(raw); };
+    raw.createBufferSource = hang;
+    pf.engine.seek(40);
+    const hung = raw.createBufferSource !== hang;
+    await wait(150);
+    out.busy = await look(3000);
     st().update((q: any) => ({ ...q, bpm: 97 }));
     await wait(150);
     out.tempo = await look(3000);
@@ -155,13 +165,14 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
     pf.engine.stop();
     await wait(200);
     an.getFloatTimeDomainData(buf);
-    return { out, off, stopped: buf[64]! / 0.25, rebuilds };
+    return { out, off, stopped: buf[64]! / 0.25, rebuilds, hung };
   });
   report(FILE, "shaper live", r);
   for (const [when, n] of Object.entries(r.out)) {
     expect(n.right, when).toBeGreaterThan(8);
     expect(n.wrong / (n.right + n.wrong), `off the beat after ${when}`).toBeLessThan(0.06);
   }
+  expect(r.hung).toBe(true);
   expect(r.off).toBeCloseTo(1, 1);
   expect(r.stopped).toBeCloseTo(1, 1);
 });

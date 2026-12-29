@@ -40,6 +40,15 @@ response might try to do. Everything below maps to a mitigation in code.
 - **Filenames** are sanitized to a flat safe charset before touching OPFS/IndexedDB.
 - **Size & MIME limits** on imports and on backend request bodies; request timeouts
   and job cancellation (AbortController) on all provider calls.
+- **Song links** (`#song=…`) can be written by anyone, so one is treated like a stranger's file: the code is capped at
+  80,000 characters and the unpacked song at 4 MB (checked while unpacking), it must be a valid project of a sane
+  length, colours and names are cleaned, and every knob is pulled back into its own range. Nothing opens by itself: a
+  card lets you listen, open it as a new song or close it, and the song you had open is saved first.
+- **What a song link carries**: notes, sounds, clips and mix. Your audio, session notes, marker comments, takes, AI
+  prompts and file details stay behind, and nothing is uploaded: the song is in the address itself, after the `#`,
+  which browsers don't send to the server. Anyone who has the link has the song.
+- **Projects and backups** are checked against the project format on the way in; a song that can't be read is left out
+  of the restore, and never replaces a good one.
 - **Pack downloads** happen only on explicit user action, with a size cap, and the
   bytes are handed to the same inspected-import path.
 
@@ -51,6 +60,10 @@ response might try to do. Everything below maps to a mitigation in code.
   use a cloud analysis/generation feature.
 - The backend binds `127.0.0.1` by default. `PF_HOST=0.0.0.0` (LAN/phone use) is
   opt-in and logged loudly at startup.
+
+- **MIDI**: asked for only when you turn it on, without access to system-exclusive messages. The Mac app allows its own
+  page to record audio (not video), use MIDI, write to the backup folder you picked, copy to the clipboard and go
+  full screen, and nothing else. Links to other sites open in your browser.
 
 ## Rate limiting & DoS hygiene
 

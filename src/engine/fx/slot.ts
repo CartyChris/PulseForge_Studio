@@ -7,9 +7,9 @@ import * as Tone from "tone";
 import type { EffectInstance, Project } from "../../../shared/project";
 import { secondsToTicks, ticksPerBar } from "../../../shared/time";
 import { EFFECT_DEFS, type EffectNode, type FxClock } from "../effects";
-import { effectiveParams } from "./notes";
+import { effectiveParams, SYNC_PARAM } from "./notes";
 import { latencyOf } from "./latency";
-import { glide } from "./glide";
+import { ECHO_GLIDE, glide } from "./glide";
 
 const FADE = 0.02;
 
@@ -37,6 +37,7 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
     try { return fn(); } finally { Tone.setContext(current); }
   };
   const defaults = defaultsOf(first);
+  /** `bpm`: the tempo a synced time or speed is set to, which an automated tempo moves away from the song's own */
   let fx = first, bpm = firstBpm;
   let clock: FxClock | null = null;
   let node: EffectNode | null = null;
@@ -87,9 +88,9 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
     input, output,
     set: (key, value, time, ramp) => here(() => set(key, value, time, ramp)),
     update: (was, now, wasBpm, nextBpm) => here(() => {
-      const before = effectiveParams(was, defaults, wasBpm);
+      const before = effectiveParams(was, defaults, bpm);
       fx = now;
-      bpm = nextBpm;
+      if (bpm === wasBpm) bpm = nextBpm;
       if (now.enabled && !node) build();
       else if (now.enabled) {
         if (retire) { clearTimeout(retire); retire = null; }
@@ -99,7 +100,15 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
       if (was.enabled !== now.enabled || was.mix !== now.mix) level();
       if (was.enabled && !now.enabled && !retire) retire = setTimeout(() => here(unbuild), 250); // after the fade, stop paying for it
     }),
-    sync: (next) => here(() => { clock = next; node?.sync?.(next); }),
+    sync: (next) => here(() => {
+      clock = next;
+      node?.sync?.(next);
+      if (next.bpm === bpm) return;
+      const before = effectiveParams(fx, defaults, bpm), key = SYNC_PARAM[fx.type];
+      bpm = next.bpm;
+      const now = effectiveParams(fx, defaults, bpm);
+      if (key && now[key] !== before[key]) set(key, now[key]!, next.time, key === "time" ? ECHO_GLIDE : FADE);
+    }),
     taps: () => {
       if (!analysers) {
         const raw = ctx.rawContext as unknown as AudioContext;

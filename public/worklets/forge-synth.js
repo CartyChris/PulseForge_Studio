@@ -275,7 +275,7 @@
       getTable(0, true); // the sub reads its shapes from Analog
     }
 
-    /** Events: {t:"on",frame,id,midi,vel,pan} {t:"off",frame,id|midi} {t:"glide",frame,id,midi,dur} {t:"bend"|"wheel"|"press",frame,x} {t:"set",frame,p} {t:"panic",frame} */
+    /** Events: {t:"on",frame,id,midi,vel,pan} {t:"off",frame,id|midi} {t:"glide",frame,id,midi,dur} {t:"bend"|"wheel"|"press",frame,x} {t:"set",frame,p} {t:"tempo",frame,x} {t:"panic",frame} */
     push(ev) {
       if (!Number.isFinite(ev.frame)) ev.frame = this.frame;
       if (ev.t === "off" && this.v[I.mode] === 2) ev.frame += Math.round(this.sr * 0.002); // notes drawn end to end still tie
@@ -308,6 +308,7 @@
       else if (e.t === "wheel") this.wheelTo = clamp(e.x, 0, 1);
       else if (e.t === "press") this.pressTo = clamp(e.x, 0, 1);
       else if (e.t === "set") this.setParams(e.p);
+      else if (e.t === "tempo") { if (e.x > 0) this.bpm = e.x; }
       else if (e.t === "panic") { this.stack.length = 0; for (const v of this.voices) if (v.active) this.release(v); }
     }
 

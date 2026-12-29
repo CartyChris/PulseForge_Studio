@@ -10,6 +10,9 @@ export function glide(param: Settable | Tone.Param<any>, value: number, time?: n
   (param as Settable).linearRampTo(value, Math.max(0.005, ramp), time);
 }
 
+/** An echo's time moves this slowly when the tempo does: faster, and what is already in the line audibly squeaks. */
+export const ECHO_GLIDE = 0.25;
+
 /** Setter for one AudioParam of an effect: jumps when a person turns the knob, ramps when automation does. */
 export const at = <N>(get: (n: N) => Settable, conv: (v: number) => number = (v) => v) => (n: N, v: number, time?: number, ramp?: number): void => {
   if (time === undefined) get(n).value = conv(v); else glide(get(n), conv(v), time, ramp);

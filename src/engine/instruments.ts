@@ -4,8 +4,10 @@
  */
 import * as Tone from "tone";
 import { createSampledEngines, SAMPLE_MANIFEST, SAMPLED_ENGINE_PREFIX, sampledEngineId } from "./sampled";
-import { VoiceBank, type NoteOpts, type VoiceSpec, type WaveName, type Adsr } from "./voice";
+import { VoiceBank, isOfflineContext, type NoteOpts, type VoiceSpec, type WaveName, type Adsr } from "./voice";
 import { pluckString } from "./pluck";
+import { AutoPan } from "./fx/auto-pan";
+import { ECHO_GLIDE, glide } from "./fx/glide";
 import { Room } from "./fx/room";
 import { forgeEngine } from "./forge";
 import { FORGE_PRESETS } from "./forge/presets";
@@ -23,6 +25,8 @@ export interface InstrumentInstance {
   bend(semitones: number, time?: number): void;
   /** mod wheel, 0..1: vibrato */
   mod(amount: number, time?: number): void;
+  /** the song's tempo from `time` on, for whatever moves with it (a tempo that changes along the way) */
+  tempo?(bpm: number, time: number): void;
   /** move any parameters, live and without clicks */
   set(params: Record<string, number>): void;
   dispose(): void;
@@ -105,7 +109,7 @@ function fmVoice(ratio: () => number, index: () => number, env: () => Adsr, modE
 
 const SYNC_BEATS = [0, 2, 1, 1 / 2, 1 / 3, 1 / 4, 1 / 6, 1 / 8];
 /** the LFO's speed: its own, or a note length at the song's tempo */
-const lfoHz = (p: Params) => { const beats = SYNC_BEATS[Math.round(p.lfoSync ?? 0)]; return beats ? Tone.getTransport().bpm.value / 60 / beats : p.lfoRate ?? 4; };
+const lfoHz = (p: Params, bpm = Tone.getTransport().bpm.value) => { const beats = SYNC_BEATS[Math.round(p.lfoSync ?? 0)]; return beats ? bpm / 60 / beats : p.lfoRate ?? 4; };
 
 // ---------------------------------------------------------------------------
 // 2.0 synthesis engines: Karplus–Strong strings, drawbar organ, supersaw, AM,
@@ -237,7 +241,7 @@ const EXPANSION_ENGINES: SynthEngine[] = [
       const driveComp = new Tone.Gain(1 - p.drive! * 0.45);
       const vibrato = new Tone.Vibrato({ frequency: p.rotarySpeed!, depth: p.rotary! * 0.12 } as any);
       const trem = new Tone.Tremolo({ frequency: p.rotarySpeed! * 0.9, depth: p.rotary! * 0.35, spread: 120 } as any).start();
-      const pan = new Tone.AutoPanner({ frequency: p.rotarySpeed!, depth: p.rotary! * 0.6 } as any).start();
+      const pan = new AutoPan({ frequency: p.rotarySpeed!, depth: p.rotary! * 0.6 });
       const cab = new Tone.Filter(p.tone!, "lowpass");
       const out = new Tone.Gain(0.9);
       mix.chain(dist, driveComp, vibrato, trem, pan, cab, out);
@@ -248,7 +252,7 @@ const EXPANSION_ENGINES: SynthEngine[] = [
           dist.distortion = 0.2 + p.drive! * 0.7; glideTo(dist.wet, p.drive! > 0.01 ? 1 : 0); glideTo(driveComp.gain, 1 - p.drive! * 0.45);
           glideTo(vibrato.frequency, p.rotarySpeed!); glideTo(vibrato.depth, p.rotary! * 0.12);
           glideTo(trem.frequency, p.rotarySpeed! * 0.9); glideTo(trem.depth, p.rotary! * 0.35);
-          glideTo(pan.frequency, p.rotarySpeed!); glideTo(pan.depth as any, p.rotary! * 0.6);
+          glideTo(pan.frequency, p.rotarySpeed!); glideTo(pan.depth, p.rotary! * 0.6);
           glideTo(cab.frequency, p.tone!);
         }),
         triggerAttackRelease: (midi, dur, time, vel, opts) => bank.play(midi, Math.max(0.03, dur), time, touch(vel), opts),
@@ -424,13 +428,15 @@ export const SYNTH_ENGINES: SynthEngine[] = [
       { key: "mono", name: "Mono", min: 0, max: 1, default: 0, step: 1 },
     ],
     create(p) {
+      const offline = isOfflineContext(Tone.getContext());
+      let bpm: number | undefined; // an export has no running transport to read: notes from here on go by this
       const bank = new VoiceBank(Tone.getContext(), {
         voices: () => VOICES, mono: () => p.mono! >= 0.5, glide: () => p.glide!,
         env: () => ({ attack: p.attack!, decay: p.decay!, sustain: p.sustain!, release: p.release! }),
         filter: {
           stages: 1, cutoff: () => p.cutoff!, q: () => p.resonance!, octaves: () => p.filterEnv!,
           env: () => ({ attack: p.attack!, decay: p.decay! * 1.5, sustain: 0.4, release: p.release! }),
-          lfo: () => ({ rate: lfoHz(p), cents: p.lfoDepth! * 2400 }),
+          lfo: () => ({ rate: lfoHz(p, bpm), cents: p.lfoDepth! * 2400 }),
         },
         layers: [
           { wave: () => plain(oscName(p.osc!)), count: () => (oscName(p.osc!).startsWith("fat") || p.unison! > 1 ? Math.round(p.unison!) : 0), spread: () => p.detune!, level: () => 1 },
@@ -439,7 +445,7 @@ export const SYNTH_ENGINES: SynthEngine[] = [
       });
       const out = new Tone.Gain(0.8);
       Tone.connect(bank.out, out);
-      return instrument(p, [bank], out, []);
+      return { ...instrument(p, [bank], out, []), tempo: (v) => { if (offline) bpm = v; } };
     },
   },
   {
@@ -534,9 +540,11 @@ export const SYNTH_ENGINES: SynthEngine[] = [
       const out = new Tone.Gain(0.8);
       Tone.connect(bank.out, filter);
       filter.chain(dist, delay, out);
-      return instrument(p, [bank], out, [filter, dist, delay], () => {
+      const inst = instrument(p, [bank], out, [filter, dist, delay], () => {
         glideTo(filter.frequency, p.cutoff!); dist.distortion = p.drive! * 0.6; glideTo(delay.wet, p.delay! * 0.5);
       });
+      // the echo is an eighth note
+      return { ...inst, tempo: (v, time) => glide(delay.delayTime, Math.min(1, 30 / v), time, ECHO_GLIDE) };
     },
   },
   {

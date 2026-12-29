@@ -37,8 +37,14 @@ function loadLevel(): Level {
 function loadAi(): boolean {
   try { return localStorage.getItem("pf_ai") !== "0"; } catch { return true; }
 }
+/** After the next reload, open on this page instead of Home (once). */
+export const reopenOn = (tab: Tab): void => { try { sessionStorage.setItem("pf_reopen", tab); } catch {} };
 function loadTab(): Tab {
-  try { if (localStorage.getItem("pf_onboarded") === "1") return "home"; } catch {}
+  try {
+    const tab = sessionStorage.getItem("pf_reopen");
+    sessionStorage.removeItem("pf_reopen");
+    if (tab) return tab as Tab;
+  } catch {}
   return "home";
 }
 

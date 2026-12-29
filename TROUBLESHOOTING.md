@@ -23,6 +23,32 @@
   when anything is audible.
 - macOS System Settings → Sound → Output: confirm the right device.
 
+## Crackling, or "Audio is struggling"
+
+The song asks for more than this computer can work out in time. In order of effort:
+- **Settings → Workspace → Playback**: *Steady* or *Safest* gives audio more time. Pads and keys answer a little later.
+- Close other busy tabs, and the Visualizer while you mix.
+- Bypass what you don't need: reverbs, OTT and long Forge or pad chords cost the most.
+- Exports are not affected: they take the time they need.
+
+## MIDI keyboard not found
+
+- **Safari has no MIDI**, on the Mac or anywhere, and neither does any browser on iPhone or iPad. Use Chrome, Edge or
+  Firefox on a computer, or the Mac app. The typing keyboard (**N**) works everywhere.
+- **The browser refused**: allow MIDI for the site in the address bar's site settings, then turn it on again.
+- **Nothing listed**: plug it in, then check that no other music app holds it.
+- **Notes land late when recording**: Bluetooth headphones add a delay the studio can't see. Set **Recording timing** in
+  the keyboard panel.
+
+## My song is quieter, or squashed, next to others
+
+- Look at **LUFS whole song** in the Master panel after playing it from the start. Streaming services play everything at
+  about -14, so louder than that only costs you punch there.
+- **Quieter than others**: pick **Beat store** or **Club** as the loudness when you export.
+- **Squashed**: the export window says so when it had to limit hard. Turn down whatever is loudest (usually the 808 or
+  the kick), or pick a lower target.
+- **Crackles as an MP3**: keep the true peak under -1 dB. The loudness targets do that for you.
+
 ## Recording problems
 
 - **No mic permission prompt**: Safari/Chrome → site settings → allow Microphone,
@@ -63,6 +89,11 @@
   the newer autosave was loaded; Save to make it the real version.
 - **Project won't open**: it's validated on load; a corrupt save falls back to the
   last good autosave checkpoint automatically.
+- **"This song is open in another tab"**: only one tab saves a song, so two can't overwrite each other. Choose *Edit here
+  instead*, or keep both with *Save this one as a copy*.
+- **"Couldn't load" on a page**: part of the app didn't download. *Try again* saves your song, reloads the studio and
+  comes back to that page. With no connection it says so and leaves everything as it is.
+- **Something went wrong an hour ago**: **Project ▾ → Version history** has the song as it was.
 - **Clearing browser site data deletes projects** (they live in IndexedDB/OPFS).
   Export portable `.pfproj` archives for anything you care about.
 - **Imported ZIP rejected**: the importer refuses path-traversal entries and
