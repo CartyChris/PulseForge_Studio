@@ -246,12 +246,12 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
       await live.until(330); out.levels.push(live.level(0.05)); out.maxTick = Math.max(out.maxTick, eng.positionTicks);
     }
     eng.stop();
-    // song mode, from the middle of a clip: its click at 1 s must meet the drum hit written at 1 s
-    const p2 = withAudio(song({ channels: [sampler("c", "down", {}, { volumeDb: -3 })], steps: { c: [step(8)] } }), "late", null, 3);
+    // song mode, from the middle of a clip: its click at 1 s must come one step before the drum hit written there
+    const p2 = withAudio(song({ channels: [sampler("c", "down", {}, { volumeDb: -3 })], steps: { c: [step(9)] } }), "late", null, 3);
     await live.open(p2);
     await eng.play(96);
-    await live.until(96 * 2 + 70);
-    { const x = live.heard(); let up = 0, down = 0; x.forEach((v: number, i: number) => { if (v > x[up]!) up = i; if (v < x[down]!) down = i; }); out.gapMs = +(((up - down) / live.rate()) * 1000).toFixed(2); out.peaks = [x[up], x[down]]; }
+    await live.until(96 * 2 + 110);
+    { const x = live.heard(); let up = 0, down = 0; x.forEach((v: number, i: number) => { if (v > x[up]!) up = i; if (v < x[down]!) down = i; }); out.gapMs = +(((down - up) / live.rate()) * 1000).toFixed(2); out.peaks = [x[up], x[down]]; }
     eng.stop();
     // a held note: past the loop's end, a seek and a stop
     const p3 = song({ strips: [strip("s")], channels: [sampler("c", "tone", { loop: true }, { mixerChannelId: "s" })], notes: { c: [note(69, 288, 384)] }, pattern: { lengthSteps: 32 }, bars: 2 });
@@ -289,7 +289,7 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
   for (const quiet of [a1, a2, b2, c1, d2]) expect(quiet, `${r.levels}`).toBeLessThan(-60);
   for (const loud of [b1, d1]) expect(loud, `${r.levels}`).toBeGreaterThan(-30);
   expect(r.maxTick).toBeLessThan(384);
-  expect(Math.abs(r.gapMs), JSON.stringify(r.peaks)).toBeLessThan(2);
+  expect(Math.abs(r.gapMs - 126), JSON.stringify(r.peaks)).toBeLessThan(1); // a step is 125 ms, and the sampler takes 1 ms to open
   expect(r.held).toBeGreaterThan(-30);
   expect(r.pastLoop).toBeLessThan(-70);
   expect(r.again).toBeGreaterThan(-30);
