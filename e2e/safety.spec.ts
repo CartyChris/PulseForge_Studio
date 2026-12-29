@@ -36,7 +36,8 @@ test("songs and audio left behind by studio 2.0 open, play and save", async ({ p
     await pf.ensureProjectAssetsLoaded(p);
     return p.assets.map((a: any) => pf.engine.getAssetBuffer(a.id)?.duration ?? 0);
   });
-  expect(heard).toEqual([0.5]);
+  expect(heard).toHaveLength(1);
+  expect(heard[0]).toBeCloseTo(0.5, 3); // brought to the computer's own rate, so a sample short
   await page.evaluate(async () => { const s = (window as any).__pulseforge.useStudio.getState(); await (window as any).__pulseforge.engine.init(); await (window as any).__pulseforge.engine.play(0); s.dispatch({ type: "setBpm", bpm: 93 }); await s.save(true); });
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => (window as any).__pulseforge.engine.positionTicks)).toBeGreaterThan(10);
