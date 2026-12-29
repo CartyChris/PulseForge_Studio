@@ -1,5 +1,5 @@
 /** Stereo through every effect, synced effects under a moving tempo, no worklets at all, and a page that didn't download. */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { openStudio, report } from "./helpers";
 
 const FILE = "polish.json";
