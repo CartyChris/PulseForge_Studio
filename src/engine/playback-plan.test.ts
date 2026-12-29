@@ -47,6 +47,9 @@ describe("loop plan", () => {
     p.loop = { enabled: true, startTick: 4 * BAR, endTick: 4 * BAR };
     expect(planLoop(p, "song", null).kind).toBe("none");
   });
+  it("loop plan: a loop of a tick or two is widened, or its hits pile up on themselves", () => {
+    expect(planLoop({ ...song(), loop: { enabled: true, startTick: 96, endTick: 97 } }, "song", null)).toMatchObject({ startTick: 96, endTick: 102 });
+  });
   it("song end: song mode without a region stops at the bar-rounded end of the last clip", () => {
     const p = song();
     expect(songEndTick(p)).toBe(16 * BAR);

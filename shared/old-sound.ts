@@ -1,0 +1,24 @@
+/**
+ * Songs saved before the sound engine was rebuilt (December 2026) were mixed by ear on instruments and effects that
+ * have since been put right. Opening one of them notes on the affected parts how they used to sound, so the balance
+ * somebody liked stays as it was. Choosing the sound or the effect again gives the new one. Pure.
+ */
+import type { Project } from "./project";
+
+export const SOUND_VERSION = 2;
+
+/** What the rebuilt plucked strings gained in level, dB: old songs turn them back down by this. */
+export const PLUCK_GAIN: Record<string, number> = {};
+
+export function keepOldSound(p: Project): Project {
+  return {
+    ...p,
+    soundVersion: SOUND_VERSION,
+    channels: p.channels.map((c) => {
+      const i = c.instrument, gain = i.type === "synth" ? PLUCK_GAIN[i.presetId] : undefined;
+      return i.type === "synth" && gain ? { ...c, instrument: { ...i, params: { ...i.params, trimDb: -gain } } } : c;
+    }),
+    // the equalizer used to dip around its two crossovers; see EFFECT_DEFS.eq3
+    mixer: { channels: p.mixer.channels.map((m) => (m.effects.some((f) => f.type === "eq3") ? { ...m, effects: m.effects.map((f) => (f.type === "eq3" ? { ...f, params: { ...f.params, old: 1 } } : f)) } : m)) },
+  };
+}

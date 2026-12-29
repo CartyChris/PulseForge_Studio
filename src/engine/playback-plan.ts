@@ -120,7 +120,7 @@ export function structuralSignature(project: Project): string {
   return JSON.stringify([
     project.channels.map((c) => {
       const i = c.instrument;
-      const what = i.type === "synth" ? [i.synthId, i.presetId]
+      const what = i.type === "synth" ? [i.synthId, i.presetId, i.params.trimDb]
         : i.type === "sampler" ? [i.assetId]
           : i.type === "drum-sound" ? [i.kitId, i.soundId]
             : [i.kitId];

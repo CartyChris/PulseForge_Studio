@@ -173,7 +173,10 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
       drumPlayers.set(ch.id, player);
     } else if (inst.type === "synth") {
       const instObj = createInstrument(inst.synthId, inst.params);
-      instObj.connect(chanGain);
+      const trimDb = inst.params.trimDb; // an old song's level for a sound that has since become louder
+      const trim = trimDb ? new Tone.Gain(Tone.dbToGain(trimDb)) : null;
+      if (trim) { trim.connect(chanGain); disposables.push(trim); }
+      instObj.connect(trim ?? chanGain);
       instruments.set(ch.id, instObj);
     } else if (inst.type === "sampler") {
       const buffer = inst.assetId ? bufferResolverRef.current?.(inst.assetId) ?? null : null;

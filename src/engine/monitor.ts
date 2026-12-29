@@ -35,8 +35,9 @@ export function monitorWords(s: MonitorState): string {
 }
 
 type FilterSpec = [type: BiquadFilterType, hz: number, gainDb?: number, q?: number];
+/** `levelDb` leaves room for the boosts, so a loud mix is not cut off by the check itself (the club sub may still light the clip meter) */
 const VOICING: Record<Speaker, { mono: boolean; levelDb: number; filters: FilterSpec[] }> = {
-  phone: { mono: true, levelDb: 0, filters: [["highpass", 420], ["highpass", 420], ["peaking", 2600, 4, 0.9], ["lowpass", 9000]] },
+  phone: { mono: true, levelDb: -4, filters: [["highpass", 420], ["highpass", 420], ["peaking", 2600, 4, 0.9], ["lowpass", 9000]] },
   car: { mono: false, levelDb: -3, filters: [["highpass", 85], ["highpass", 85], ["peaking", 150, 4, 1], ["highshelf", 9000, -4]] },
   club: { mono: true, levelDb: -6, filters: [["lowshelf", 90, 8], ["highshelf", 9000, -2]] },
 };

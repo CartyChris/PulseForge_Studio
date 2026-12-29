@@ -4,6 +4,7 @@
  * migrateProject() upgrades older versions.
  */
 import { z } from "zod";
+import { keepOldSound, SOUND_VERSION } from "./old-sound";
 
 export const PROJECT_SCHEMA_VERSION = 1;
 
@@ -325,6 +326,8 @@ export type LiveGrid = z.infer<typeof LiveSchema>;
 
 export const ProjectSchema = z.object({
   schemaVersion: z.number().int(),
+  /** the sound engine it was mixed on (old-sound.ts); absent = the first one */
+  soundVersion: z.number().int().optional(),
   /** free-form session/collab notes; travels with portable project export */
   notes: z.string().default(""),
   id,
@@ -365,6 +368,7 @@ export function createEmptyProject(name = "Untitled", bpm = 120): Project {
   const now = new Date().toISOString();
   return ProjectSchema.parse({
     schemaVersion: PROJECT_SCHEMA_VERSION,
+    soundVersion: SOUND_VERSION,
     id: newId("proj"),
     name,
     createdAt: now,
@@ -388,5 +392,6 @@ export function migrateProject(raw: unknown): Project {
   }
   // v0 (pre-release) → v1: no released v0 projects exist; treat as v1 candidate.
   const candidate = { ...obj, schemaVersion: PROJECT_SCHEMA_VERSION };
-  return ProjectSchema.parse(candidate);
+  const project = ProjectSchema.parse(candidate);
+  return project.soundVersion === undefined ? keepOldSound(project) : project;
 }

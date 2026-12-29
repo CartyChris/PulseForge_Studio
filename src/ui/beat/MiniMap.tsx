@@ -52,7 +52,7 @@ export function MiniMap({ pattern, channels, bar, rack }: { pattern: Pattern; ch
     const stop = usePlayhead.subscribe((s) => {
       if (!head.current) return;
       head.current.hidden = !s.playing;
-      if (s.playing) head.current.style.left = `${((s.ticks % (len * TICKS_PER_STEP)) / (len * TICKS_PER_STEP)) * 100}%`;
+      if (s.playing) head.current.style.transform = `translateX(${((s.ticks % (len * TICKS_PER_STEP)) / (len * TICKS_PER_STEP)) * 100}%)`; // as wide as the map: moving it costs no layout
     });
     return () => { el.removeEventListener("scroll", draw); size.disconnect(); stop(); };
   }, [len, rack]);

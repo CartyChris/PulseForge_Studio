@@ -7,6 +7,7 @@ import { newId, type EffectInstance, type EffectType } from "../../shared/projec
 import type { ParamDesc } from "./instruments";
 import { FX_DEFS } from "./fx/defs";
 import { AutoPan } from "./fx/auto-pan";
+import { Gate } from "./fx/gate";
 import { at, glide } from "./fx/glide";
 import { Room } from "./fx/room";
 import { MAX_DELAY_SEC } from "./fx/notes";
@@ -74,8 +75,12 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     ],
     // Three bands from Linkwitz-Riley crossovers, which add back up to exactly the level that went in. (Tone's own
     // EQ3 cancels around each crossover: 3 dB lost with every band at 0.) The low band passes the upper crossover's
-    // phase shift too, so all three stay in step.
+    // phase shift too, so all three stay in step. A song mixed through Tone's keeps it (see shared/old-sound.ts): its
+    // parts were balanced with those dips in place.
     create(p) {
+      if (p.old) return simple(new Tone.EQ3({ low: p.low ?? 0, mid: p.mid ?? 0, high: p.high ?? 0, lowFrequency: p.lowFreq ?? 400, highFrequency: p.highFreq ?? 2500 }), {
+        low: at((x) => x.low), mid: at((x) => x.mid), high: at((x) => x.high), lowFreq: at((x) => x.lowFrequency), highFreq: at((x) => x.highFrequency),
+      });
       const f1 = p.lowFreq ?? 400, f2 = p.highFreq ?? 2500, top = Tone.getContext().sampleRate * 0.49;
       const cut = (type: BiquadFilterType, f: number) => new Tone.BiquadFilter({ type, frequency: Math.min(f, top), Q: type === "allpass" ? Math.SQRT1_2 : 20 * Math.log10(Math.SQRT1_2) });
       const pair = (type: BiquadFilterType, f: number) => [cut(type, f), cut(type, f)] as const;
@@ -146,7 +151,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       { key: "smoothing", name: "Smoothing", min: 0.01, max: 0.5, default: 0.1 },
     ],
     create(p) {
-      const n = new Tone.Gate(p.threshold ?? -45, p.smoothing ?? 0.1);
+      const n = new Gate(p.threshold ?? -45, p.smoothing ?? 0.1);
       return simple(n, { threshold: (x, v) => (x.threshold = v), smoothing: (x, v) => (x.smoothing = v) });
     },
   },

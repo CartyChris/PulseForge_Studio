@@ -1250,7 +1250,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .mini-map svg { position: absolute; inset: 11px 0 2px; width: 100%; height: calc(100% - 13px); }
 .mm-bar { position: absolute; top: 0; bottom: 0; padding-left: 3px; font-size: 8.5px; line-height: 11px; color: var(--faint); border-left: 1px solid var(--line2); pointer-events: none; }
 .mm-view { position: absolute; top: 0; bottom: 0; border: 1px solid var(--cyan); border-radius: 6px; background: color-mix(in srgb, var(--cyan) 14%, transparent); pointer-events: none; }
-.mm-head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+.mm-head { position: absolute; inset: 0; border-left: 2px solid #fff; pointer-events: none; will-change: transform; }
 @media (max-width: 760px), (pointer: coarse) {
   .chan-pan { display: none; } /* in the row's menu */
 }
