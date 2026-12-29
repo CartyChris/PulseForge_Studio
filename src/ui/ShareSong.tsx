@@ -49,7 +49,7 @@ export function IncomingSong() {
   const listen = async () => {
     if (state !== "idle") return stopPreview();
     try {
-      const playing = playPreview(p, (s) => setState(s === "playing" ? "playing" : "idle"), 8);
+      const playing = playPreview(p, (s) => setState(s === "playing" ? "playing" : "idle"));
       setState("rendering");
       await playing;
     } catch (e) { toast(errText(e), "error"); }

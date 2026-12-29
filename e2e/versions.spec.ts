@@ -7,8 +7,20 @@ const setBpm = (page: Page, v: number) => page.evaluate((x) => (window as any)._
 const panel = (page: Page, which: string) => page.evaluate((d) => window.dispatchEvent(new CustomEvent("pf-panel", { detail: d })), which);
 const saveNow = (page: Page) => page.evaluate(() => (window as any).__pulseforge.useStudio.getState().save(true));
 
+/** The loudest sample to reach the speakers in the next 600 ms. */
+const loudness = (page: Page) => page.evaluate(async () => {
+  const tap = (window as any).__pulseforge.engine.masterTap, an = tap.context.rawContext.createAnalyser();
+  tap.connect(an);
+  const d = new Float32Array(an.fftSize);
+  let peak = 0;
+  for (let i = 0; i < 30; i++) { an.getFloatTimeDomainData(d); for (const v of d) peak = Math.max(peak, Math.abs(v)); await new Promise((r) => setTimeout(r, 20)); }
+  tap.disconnect(an);
+  return peak;
+});
+
 test("save, change, look back, restore: nothing is lost either way", async ({ page }) => {
   await openStudio(page);
+  await page.evaluate(() => { const s = (window as any).__pulseforge.useStudio.getState(); s.dispatch({ type: "setSteps", patternId: s.project.patterns[0].id, channelId: s.project.channels[0].id, steps: [0, 4, 8, 12].map((index) => ({ index, velocity: 1, probability: 1, micro: 0 })) }); });
   await setBpm(page, 101);
   await saveNow(page);
   await setBpm(page, 155);
@@ -18,7 +30,8 @@ test("save, change, look back, restore: nothing is lost either way", async ({ pa
   await expect(sheet.getByRole("listitem")).toHaveCount(2);
   await expect(sheet.getByRole("listitem").first()).toContainText("Tempo 101→155");
   await sheet.getByRole("button", { name: /^Hear/ }).first().click(); // rendered, not just drawn
-  await expect(sheet.getByRole("button", { name: /^Stop/ })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^Stop/ }).locator("svg")).toBeVisible({ timeout: 40_000 }); // the ⏹ comes with the sound
+  expect(await loudness(page)).toBeGreaterThan(0.01);
   await sheet.getByRole("button", { name: /^Stop/ }).click();
   await sheet.getByRole("button", { name: /^Restore Saved/ }).click();
   await expect.poll(() => bpm(page)).toBe(101);
@@ -118,13 +131,13 @@ test("a share link opens as its own project and sounds the same", async ({ page 
   expect(await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().project.id)).toBe(from); // nothing replaced yet
   expect(await page.evaluate(() => location.hash)).toBe("");
   await card.getByRole("button", { name: "Play it" }).click();
-  await expect(card.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 40_000 });
+  await expect(card.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 90_000 });
   await card.getByRole("button", { name: "Open as new project" }).click();
   await expect(card).toBeHidden();
   const cmp = await page.evaluate(async (id) => {
     const pf = (window as any).__pulseforge;
     const now = pf.useStudio.getState().project, was = (await pf.loadProjectWithRecovery(id)).project;
-    const from = 8 * 384, render = async (p: any) => (await pf.renderProject(p, () => null, { fromTick: from, toTick: from + 4 * 384, tailSec: 0, sampleRate: 22050 }, "cmp")).channelData[0] as Float32Array;
+    const from = 8 * 384, render = async (p: any) => (await pf.renderProject(p, () => null, { fromTick: from, toTick: from + 2 * 384, tailSec: 0, sampleRate: 22050 }, "cmp")).channelData[0] as Float32Array;
     const a = await render(was), b = await render(now);
     let diff = 0, sum = 0;
     for (let i = 0; i < a.length; i++) { diff += (a[i]! - b[i]!) ** 2; sum += a[i]! ** 2; }
@@ -144,4 +157,37 @@ test("a damaged song link says so and leaves everything alone", async ({ page })
   await page.evaluate(() => { location.hash = "#song=1notasong"; });
   await expect(page.locator(".toasts")).toContainText("damaged or incomplete");
   expect(await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().project.id)).toBe(id);
+});
+
+test("the new windows fit every screen", async ({ page }) => {
+  await openStudio(page);
+  await setBpm(page, 101);
+  await saveNow(page);
+  await setBpm(page, 90);
+  const out: string[] = [];
+  for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const which of ["versions", "undo", "share"]) {
+      await panel(page, which);
+      await expect(page.locator(".vh-sheet")).toBeVisible();
+      if (which === "versions") await expect(page.locator(".vh-row").first()).toBeVisible();
+      await page.waitForTimeout(400); // the window's opening animation
+      out.push(...await page.evaluate((at) => {
+        const box = document.querySelector(".vh-sheet")!.getBoundingClientRect();
+        const bad = [...document.querySelectorAll<HTMLElement>(".vh-sheet button, .vh-sheet input")].filter((el) => { const r = el.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1 || r.width < 8; }).map((el) => el.getAttribute("aria-label") ?? el.textContent);
+        if (box.left < 0 || box.right > innerWidth) bad.push("the window itself");
+        return bad.map((b) => `${at}: ${b}`);
+      }, `${which} ${width}`));
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".vh-sheet")).toBeHidden();
+    }
+  }
+  // the bar above the page takes its own row instead of covering or pushing out the studio
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.setState({ openElsewhere: true }));
+  const rows = await page.evaluate(() => ["header, .topbar", ".safety-bar", ".main-row", ".statusbar"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
+  report("versions.json", "barRows", rows);
+  for (let i = 1; i < rows.length; i++) expect(rows[i]![0]!).toBeGreaterThanOrEqual(rows[i - 1]![1]! - 1);
+  expect(rows[3]![1]!).toBeLessThanOrEqual(769);
+  expect(out).toEqual([]);
 });

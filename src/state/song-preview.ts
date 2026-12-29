@@ -50,7 +50,8 @@ export async function playPreview(p: Project, on: (state: "playing" | "stopped")
     if (engine.playing) engine.pause();
     await ensureProjectAssetsLoaded(plan.project);
     if (over) return;
-    const r = await renderProject(plan.project, (a) => engine.getAssetBuffer(a), { fromTick: plan.fromTick, toTick: plan.toTick, tailSec: 0.6, sampleRate: 44100 }, id);
+    // 32 kHz: a quick listen that is ready sooner
+    const r = await renderProject(plan.project, (a) => engine.getAssetBuffer(a), { fromTick: plan.fromTick, toTick: plan.toTick, tailSec: 0.6, sampleRate: 32000 }, id);
     if (!r || over) return stop();
     const buf = new AudioBuffer({ length: r.channelData[0]!.length, numberOfChannels: 2, sampleRate: r.sampleRate });
     r.channelData.forEach((d, i) => buf.getChannelData(i).set(d));
