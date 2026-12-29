@@ -11,6 +11,7 @@ import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
 import { MidiPane } from "./live/MidiPane";
 import { storageStatus, requestPersistentStorage, lastBackupAt, type StorageStatus } from "../storage/backup";
+import { LatencySetting } from "./master/Performance";
 import { backUpEverything, restoreFromBackup, projectCount } from "./backup-actions";
 
 const isDesktopApp = typeof window !== "undefined" && !!(window as unknown as { pulseforgeDesktop?: { isDesktop?: boolean } }).pulseforgeDesktop?.isDesktop;
@@ -253,6 +254,7 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
                 hint={aiEnabled ? AI_INFO.on : AI_INFO.off} />
               <h3 className="section">Playback</h3>
               <FollowPageToggle />
+              <LatencySetting />
               <h3 className="section">Experience level</h3>
               <LevelSwitch />
               <p className="small dim" style={{ margin: "8px 0 0" }}>{LEVEL_INFO[level].blurb} Levels change how much is shown at once, never what the studio can do.</p>

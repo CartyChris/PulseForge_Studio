@@ -11,6 +11,7 @@ import { renderProject } from "../../engine/render";
 import { engine } from "../../engine/engine";
 import { mixMetrics, type MixMetrics } from "../../engine/analysis";
 import { autoMixCommands, loudnessTarget } from "../../ai/producer-agent";
+import { MasterPanel } from "../master/MasterPanel";
 import { Icon } from "../shell/Icons";
 import { Coach } from "../shell/Level";
 import type { GenreId } from "../../../shared/producer";
@@ -97,7 +98,7 @@ export function MixPage() {
           <Icon name="wand" /> {busy ? "Listening…" : "Auto-mix"}
         </button>
       </div>
-      <div className="fill" style={{ display: "flex", flexDirection: "column" }}>
+      <div className="fill mix-fill">
         <Coach id="mix-quick" title="Mixing made simple:">
           drag the Quick Mix sliders to balance drums, bass and music, or press <b>Auto-mix</b> and PulseForge measures your song and sets the levels. Everything here can be undone.
         </Coach>
@@ -129,7 +130,8 @@ export function MixPage() {
             </div>
           </div>
         )}
-        <div style={{ flex: 1, minHeight: 0 }}><Mixer /></div>
+        <MasterPanel />
+        <div className="mix-strips"><Mixer /></div>
       </div>
     </div>
   );
