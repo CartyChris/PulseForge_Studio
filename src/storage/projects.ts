@@ -3,9 +3,12 @@
  * .pfproj archives (ZIP with project.json + audio assets, path-safe on import).
  */
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
-import { idb } from "./db";
+import { atomically, idb, mainDb } from "./db";
+import { blobsOf, deleteVersionsOf, listVersions, newestGoodVersion, withRoom } from "./versions";
+import { trashBlobs } from "./blob-trash";
+import { projectThumb, type Thumb } from "../../shared/project-diff";
 import { getBlobStore, safeBlobKey } from "./blobs";
-import { migrateProject, newId, type Project, createEmptyProject } from "../../shared/project";
+import { migrateProject, newId, type Project, createEmptyProject, PROJECT_SCHEMA_VERSION } from "../../shared/project";
 import { buildProduction, ProductionSpecSchema, type ProductionSpec } from "../../shared/producer";
 import { applyProduction } from "../state/production";
 
@@ -16,6 +19,10 @@ export interface ProjectListEntry {
   createdAt: string;
   bpm: number;
   autosave?: boolean;
+  /** a small picture of the arrangement */
+  thumb?: Thumb;
+  /** the last thing done to it: "Add 4 notes in Keys" */
+  change?: string;
 }
 
 interface StoredProject {
@@ -26,9 +33,21 @@ interface StoredProject {
   bpm: number;
   json: string;
   autosave?: boolean;
+  thumb?: Thumb;
+  change?: string;
 }
 
-export async function saveProject(project: Project, opts: { autosave?: boolean } = {}): Promise<Project> {
+/** Another tab opened this song after we did: writing now would silently undo what's done there. */
+export class OpenElsewhereError extends Error {
+  constructor() { super("This song is open in another tab"); this.name = "OpenElsewhereError"; }
+}
+const ownerKey = (id: string) => `owner:${id}`;
+/** From now on only this tab may save the song (the last tab to open it wins). */
+export async function claimProject(id: string, tab: string): Promise<void> {
+  await idb.put("kv", tab, ownerKey(id));
+}
+
+export async function saveProject(project: Project, opts: { autosave?: boolean; tab?: string; change?: string } = {}): Promise<Project> {
   const updated: Project = { ...project, modifiedAt: new Date().toISOString() };
   const record: StoredProject = {
     id: opts.autosave ? `autosave:${project.id}` : project.id,
@@ -38,8 +57,19 @@ export async function saveProject(project: Project, opts: { autosave?: boolean }
     bpm: updated.bpm,
     json: JSON.stringify(updated),
     autosave: opts.autosave,
+    thumb: projectThumb(updated),
+    change: opts.change,
   };
-  await idb.put("projects", record);
+  let elsewhere = false;
+  // the check and the write are one step, so two tabs can never both get through
+  await withRoom(() => atomically<void>(mainDb, ["projects", "kv"], (t) => {
+    const owner = t.objectStore("kv").get(ownerKey(project.id));
+    owner.onsuccess = () => {
+      elsewhere = !!opts.tab && !!owner.result && owner.result !== opts.tab;
+      if (!elsewhere) t.objectStore("projects").put(record);
+    };
+  }));
+  if (elsewhere) throw new OpenElsewhereError();
   if (!opts.autosave) await pushRecent(project.id);
   return updated;
 }
@@ -50,15 +80,34 @@ export async function loadProject(id: string): Promise<Project | null> {
   return migrateProject(JSON.parse(rec.json));
 }
 
-/** Prefer a newer autosave over the last explicit save (crash recovery). */
-export async function loadProjectWithRecovery(id: string): Promise<{ project: Project; recovered: boolean } | null> {
+/** null when the record is damaged. A song from a newer studio is not damaged: that throws, so nothing falls back over it. */
+function readRecord(rec: StoredProject): Project | null {
+  let raw: { schemaVersion?: number };
+  try { raw = JSON.parse(rec.json); } catch { return null; }
+  if ((raw?.schemaVersion ?? 0) > PROJECT_SCHEMA_VERSION) return migrateProject(raw);
+  try { return migrateProject(raw); } catch { return null; }
+}
+
+/**
+ * The newest state of a song that still opens: a newer autosave, the last save, or, when those are damaged,
+ * its newest good version. `warning` says so when something had to be passed over.
+ */
+export async function loadProjectWithRecovery(id: string): Promise<{ project: Project; recovered: boolean; warning?: string } | null> {
   const main = await idb.get<StoredProject>("projects", id);
   const auto = await idb.get<StoredProject>("projects", `autosave:${id}`);
   if (!main && !auto) return null;
-  if (auto && (!main || auto.modifiedAt > main.modifiedAt)) {
-    return { project: migrateProject(JSON.parse(auto.json)), recovered: !!main && auto.modifiedAt > main.modifiedAt };
-  }
-  return { project: migrateProject(JSON.parse(main!.json)), recovered: false };
+  const newer = !!auto && (!main || auto.modifiedAt > main.modifiedAt);
+  const [first, second] = newer ? [auto, main] : [main, auto];
+  const best = readRecord(first!);
+  if (best) return { project: best, recovered: newer && !!main };
+  // keep the damaged record as it is, so nothing that could still be read out of it is overwritten
+  await idb.put("kv", first, `damaged:${id}`).catch(() => {});
+  const fallback = second && readRecord(second);
+  const version = await newestGoodVersion(id);
+  const at = fallback ? Date.parse(second!.modifiedAt) : 0;
+  const use = version && version.at > at ? version : fallback ? { project: fallback, at } : null;
+  if (!use) return null;
+  return { project: use.project, recovered: false, warning: `The newest copy of "${use.project.name}" was damaged, so this is the last good one, from ${new Date(use.at).toLocaleString()}` };
 }
 
 /** Every project id in storage, including ones that only exist as an autosave. */
@@ -71,15 +120,37 @@ export async function allProjectIds(): Promise<string[]> {
 export async function restoreProjectRecord(project: Project): Promise<void> {
   const record: StoredProject = {
     id: project.id, name: project.name, modifiedAt: project.modifiedAt, createdAt: project.createdAt,
-    bpm: project.bpm, json: JSON.stringify(project),
+    bpm: project.bpm, json: JSON.stringify(project), thumb: projectThumb(project),
   };
-  await idb.put("projects", record);
+  await withRoom(() => idb.put("projects", record));
   await pushRecent(project.id);
 }
 
 export async function deleteProject(id: string): Promise<void> {
+  // its audio goes only once no other song or version needs it
+  const blobs = new Set<string>();
+  for (const key of [id, `autosave:${id}`]) {
+    const rec = await idb.get<StoredProject>("projects", key);
+    const p = rec && (() => { try { return readRecord(rec); } catch { return null; } })();
+    if (p) for (const b of blobsOf(p)) blobs.add(b);
+  }
+  for (const v of await listVersions(id).catch(() => [])) for (const b of v.blobs) blobs.add(b);
+  await deleteVersionsOf(id).catch(() => {});
+  if (blobs.size) await trashBlobs([...blobs]).catch(() => {});
+  await idb.delete("kv", ownerKey(id));
+  await idb.delete("kv", `damaged:${id}`);
   await idb.delete("projects", id);
   await idb.delete("projects", `autosave:${id}`);
+}
+
+/** songs last saved before thumbnails existed */
+function oldThumb(p: StoredProject): Thumb {
+  try { return projectThumb(JSON.parse(p.json) as Project); } catch { return []; }
+}
+
+export async function renameProject(id: string, name: string): Promise<void> {
+  const rec = await loadProjectWithRecovery(id);
+  if (rec) await saveProject({ ...rec.project, name }, { change: `Rename to "${name}"` });
 }
 
 export async function listProjects(): Promise<ProjectListEntry[]> {
@@ -89,7 +160,7 @@ export async function listProjects(): Promise<ProjectListEntry[]> {
   for (const p of await idb.getAll<StoredProject>("projects")) {
     const id = p.autosave ? p.id.slice("autosave:".length) : p.id;
     const was = newest.get(id);
-    if (!was || p.modifiedAt > was.modifiedAt) newest.set(id, { id, name: p.name, modifiedAt: p.modifiedAt, createdAt: p.createdAt, bpm: p.bpm });
+    if (!was || p.modifiedAt > was.modifiedAt) newest.set(id, { id, name: p.name, modifiedAt: p.modifiedAt, createdAt: p.createdAt, bpm: p.bpm, thumb: p.thumb ?? oldThumb(p), change: p.change });
   }
   return [...newest.values()]
     .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
@@ -112,7 +183,7 @@ export function pushRecent(id: string): Promise<void> {
 }
 
 export async function duplicateProject(id: string, newName?: string): Promise<Project | null> {
-  const p = await loadProject(id);
+  const p = (await loadProjectWithRecovery(id))?.project; // its newest state, saved or autosaved
   if (!p) return null;
   const copy: Project = { ...p, id: newId("proj"), name: newName ?? `${p.name} copy`, createdAt: new Date().toISOString(), modifiedAt: new Date().toISOString() };
   await saveProject(copy);

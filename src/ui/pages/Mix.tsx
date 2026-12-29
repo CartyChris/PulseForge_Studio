@@ -79,7 +79,7 @@ export function MixPage() {
       const { commands, notes } = autoMixCommands(project, m, target);
       setWhy({ notes: commands.length ? notes : [m.lufs <= -69 ? "Nothing audible to measure yet." : `Already within range of the ${target} LUFS target for ${genre}, so nothing was changed.`], target, at: Date.now() });
       if (!commands.length) toast(m.lufs <= -69 ? "Nothing audible to measure — add some sounds first" : `Mix measures ≈${m.lufs} LUFS — already in a good place`, "success");
-      else if (dispatchMany(commands)) toast(`${notes.join(" · ")} (undo with ⌘Z)`, "success");
+      else if (dispatchMany(commands, "Auto-mix")) toast(`${notes.join(" · ")} (undo with ⌘Z)`, "success");
     } catch (e) {
       toast(`Auto-mix failed: ${e}`, "error");
     } finally {

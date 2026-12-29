@@ -10,6 +10,7 @@ import { SAMPLE_MANIFEST } from "../engine/sampled";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
 import { storageStatus, requestPersistentStorage, lastBackupAt, type StorageStatus } from "../storage/backup";
+import { canPickFolder, folderStatus, pickBackupFolder, stopFolderBackups, backUpToFolderNow, type FolderStatus } from "../storage/auto-backup";
 import { backUpEverything, restoreFromBackup, projectCount } from "./backup-actions";
 
 const isDesktopApp = typeof window !== "undefined" && !!(window as unknown as { pulseforgeDesktop?: { isDesktop?: boolean } }).pulseforgeDesktop?.isDesktop;
@@ -24,6 +25,7 @@ function DataPane() {
   const [last, setLast] = useState<string | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [versions, setVersions] = useState(true);
   const refresh = () => { void storageStatus().then(setSt); void lastBackupAt().then(setLast); void projectCount().then(setCount); };
   useEffect(refresh, []);
   const pct = st?.usage != null && st?.quota ? Math.min(100, (st.usage / st.quota) * 100) : 0;
@@ -48,8 +50,10 @@ function DataPane() {
       <h3 className="section">Backups</h3>
       <div className="set-row" style={{ cursor: "default" }}>
         <span className="set-text"><b>Back up everything</b><span>Every project and all of its audio in one <span className="mono">.pfbackup</span> file. Restores in any browser or the Mac app. Last backup: {last ? new Date(last).toLocaleString() : "never"}</span></span>
-        <button className="btn primary small" disabled={busy} onClick={async () => { setBusy(true); await backUpEverything(); setBusy(false); refresh(); }}><Icon name="save" size={13} /> Back up</button>
+        <button className="btn primary small" disabled={busy} onClick={async () => { setBusy(true); await backUpEverything({ versions }); setBusy(false); refresh(); }}><Icon name="save" size={13} /> Back up</button>
       </div>
+      <Toggle on={versions} onChange={setVersions} label="Include version history" hint="Every song's older versions, and the audio they use" />
+      <FolderBackup />
       <div className="set-row" style={{ cursor: "default" }}>
         <span className="set-text"><b>Restore from a backup</b><span>Adds missing projects and updates older ones. Anything you've edited more recently is never overwritten.</span></span>
         <button className="btn small" disabled={busy} onClick={async () => { setBusy(true); await restoreFromBackup(); setBusy(false); refresh(); }}>Restore…</button>
@@ -61,6 +65,35 @@ function DataPane() {
         Samples, loops and bounces you make are in <b>Sounds</b>, ready to drag anywhere.
       </p>
     </>
+  );
+}
+
+/** One backup file a day into a folder you pick once. */
+function FolderBackup() {
+  const [st, setSt] = useState<FolderStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = () => void folderStatus().then(setSt);
+  useEffect(refresh, []);
+  const say = useStudio.getState().toast;
+  const run = async (fn: () => Promise<string | null>) => {
+    setBusy(true);
+    try { if (await fn()) say("Backed up to your folder. From now on it happens once a day while the studio is open", "success"); }
+    catch (e) { say(`Folder backup failed: ${e instanceof Error ? e.message : String(e)}`, "error"); }
+    setBusy(false);
+    refresh();
+  };
+  const choose = () => run(async () => ((await pickBackupFolder()) ? backUpToFolderNow() : null));
+  return (
+    <div className="set-row" style={{ cursor: "default" }}>
+      <span className="set-text"><b>Daily backup to a folder</b><span>{!canPickFolder()
+        ? "This browser can't write to a folder by itself (Chrome, Edge and the Mac app can). You'll get a reminder here every couple of weeks instead."
+        : st?.name ? `One file a day in "${st.name}", the last 14 kept. ${st.last ? `Last one: ${new Date(st.last).toLocaleString()}` : "None written yet"}` : "Pick a folder once, ideally one that syncs, like iCloud Drive or Dropbox. The studio puts a backup there every day you use it."}</span></span>
+      {canPickFolder() && <span className="row" style={{ gap: 6 }}>
+        {st?.name && <button className="btn small ghost" disabled={busy} onClick={() => void stopFolderBackups().then(refresh)}>Turn off</button>}
+        {st?.name && <button className="btn small" disabled={busy} onClick={() => void run(backUpToFolderNow)}>Now</button>}
+        <button className="btn small" disabled={busy} onClick={() => void choose()}>{st?.name ? "Change…" : "Choose folder…"}</button>
+      </span>}
+    </div>
   );
 }
 

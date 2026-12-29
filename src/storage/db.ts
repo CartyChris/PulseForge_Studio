@@ -48,6 +48,33 @@ async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectS
   });
 }
 
+/** One database: how to open it, and how to forget a connection that died. */
+export interface Connection { open(): Promise<IDBDatabase>; forget(): void }
+export const mainDb: Connection = { open: openDb, forget: () => { dbPromise = null; } };
+
+/** Read and write several stores in one step: either all of it happens or none of it. `fn` gives its answer through `done`. */
+export async function atomically<T>(db: Connection, stores: string[], fn: (t: IDBTransaction, done: (value: T) => void) => void): Promise<T> {
+  let t: IDBTransaction;
+  try { t = (await db.open()).transaction(stores, "readwrite"); }
+  catch (e) {
+    if ((e as DOMException)?.name !== "InvalidStateError") throw e;
+    db.forget(); // the connection died without telling us: one fresh try
+    t = (await db.open()).transaction(stores, "readwrite");
+  }
+  return new Promise<T>((resolve, reject) => {
+    let value: T | undefined;
+    t.oncomplete = () => resolve(value as T);
+    t.onabort = () => reject(t.error ?? new Error("IndexedDB request failed"));
+    fn(t, (v) => { value = v; });
+  });
+}
+
+/** The device has no room left (browsers disagree on how they say so). */
+export function isQuotaError(e: unknown): boolean {
+  const name = (e as DOMException | null)?.name ?? "";
+  return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" || /quota/i.test((e as Error | null)?.message ?? "");
+}
+
 export const idb = {
   get: <T>(store: string, key: IDBValidKey) => tx<T | undefined>(store, "readonly", (s) => s.get(key) as IDBRequest<T | undefined>),
   put: (store: string, value: unknown, key?: IDBValidKey) => tx(store, "readwrite", (s) => (key !== undefined ? s.put(value, key) : s.put(value))),

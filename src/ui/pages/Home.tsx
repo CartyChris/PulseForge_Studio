@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useStudio, flushAutosave } from "../../state/store";
 import { useProducer } from "../../ai/useProducer";
 import { GENRES, GENRE_IDS, type GenreId } from "../../../shared/producer";
-import { listProjects, loadProjectWithRecovery, saveProject, duplicateProject, deleteProject, importPortableProject, PROJECT_TEMPLATES, type ProjectListEntry } from "../../storage/projects";
+import { renameProject, listProjects, loadProjectWithRecovery, saveProject, duplicateProject, deleteProject, importPortableProject, PROJECT_TEMPLATES, type ProjectListEntry } from "../../storage/projects";
 import { getHost } from "../../host/adapter";
 import { backUpEverything } from "../backup-actions";
 import { importBackup } from "../../storage/backup";
@@ -14,6 +14,7 @@ import { Icon } from "../shell/Icons";
 import { LevelSwitch, LEVEL_INFO, ShowAt, useAi, AiSwitch } from "../shell/Level";
 import { VizBackdrop } from "../viz/LiveVisuals";
 import { useVizPrefs } from "../../viz/prefs";
+import { SongThumb } from "../SongThumb";
 
 export const GENRE_COLORS: Record<GenreId, string> = {
   trap: "#ff6a3d", drill: "#8b6cff", "boom-bap": "#ffc94d", lofi: "#7fd1ae", rnb: "#ff6fcf", pop: "#3ec6ff",
@@ -50,6 +51,7 @@ export async function openProjectById(id: string) {
   s.setProject(rec.project);
   await ensureProjectAssetsLoaded(rec.project);
   if (rec.recovered) s.toast("Recovered a newer autosave of this project", "info");
+  if (rec.warning) s.toast(rec.warning, "error");
 }
 
 /** Home: the AI front door, or — with AI off — the studio's project shelf. */
@@ -135,8 +137,8 @@ function AiHome() {
             {!recent.length && <p className="small dim">Your saved projects will show up here.</p>}
             {recent.map((r) => (
               <div key={r.id} className="list-row" style={{ cursor: "pointer" }} onClick={() => { void openProjectById(r.id); setTab("playlist"); }}>
-                <Icon name="song" />
-                <div className="grow"><div className="title">{r.name}</div><div className="meta">{r.bpm} BPM · {new Date(r.modifiedAt).toLocaleDateString()}</div></div>
+                <SongThumb thumb={r.thumb} />
+                <div className="grow"><div className="title">{r.name}</div><div className="meta">{r.bpm} BPM · {ago(r.modifiedAt)}{r.change ? ` · ${r.change}` : ""}</div></div>
                 <Icon name="chevron" size={14} />
               </div>
             ))}
@@ -183,7 +185,19 @@ function StudioHome() {
   const backdrop = useVizPrefs((v) => v.backdrop) && !reducedMotion;
   const [all, setAll] = useState<ProjectListEntry[] | null>(null);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<"recent" | "name">("recent");
+  const [sort, setSort] = useState<"recent" | "name" | "tempo">("recent");
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+  const rename = async () => {
+    const r = renaming;
+    setRenaming(null);
+    const name = r?.text.trim().slice(0, 80);
+    if (!r || !name || name === all?.find((p) => p.id === r.id)?.name) return;
+    try {
+      if (r.id === project.id) { useStudio.getState().update((p) => ({ ...p, name })); await useStudio.getState().save(); }
+      else await renameProject(r.id, name);
+    } catch (e) { toast(`Rename failed: ${e}`, "error"); }
+    void refresh();
+  };
   const refresh = () => listProjects().then((l) => setAll(l.filter((p) => !p.autosave))).catch(() => setAll([]));
   useEffect(() => {
     void refresh();
@@ -194,7 +208,7 @@ function StudioHome() {
 
   const list = (all ?? [])
     .filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.modifiedAt.localeCompare(a.modifiedAt)));
+    .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "tempo" ? a.bpm - b.bpm : b.modifiedAt.localeCompare(a.modifiedAt)));
 
   const open = async (id: string) => {
     if (id !== project.id) await openProjectById(id);
@@ -251,6 +265,7 @@ function StudioHome() {
               <div className="seg" role="radiogroup" aria-label="Sort">
                 <button role="radio" aria-checked={sort === "recent"} className={sort === "recent" ? "on" : ""} onClick={() => setSort("recent")}>Recent</button>
                 <button role="radio" aria-checked={sort === "name"} className={sort === "name" ? "on" : ""} onClick={() => setSort("name")}>A–Z</button>
+                <button role="radio" aria-checked={sort === "tempo"} className={sort === "tempo" ? "on" : ""} onClick={() => setSort("tempo")}>Tempo</button>
               </div>
               <div className="spacer" />
               <button className="btn small" onClick={() => void backUpEverything()} title="Download every project and its audio as one .pfbackup file"><Icon name="save" size={13} /> Back up</button>
@@ -270,11 +285,16 @@ function StudioHome() {
                 return (
                   <div key={p.id} role="listitem" className={`project-row ${current ? "current" : ""}`} onClick={() => void open(p.id)}
                     onKeyDown={(e) => { if (e.key === "Enter") void open(p.id); }} tabIndex={0} title={`Open “${p.name}”`}>
-                    <span className="project-art" style={{ ["--c" as string]: TEMPLATE_COLORS[i % TEMPLATE_COLORS.length] }}><Icon name="song" size={16} /></span>
+                    {p.thumb?.length ? <SongThumb thumb={p.thumb} /> : <span className="project-art" style={{ ["--c" as string]: TEMPLATE_COLORS[i % TEMPLATE_COLORS.length] }}><Icon name="song" size={16} /></span>}
                     <span className="project-text">
-                      <b>{p.name}{current && <em className="pill ok">Open now</em>}</b>
-                      <span>{p.bpm} BPM · edited {ago(p.modifiedAt)}</span>
+                      {renaming?.id === p.id
+                        ? <input className="bk-input" autoFocus value={renaming.text} maxLength={80} aria-label="Project name" onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenaming({ id: p.id, text: e.target.value })} onBlur={() => void rename()}
+                            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") void rename(); if (e.key === "Escape") setRenaming(null); }} />
+                        : <b>{p.name}{current && <em className="pill ok">Open now</em>}</b>}
+                      <span className="project-meta">{p.bpm} BPM · edited {ago(p.modifiedAt)}{p.change ? ` · ${p.change}` : ""}</span>
                     </span>
+                    <button className="icon-btn" title="Rename" aria-label={`Rename ${p.name}`} onClick={(e) => { e.stopPropagation(); setRenaming({ id: p.id, text: p.name }); }}><Icon name="pencil" size={15} /></button>
                     <button className="icon-btn" title="Duplicate" aria-label={`Duplicate ${p.name}`} onClick={(e) => { e.stopPropagation(); void duplicate(p.id); }}><Icon name="copy" size={15} /></button>
                     <button className="icon-btn danger" disabled={current} title={current ? "This project is open: open another one to delete it" : "Delete"} aria-label={`Delete ${p.name}`}
                       onClick={(e) => { e.stopPropagation(); void remove(p); }}><Icon name="trash" size={15} /></button>

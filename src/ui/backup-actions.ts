@@ -4,11 +4,11 @@ import { getHost } from "../host/adapter";
 import { exportBackup, importBackup, requestPersistentStorage } from "../storage/backup";
 import { listProjects } from "../storage/projects";
 
-export async function backUpEverything(): Promise<void> {
+export async function backUpEverything(opts: { versions?: boolean } = {}): Promise<void> {
   const { toast, save } = useStudio.getState();
   try {
     await save(); // include the open project's latest edits
-    const { blob, summary } = await exportBackup();
+    const { blob, summary } = await exportBackup(opts);
     const stamp = new Date().toISOString().slice(0, 10);
     await getHost().exportFiles([{ name: `PulseForge Backup ${stamp}.pfbackup`, mime: "application/zip", data: blob }]);
     void requestPersistentStorage();
@@ -25,10 +25,10 @@ export async function restoreFromBackup(): Promise<boolean> {
   if (!files[0]) return false;
   try {
     const r = await importBackup(files[0].data);
-    const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.skipped && `${r.skipped} already up to date`].filter(Boolean);
+    const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.skipped && `${r.skipped} already up to date`, r.versions && `${r.versions} older version${r.versions === 1 ? "" : "s"}`].filter(Boolean);
     toast(`Restore complete: ${parts.join(", ") || "nothing to restore"}`, "success");
     window.dispatchEvent(new CustomEvent("pf-projects-changed"));
-    return r.added + r.updated > 0;
+    return r.added + r.updated + r.versions > 0;
   } catch (e) {
     toast(`Restore failed: ${e instanceof Error ? e.message : String(e)}`, "error");
     return false;

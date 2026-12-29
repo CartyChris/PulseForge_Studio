@@ -7,6 +7,7 @@ import type { AudioAsset, Project } from "../../shared/project";
 import { newId } from "../../shared/project";
 import { engine } from "../engine/engine";
 import { getBlobStore, safeBlobKey } from "../storage/blobs";
+import { trashBlobs } from "../storage/blob-trash";
 import { encodeWav } from "../../shared/wav";
 import { getPeaks, runAnalysis } from "../workers/analysis-client";
 import { FACTORY_SAMPLES } from "../engine/kits";
@@ -155,8 +156,8 @@ export function previewFactorySample(sampleId: string): (() => void) | null {
 }
 
 export async function deleteAssetBlobs(asset: AudioAsset): Promise<void> {
-  const store = await getBlobStore();
-  await store.delete(asset.blobKey);
+  // undo, older versions and other songs may still need the file: it goes later, once nothing does
+  await trashBlobs(asset.originalBlobKey ? [asset.blobKey, asset.originalBlobKey] : [asset.blobKey]);
   engine.releaseAssetBuffer(asset.id);
   invalidatePeaks(asset.id);
 }

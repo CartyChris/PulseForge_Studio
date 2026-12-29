@@ -7,6 +7,7 @@ import { useModels } from "../ai/models";
 import { useProducer } from "../ai/useProducer";
 import { engine } from "../engine/engine";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
+import { openPanel } from "./SafetyHost";
 
 export function CommandPalette() {
   const studio = useStudio();
@@ -34,6 +35,9 @@ export function CommandPalette() {
       { name: "Play / Pause", kbd: "Space", run: () => (engine.playing ? engine.pause() : engine.play()) },
       { name: "Stop", kbd: "", run: () => engine.stop() },
       { name: "Save project", kbd: "⌘S", run: () => studio.save(true) },
+      { name: "Version history: go back to an earlier state of this song", kbd: "", run: () => openPanel("versions") },
+      { name: "Undo history: jump to any step", kbd: "", run: () => openPanel("undo") },
+      { name: "Share this song as a link", kbd: "", run: () => openPanel("share") },
       { name: "Undo", kbd: "⌘Z", run: () => studio.undo() },
       { name: "Redo", kbd: "⌘⇧Z", run: () => studio.redo() },
       { name: "Toggle metronome", kbd: "M", run: () => studio.update((p) => ({ ...p, metronome: !p.metronome })) },
