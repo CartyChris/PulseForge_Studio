@@ -8,7 +8,6 @@ import type { ParamDesc } from "./instruments";
 import { FX_DEFS } from "./fx/defs";
 import { AutoPan } from "./fx/auto-pan";
 import { Gate } from "./fx/gate";
-import { retireTone } from "./retire";
 import { at, glide } from "./fx/glide";
 import { Room } from "./fx/room";
 import { MAX_DELAY_SEC } from "./fx/notes";
@@ -39,7 +38,7 @@ function simple(node: any, map: Record<string, (n: any, v: number, time?: number
     input: node,
     output: node,
     set: (k, v, time, ramp) => map[k]?.(node, v, time, ramp),
-    dispose: () => { try { retireTone(node); } catch {} extras.forEach((e) => { try { e.dispose(); } catch {} }); },
+    dispose: () => { try { node.dispose(); } catch {} extras.forEach((e) => { try { e.dispose(); } catch {} }); },
   };
 }
 
@@ -360,7 +359,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
           if (k === "tone") at(() => filter.frequency)(0, v, time, ramp);
           if (k === "wobble") at(() => vibrato.depth)(0, v * 0.4, time, ramp);
         },
-        dispose: () => { retireTone(crush); filter.dispose(); vibrato.dispose(); },
+        dispose: () => { crush.dispose(); filter.dispose(); vibrato.dispose(); },
       };
     },
   },

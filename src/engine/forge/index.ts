@@ -4,7 +4,6 @@
  */
 import * as Tone from "tone";
 import type { InstrumentInstance, SynthEngine } from "../instruments";
-import { retireWorklet } from "../retire";
 import { isOfflineContext } from "../sampler";
 import { completeForgeParams, FORGE_PARAMS } from "./params";
 
@@ -133,8 +132,9 @@ function createForge(given: Record<string, number>, standIn: (presetId: string) 
     },
     connect: (dest) => { output.connect(dest as Tone.ToneAudioNode); },
     dispose() {
+      node.port.postMessage({ dispose: 1 });
       node.port.onmessage = null;
-      retireWorklet(node, { dispose: 1 });
+      try { node.disconnect(); } catch {}
       output.dispose();
     },
     output,

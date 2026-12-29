@@ -6,7 +6,6 @@ import { bandStages, EQ_DEFAULTS, eqBand, EQ_BANDS, isCut, type Stage } from "./
 import { clipCurve, CLIP_RANGE } from "./clip-math";
 import { cycleTicks, shaperCurve, SHAPER_POINTS, SHAPER_RATES, SHAPES } from "./shaper-math";
 import { createOtt } from "./ott";
-import { retireWorklet } from "../retire";
 import { glide } from "./glide";
 
 const FADE = 0.012;
@@ -249,7 +248,7 @@ const ott: EffectDef = {
         if (time === undefined) param.value = v;
         else { param.setTargetAtTime(v, time, Math.max(0.005, ramp) / 3); }
       },
-      dispose() { retireWorklet(node, "stop"); drop(input, output, dry); },
+      dispose() { node.port.postMessage("stop"); try { node.disconnect(); } catch { /* gone */ } drop(input, output, dry); },
     };
   },
 };
