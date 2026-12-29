@@ -97,7 +97,8 @@ export class StandaloneHostAdapter implements HostPlatformAdapter {
       }
       return;
     }
-    for (const f of files) {
+    for (const [i, f] of files.entries()) {
+      if (i) await new Promise((r) => setTimeout(r, 400)); // Safari keeps only one of several downloads started at once
       const blob = f.data instanceof Blob ? f.data : new Blob([f.data], { type: f.mime });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

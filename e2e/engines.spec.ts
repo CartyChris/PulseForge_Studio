@@ -46,7 +46,7 @@ const song = (page: Page, synth: string) => page.evaluate((id) => {
   p.channels.push({ ...p.channels[0], id: "syn", name: "Syn", instrument: { type: "synth", synthId: preset.engineId, presetId: preset.id, params: preset.params } });
   pat.steps[p.channels[0].id] = [0, 4, 8, 12].map((index) => ({ index, velocity: 0.9, probability: 1, micro: 0 }));
   pat.notes.syn = [0, 96, 192, 288].map((startTick, i) => ({ id: `n${i}`, pitch: 57 + i * 3, startTick, lengthTicks: 72, velocity: 0.8, pan: 0, probability: 1 }));
-  p.clips = [{ id: "clip", kind: "pattern", trackId: p.tracks[0].id, patternId: pat.id, name: "A", startTick: 0, lengthTicks: 768, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0 }];
+  p.clips = [{ id: "clip", kind: "pattern", trackId: p.tracks[0].id, patternId: pat.id, name: "A", startTick: 0, lengthTicks: 768, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] }];
   pf.useStudio.getState().setProject({ ...p, name: "Other browsers" });
   pf.useStudio.getState().select({ patternId: pat.id, channelId: "syn" });
 }, synth);
@@ -145,7 +145,7 @@ test("a WAV and an MP3 come out whole", async ({ page }) => {
   await press(box.getByRole("checkbox", { name: /^MP3/ }));
   page.on("download", (d) => got.push(d));
   await press(box.locator('.btn.primary:has-text("Export")'));
-  await expect.poll(() => got.length, { timeout: 90_000 }).toBe(2);
+  await expect.poll(() => got.length, { timeout: 40_000 }).toBe(2);
   const of = async (ext: string) => new Uint8Array(readFileSync(await got.find((d) => d.suggestedFilename().endsWith(ext))!.path()));
   const wavFile = await of(".wav"), wav = decodeWavSamples(wavFile.buffer.slice(wavFile.byteOffset, wavFile.byteOffset + wavFile.byteLength) as ArrayBuffer);
   const mp3 = await page.evaluate(async (b64) => {
@@ -164,7 +164,7 @@ test("a saved song and its audio are there after a reload", async ({ page }) => 
   await openStudio(page);
   const asset = await page.evaluate(async () => {
     const pf = (window as any).__pulseforge, s = pf.useStudio.getState();
-    const a = await pf.assetFromChannelData("Beep", [Float32Array.from({ length: 22050 }, (_, i) => Math.sin(i / 10) / 2)], 44100);
+    const a = await pf.assetFromChannelData("Beep", [Float32Array.from({ length: 22050 }, (_, i) => Math.sin(i / 10) / 2)], 44100, "import");
     s.update((p: any) => ({ ...p, name: "Still here", bpm: 97, assets: [...p.assets, a] }));
     await pf.useStudio.getState().save(true);
     return a.id as string;
