@@ -6,6 +6,7 @@ import * as Tone from "tone";
 import { createSampledEngines, SAMPLE_MANIFEST, SAMPLED_ENGINE_PREFIX, sampledEngineId } from "./sampled";
 import { VoiceBank, isOfflineContext, type NoteOpts, type VoiceSpec, type WaveName, type Adsr } from "./voice";
 import { pluckString } from "./pluck";
+import { retireTone } from "./retire";
 import { AutoPan } from "./fx/auto-pan";
 import { ECHO_GLIDE, glide } from "./fx/glide";
 import { Room } from "./fx/room";
@@ -85,7 +86,7 @@ function instrument(p: Params, banks: VoiceBank[], output: Tone.Gain, nodes: Any
     dispose: () => {
       for (const b of banks) b.dispose();
       for (const x of [...nodes, output]) {
-        try { if (x instanceof Tone.ToneAudioNode) x.dispose(); else { (x as OscillatorNode).stop?.(); x.disconnect(); } } catch {}
+        try { if (x instanceof Tone.ToneAudioNode) retireTone(x); else { (x as OscillatorNode).stop?.(); x.disconnect(); } } catch {}
       }
     },
     output,

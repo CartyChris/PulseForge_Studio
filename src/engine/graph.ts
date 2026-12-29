@@ -15,6 +15,7 @@ import { FACTORY_RATE, synthMetronomeTick } from "./dsp";
 import type { EventList } from "./events";
 import { createDuckFollower } from "./duck";
 import { mixGates } from "./solo";
+import { retireWorklet } from "./retire";
 import { StereoPan } from "./stereo-pan";
 
 export interface MixerNodes {
@@ -193,7 +194,7 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     for (const m of mixer.values()) {
       m.effects.forEach((e) => e.dispose());
       m.sendGains.forEach((g) => { try { g.dispose(); } catch {} });
-      if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else { m.duck.follower.port.postMessage("stop"); m.duck.follower.disconnect(); } m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
+      if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else retireWorklet(m.duck.follower, "stop"); m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
       try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.out.dispose(); m.meter?.dispose(); } catch {}
     }
     disposables.push(direct);
