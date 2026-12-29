@@ -20,6 +20,6 @@ for (const name of Object.keys(then)) {
     expect(Math.abs(now.mix.lufs - was.mix.lufs)).toBeLessThan(0.8);
     for (const d of bands) expect(Math.abs(d)).toBeLessThan(3);
     // stereo and a reverb that is really there may add a little; nothing may jump out of the mix or drop out of it
-    for (const [part, d] of Object.entries(off)) expect(Math.abs(d), part).toBeLessThan(3.2);
+    for (const [part, d] of Object.entries(off)) expect(Math.abs(d), part).toBeLessThan(2.5);
   });
 }

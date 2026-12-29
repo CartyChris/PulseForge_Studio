@@ -266,7 +266,7 @@ class AudioEngine {
     // Tone's dry/wet mixers and LFOs hang on to one constant source shared by the whole context, and stay on it when
     // disposed: every rebuild would leave some fifty nodes behind. The next graph gets its own.
     const constants = (Tone.getContext() as unknown as { _constants?: Map<number, AudioBufferSourceNode> })._constants;
-    constants?.forEach((c) => { c.stop(); c.disconnect(); });
+    constants?.forEach((c) => { c.disconnect(); c.stop(); });
     constants?.clear();
     this.graph = buildGraph(this.project, this.masterTap, true);
     this.rebuildCount++;

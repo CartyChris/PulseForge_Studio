@@ -292,7 +292,13 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     params: [{ key: "width", name: "Width", min: 0, max: 1, default: 0.7 }],
     create(p) {
       const n = new Tone.StereoWidener(p.width ?? 0.7);
-      return simple(n, { width: at((x) => x.width) });
+      if (!p.old) return simple(n, { width: at((x) => x.width) });
+      // a song from before the mixer was stereo: only the middle ever got here, so there were no sides to turn up
+      const middle = new Tone.Gain(1);
+      middle.channelCount = 1;
+      middle.channelCountMode = "explicit";
+      middle.connect(n);
+      return { input: middle, output: n, set: (k, v, time, ramp) => { if (k === "width") at(() => n.width)(0, v, time, ramp); }, dispose: () => { middle.dispose(); n.dispose(); } };
     },
   },
   tremolo: {

@@ -10,6 +10,8 @@ export const SOUND_VERSION = 2;
 /** What the rebuilt plucked strings gained in level, dB: old songs turn them back down by this. */
 export const PLUCK_GAIN: Record<string, number> = { "nylon-guitar": 8, "harp-plucked": 12, "electric-guitar-clean": 3, "steel-guitar": 3, "twelve-string-guitar": 2.5 };
 
+const changed = (f: { type: string }): boolean => f.type === "eq3" || f.type === "widener";
+
 export function keepOldSound(p: Project): Project {
   return {
     ...p,
@@ -18,7 +20,7 @@ export function keepOldSound(p: Project): Project {
       const i = c.instrument, gain = i.type === "synth" ? PLUCK_GAIN[i.presetId] : undefined;
       return i.type === "synth" && gain ? { ...c, instrument: { ...i, params: { ...i.params, trimDb: -gain } } } : c;
     }),
-    // the equalizer used to dip around its two crossovers; see EFFECT_DEFS.eq3
-    mixer: { channels: p.mixer.channels.map((m) => (m.effects.some((f) => f.type === "eq3") ? { ...m, effects: m.effects.map((f) => (f.type === "eq3" ? { ...f, params: { ...f.params, old: 1 } } : f)) } : m)) },
+    // the equalizer used to dip around its two crossovers, and the widener only ever got a mono sound; see EFFECT_DEFS
+    mixer: { channels: p.mixer.channels.map((m) => (m.effects.some(changed) ? { ...m, effects: m.effects.map((f) => (changed(f) ? { ...f, params: { ...f.params, old: 1 } } : f)) } : m)) },
   };
 }

@@ -198,7 +198,7 @@ test("changing effects and songs leaves no audio nodes behind", async ({ page })
   for (let i = 0; i < 12; i++) await openSong(page, "phonk-memphis");
   const after = await nodes(page);
   report(FILE, "nodes", { before, after });
-  expect(after - before).toBeLessThan(250); // it was 70 for every rebuild
+  expect((after - before) / 12).toBeLessThan(15); // it was 70 for every rebuild; the ten or so left are Tone's dry/wet mixers
 });
 
 /** Minutes of playing with a hand on everything: `PF_SOAK=1 npx playwright test engine-care`. */
@@ -230,7 +230,7 @@ test("long session: nothing grows, and stop is silence", async ({ page }) => {
   }
   report(FILE, "soak", seen);
   const [first, last] = [seen[0]!, seen[seen.length - 1]!];
-  expect(last.nodes).toBeLessThan(first.nodes * 1.5);
+  expect((last.nodes - first.nodes) / 5 / 20, "nodes kept for each effect added or removed").toBeLessThan(15);
   expect(last.events).toBeLessThan(1000);
   expect(await page.evaluate(async () => { const { pf, wait, master } = (window as any).__care; pf.engine.stop(); await wait(9000); return [pf.engine.playing, master()]; })).toEqual([false, 0]);
 });

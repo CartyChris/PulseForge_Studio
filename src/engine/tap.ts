@@ -1,14 +1,16 @@
 /**
- * Listening in on a node. An analyser that leads nowhere is kept running by the browser itself, and stays in its list, with
- * everything before it, after it is disconnected. So ours lead into silence, and are cut off at the input first.
+ * Listening in on a node. Chrome keeps every analyser it ever made, and one that leads nowhere keeps what is before it as
+ * well. So ours lead into silence, and are used again: a song's meters are replaced each time an effect is added.
  */
 import * as Tone from "tone";
 
 const silence = new WeakMap<object, GainNode>();
+const spare = new WeakMap<object, AnalyserNode[]>();
 
 export interface Tap { node: AnalyserNode; dispose(): void }
 export function tapOf(from: Tone.ToneAudioNode, fftSize: number): Tap {
-  const raw = from.context.rawContext as unknown as AudioContext, node = raw.createAnalyser();
+  const raw = from.context.rawContext as unknown as AudioContext, free = spare.get(raw) ?? [], node = free.pop() ?? raw.createAnalyser();
+  spare.set(raw, free);
   node.fftSize = fftSize;
   let sink = silence.get(raw);
   if (!sink) {
@@ -18,7 +20,7 @@ export function tapOf(from: Tone.ToneAudioNode, fftSize: number): Tap {
   }
   Tone.connect(from, node);
   node.connect(sink);
-  return { node, dispose: () => { try { Tone.disconnect(from, node); } catch { /* `from` went first */ } node.disconnect(); } };
+  return { node, dispose: () => { try { Tone.disconnect(from, node); } catch { /* `from` went first */ } node.disconnect(); free.push(node); } };
 }
 
 /** A channel's meter: its level now, falling back slowly. */
