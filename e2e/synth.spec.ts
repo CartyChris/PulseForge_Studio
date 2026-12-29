@@ -104,7 +104,7 @@ test("no dead knobs: every control of every engine changes the sound while it pl
     const dead: string[] = [], loud: string[] = [];
     let n = 0, moved = 0;
     // what has to be on for the others to matter
-    const on: Record<string, number> = { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5 };
+    const on: Record<string, number> = { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5, click: 0 };
     for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-"))) {
       let was: any = null, wasFor = "";
       for (const d of e.params) {
@@ -113,7 +113,8 @@ test("no dead knobs: every control of every engine changes the sound while it pl
         if (d.key === "glide") base.mono = 1;
         if (d.key === "osc") base.reese = 0;
         const from = base[d.key] ?? d.default;
-        const to = Math.abs(d.max - from) > Math.abs(from - d.min) ? d.max : d.min;
+        const wide = d.min > 0 && d.max / d.min >= 40; // heard as ratios, like Hz
+        const to = wide ? (from * from > d.min * d.max ? d.min : d.max) : Math.abs(d.max - from) > Math.abs(from - d.min) ? d.max : d.min;
         const play = (set: object | null) => S.render(S.synth(e.id, base), [
           [0, (i: any) => { i.attack(48, 0, 0.8); }],
           [0.15, (i: any) => { if (set) i.set(set); }],
