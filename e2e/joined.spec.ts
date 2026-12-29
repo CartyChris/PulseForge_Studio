@@ -140,3 +140,32 @@ test("no control lies on top of another, with the Master panel, a Forge part and
     }
   }
 });
+
+test("the pitch wheel bends a Forge sound as far as its Bend range says, and any other by a tone", async ({ page }) => {
+  await page.addInitScript(() => {
+    const input: any = { id: "fake", name: "Fake Keys", state: "connected", onmidimessage: null };
+    Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async () => ({ inputs: new Map([["fake", input]]), onstatechange: null }) });
+    (window as any).midi = (...data: number[]) => input.onmidimessage({ data: new Uint8Array(data), timeStamp: performance.now() });
+  });
+  await song(page);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("pf-settings", { detail: "midi" })));
+  await page.click('button[role=switch][aria-label="MIDI controller"]');
+  await expect(page.locator(".settings-body")).toContainText("Fake Keys");
+  const bent = await page.evaluate(async () => {
+    const w = window as any, pf = w.__pulseforge, out: number[] = [];
+    await pf.engine.init();
+    pf.engine.bend = (_c: string, semis: number) => { out.push(+semis.toFixed(1)); };
+    for (const [synthId, params] of [["forge", { bendRange: 12 }], ["subtractive", {}]] as const) {
+      pf.useStudio.getState().dispatch({ type: "createChannel", name: synthId, instrument: { type: "synth", synthId, presetId: "", params } });
+      pf.useStudio.getState().select({ channelId: pf.useStudio.getState().project.channels.at(-1).id });
+      out.length = 0;
+      w.midi(0xe0, 127, 127);
+      const top = out.at(-1)!;
+      w.midi(0xe0, 0, 64);
+      out.length = 0;
+      (w.tops ??= []).push(top);
+    }
+    return w.tops;
+  });
+  expect(bent).toEqual([12, 2]);
+});
