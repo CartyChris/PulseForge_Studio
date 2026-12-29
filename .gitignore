@@ -16,3 +16,5 @@ wasm/beat-brain/target/
 wasm/beat-brain/Cargo.lock
 .vercel
 .env*
+e2e-results/
+test-results/
