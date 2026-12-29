@@ -49,7 +49,6 @@ const rec = (page: Page) => page.locator(".live-rec .rec");
 test("MIDI notes record into Melody at the pitch, length and loudness played, as one undo", async ({ page }) => {
   await setUp(page, "Melody");
   await turnMidiOn(page);
-  await page.evaluate(() => localStorage.setItem("x", "1"));
   await page.click('.live-rec button[aria-label="Recording options"]');
   await page.locator('.brain-pop select').first().selectOption("off");
   await page.keyboard.press("Escape");
@@ -84,9 +83,9 @@ test("MIDI notes record into Melody at the pitch, length and loudness played, as
   expect(b.velocity).toBeCloseTo(64 / 127, 2);
   expect(await page.evaluate(() => (window as any).__pulseforge.engine.playing)).toBe(true); // punching out doesn't stop the loop
   await page.click('button[aria-label="Stop"]');
-  await page.locator('button[aria-label="Undo"]').first().click();
+  await page.keyboard.press("Control+z");
   expect(await page.evaluate(() => (window as any).part().notes.length)).toBe(0);
-  await page.locator('button[aria-label="Redo"]').first().click();
+  await page.keyboard.press("Control+Shift+z");
   expect(await page.evaluate(() => (window as any).part().notes.length)).toBe(4);
 });
 
@@ -178,6 +177,7 @@ test("typing keyboard: letters play notes when on, are shortcuts when off, and n
 });
 
 test("Capture and step input write what was typed", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
   await setUp(page, "Melody");
   const notes = () => page.evaluate(() => (window as any).part().notes.map((n: any) => [n.pitch, n.startTick, n.lengthTicks]));
   await typed(page).click();
@@ -193,7 +193,7 @@ test("Capture and step input write what was typed", async ({ page }) => {
   expect(got[1]![1]).toBeGreaterThanOrEqual(72); // about half a second later, on the grid
   expect(got[1]![1]).toBeLessThanOrEqual(144);
   expect(got[1]![1] % 24).toBe(0);
-  await page.locator('button[aria-label="Undo"]').first().click();
+  await page.keyboard.press("Control+z");
   expect(await notes()).toEqual([]);
 
   await page.click('.live-rec button:text-is("Step")');
@@ -222,7 +222,7 @@ test("MIDI learn: right-click a fader, move a knob; it waits for the knob to pas
   expect(await vol()).toBeCloseTo(-60 + (110 / 127) * 72, 1);
   await cc(118); await cc(127);
   expect(await vol()).toBe(12);
-  await page.locator('button[aria-label="Undo"]').first().click();
+  await page.keyboard.press("Control+z");
   expect(await vol()).toBe(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pf_midi_map")!))).toEqual([{ source: "cc:21:1", target: { kind: "volume", id: "master", name: "Master" } }]);
 });
