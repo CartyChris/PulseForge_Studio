@@ -49,6 +49,21 @@ test("paint, knife, marquee, mute, slide and right-drag: each stroke is one undo
   await part(page, []);
   await at(page, 0, 72, true);
 
+  // the keys, the row and a note really are on the canvas
+  await page.mouse.click(...(await at(page, 0, 72)));
+  const colour = async (tick: number, pitch: number) => {
+    const [x, y] = await at(page, tick, pitch);
+    await page.waitForTimeout(60);
+    return page.evaluate(({ x, y }) => {
+      const c = document.querySelector<HTMLCanvasElement>("canvas.roll-canvas")!, r = c.getBoundingClientRect(), k = c.width / r.width;
+      return [...c.getContext("2d")!.getImageData((x - r.left) * k, (y - r.top) * k, 1, 1).data].slice(0, 3);
+    }, { x, y });
+  };
+  const lit = await colour(30, 72), empty = await colour(200, 72);
+  expect(lit[0]! - empty[0]!).toBeGreaterThan(80);
+  await undo(page);
+  expect((await state(page)).notes).toHaveLength(0);
+
   await page.keyboard.press("d");
   await chosen(page).toHaveAttribute("data-tool", "paint");
   await drag(page, await at(page, 4, 72), await at(page, 380, 72), 3); // three jumps: no gaps may be left between them
@@ -227,14 +242,15 @@ test("fit, zoom around the pointer, and a 2,500-note part that only draws what y
   const some = await drawn();
   expect(some).toBeGreaterThan(20);
   expect(some).toBeLessThan(900);
-  const pace = (what: "scroll" | "zoomed") => page.evaluate(async (what) => {
-    const body = document.querySelector<HTMLElement>(".pr-body")!;
-    const gaps: number[] = [];
-    let last = performance.now();
-    for (let i = 0; i < 40; i++) { body.scrollLeft += what === "scroll" ? 40 : 1; body.scrollTop += i % 2 ? 3 : -3; await new Promise((ok) => requestAnimationFrame(ok)); const now = performance.now(); gaps.push(now - last); last = now; }
-    return +(gaps.sort((a, b) => a - b)[20]!).toFixed(1);
-  }, what);
-  const scrolling = await pace("scroll");
+  /** how long one repaint takes, over 40 of them while scrolling */
+  const paintMs = () => page.evaluate(async () => {
+    const body = document.querySelector<HTMLElement>(".pr-body")!, c = document.querySelector<HTMLCanvasElement>("canvas.roll-canvas")!;
+    const ms: number[] = [];
+    for (let i = 0; i < 40; i++) { body.scrollLeft += i % 20 < 10 ? 40 : -40; body.scrollTop += i % 2 ? 6 : -6; await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))); ms.push(Number(c.dataset.ms)); }
+    ms.sort((a, b) => a - b);
+    return { median: ms[20]!, worst: ms[39]! };
+  });
+  const scrolling = await paintMs();
 
   const [x, y] = await at(page, 1200, 60, true);
   await page.mouse.move(x, y);
@@ -252,9 +268,31 @@ test("fit, zoom around the pointer, and a 2,500-note part that only draws what y
   expect(fits.left).toBe(0);
   expect(fits.k * 256 * 24).toBeLessThanOrEqual(fits.w);
   expect(fits.k * 256 * 24).toBeGreaterThan(fits.w * 0.85);
-  const everything = await pace("zoomed");
-  report("roll.json", "frames", { drawnWhenZoomedIn: some, medianMsScrolling: scrolling, medianMsAll2500: everything });
-  expect(scrolling).toBeLessThan(40); // 60 fps on a real screen; the test machine draws without a graphics card
+  const everything = await paintMs();
+  report("roll.json", "paint", { drawnWhenZoomedIn: some, scrolling, all2500: everything });
+  expect(scrolling.median).toBeLessThan(8); // half of a 60 fps frame
+  expect(everything.median).toBeLessThan(16);
+});
+
+test("the view follows the playhead, and each pattern remembers where you were", async ({ page }) => {
+  await part(page, [{ pitch: 84, startTick: 0, lengthTicks: 48 }, { pitch: 60, startTick: 600, lengthTicks: 48 }]);
+  const scroll = () => page.evaluate(() => { const b = document.querySelector(".pr-body")!; return [Math.round(b.scrollLeft), Math.round(b.scrollTop)]; });
+  const [x, y] = await at(page, 0, 84);
+  const box = (await page.locator("canvas.roll-canvas").boundingBox())!;
+  expect(x > box.x && y > box.y && y < box.y + box.height).toBe(true); // opened on the notes
+  await at(page, 700, 50, true);
+  const mine = await scroll();
+  await page.getByLabel("Pattern", { exact: true }).selectOption({ index: 1 });
+  await expect.poll(scroll).not.toEqual(mine);
+  await page.getByLabel("Pattern", { exact: true }).selectOption({ index: 0 });
+  await expect.poll(async () => { const s = await scroll(); return Math.abs(s[0]! - mine[0]!) + Math.abs(s[1]! - mine[1]!); }).toBeLessThan(16);
+
+  await at(page, 0, 72, true);
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().setZoom("pianoRoll", 5));
+  await page.evaluate(() => { document.querySelector(".pr-body")!.scrollLeft = 0; });
+  await page.click('button[aria-label="Play or pause"]');
+  await expect.poll(async () => (await scroll())[0], { timeout: 15000 }).toBeGreaterThan(400);
+  await page.click('button[aria-label="Stop"]');
 });
 
 test("keyboard only: move the cursor, add, move, resize; every step is spoken", async ({ page }) => {
@@ -282,12 +320,14 @@ test("keyboard only: move the cursor, add, move, resize; every step is spoken", 
 });
 
 test("two fingers pan and zoom, and draw nothing", async ({ browser }) => {
-  const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 900, height: 900 }, baseURL: "http://127.0.0.1:7802" });
+  const ctx = await browser.newContext({ hasTouch: true, deviceScaleFactor: 2.5, viewport: { width: 900, height: 900 }, baseURL: "http://127.0.0.1:7802" });
   const page = await ctx.newPage();
   await part(page, chord([60, 64, 67], 0), 128, "intermediate");
+  const sharp = await page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>("canvas.roll-canvas")!; return c.width / c.getBoundingClientRect().width; });
+  expect(sharp).toBeCloseTo(2.5, 1); // one canvas pixel per screen pixel, also on odd displays
   const cdp = await ctx.newCDPSession(page);
   const [x, y] = await at(page, 200, 60, true);
-  const touch = (type: string, pts: Array<[number, number]>) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", pts: Array<[number, number]>) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
   const before = await state(page);
   await touch("touchStart", [[x, y - 60]]);
   await touch("touchStart", [[x, y - 60], [x + 120, y - 60]]);
@@ -303,7 +343,7 @@ test("two fingers pan and zoom, and draw nothing", async ({ browser }) => {
 for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
   test(`toolbar fits at ${width} px for every level`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await part(page, chord([60, 63, 67], 0));
+    await part(page, chord([60, 63, 67], 0), 64, "beginner");
     const count: Record<string, number> = {};
     for (const level of ["beginner", "intermediate", "expert"]) {
       await page.evaluate((l) => (window as any).__pulseforge.useStudio.getState().setLevel(l), level);
@@ -319,6 +359,7 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
         if (!more) count[level] = out.n;
       }
       const roll = (await page.locator("canvas.roll-canvas").boundingBox())!;
+      report("roll.json", `${width}-${level}`, { controls: count[level], toolbar: Math.round((await page.locator(".pr-toolbar").boundingBox())!.height), notes: Math.round(roll.height) });
       expect(roll.height, `${level}: room left for the notes`).toBeGreaterThan(110);
       await page.locator(".pr-toolbar").getByRole("button", { name: "Edit", exact: true }).click();
       const menu = (await page.getByRole("dialog", { name: "Edit notes" }).boundingBox())!;

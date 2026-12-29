@@ -124,8 +124,10 @@ export function PianoRoll() {
       key: project.key, scaleName: project.scale, rootPc, scale: scalePcs, locked,
       box: d?.kind === "box" && d.moved ? { a: d.a, b: d.b } : null, knife: d?.kind === "knife" ? { a: d.a, b: d.b } : null, cursor,
     };
+    const t = performance.now();
     canvas.dataset.drawn = String(drawRoll(canvas, scene));
     if (laneCanvas) drawLane(laneCanvas, scene, lane);
+    canvas.dataset.ms = (performance.now() - t).toFixed(1); // for e2e/roll.spec.ts
   };
   const paintRef = useRef(paint);
   paintRef.current = paint;

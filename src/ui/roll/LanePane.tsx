@@ -1,7 +1,7 @@
 /** Velocity / Pan / Chance lane: draw freehand, ⇧ for a straight line, ⌘ or Ctrl to scale. */
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import type { Note } from "../../../shared/project";
-import { laneScope, laneStroke, scaleLane, type Lane } from "../../../shared/rolltools";
+import { columnAt, laneScope, laneStroke, scaleLane, type Lane } from "../../../shared/rolltools";
 import { LANE_H, laneH } from "./draw";
 
 const NAMES: Record<Lane, string> = { velocity: "Vel", pan: "Pan", chance: "Chance" };
@@ -25,6 +25,8 @@ export function LanePane({ canvasRef, lane, setLane, notes, selected, tickAt, re
     const at = (ev: { clientX: number; clientY: number }) => ({ tick: tickAt(ev.clientX), h: Math.max(0, Math.min(1, laneH(ev.clientY - top))) });
     const start = at(e), y0 = e.clientY;
     const mode = e.metaKey || e.ctrlKey ? "scale" : e.shiftKey ? "line" : "free";
+    /** a line begins and ends on the closest column, so its first and last notes are never missed by a pixel */
+    const onColumn = (q: { tick: number; h: number }) => ({ ...q, tick: columnAt(notes, q.tick, reach)[0]?.startTick ?? q.tick });
     const sel = new Set(selected);
     const some = notes.some((n) => sel.has(n.id));
     const scope = mode === "scale" ? new Set(notes.filter((n) => !some || sel.has(n.id)).map((n) => n.id)) : laneScope(notes, sel, start.tick, reach);
@@ -34,7 +36,7 @@ export function LanePane({ canvasRef, lane, setLane, notes, selected, tickAt, re
       if (ev.pointerId !== id) return;
       const p = at(ev);
       if (mode === "scale") now = scaleLane(notes, lane, 1 + (y0 - ev.clientY) / (LANE_H * 0.6), scope);
-      else if (mode === "line") now = laneStroke(notes, lane, start, p, scope, 0);
+      else if (mode === "line") now = laneStroke(notes, lane, onColumn(start), onColumn(p), scope, 0);
       else now = laneStroke(now, lane, last, p, scope, reach);
       last = p;
       preview(now);
