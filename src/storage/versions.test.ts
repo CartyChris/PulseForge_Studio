@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "fake-indexeddb/auto";
+import { unzipSync } from "fflate";
 import { createEmptyProject, newId, type AudioAsset, type Project } from "../../shared/project";
 import { exportBackup, importBackup } from "./backup";
 import { getBlobStore } from "./blobs";
@@ -146,6 +147,7 @@ describe("damaged records", () => {
     const two = (await loadProjectWithRecovery(p.id))!;
     expect(two.project.bpm).toBe(105);
     expect(two.warning).toMatch(/last good one/);
+    await deleteProject(p.id);
   });
   it("skips a version whose own contents are damaged", async () => {
     const p = createEmptyProject("Cracked too", 100);
@@ -157,12 +159,17 @@ describe("damaged records", () => {
     await expect(loadVersion(bad)).rejects.toThrow();
     await damage(p.id);
     expect((await loadProjectWithRecovery(p.id))!.project.bpm).toBe(101);
+    await deleteProject(p.id);
   });
   it("does not mistake a song from a newer studio for a damaged one", async () => {
     const p = createEmptyProject("From the future");
     await saveProject({ ...p, schemaVersion: 99 });
     await recordVersion(p, { kind: "auto" });
     await expect(loadProjectWithRecovery(p.id)).rejects.toThrow(/newer/);
+    // it must not stop everything else from being backed up or restored, and it goes into the backup as it is
+    const { blob } = await exportBackup();
+    expect(new TextDecoder().decode(unzipSync(new Uint8Array(await blob.arrayBuffer()))[`projects/${p.id}.json`])).toContain("From the future");
+    expect((await importBackup(await blob.arrayBuffer())).skipped).toBeGreaterThanOrEqual(1);
   });
 });
 

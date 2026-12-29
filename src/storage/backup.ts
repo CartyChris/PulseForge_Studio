@@ -30,7 +30,11 @@ export async function exportBackup(opts: { versions?: boolean; /** don't squeeze
   const included: string[] = [];
   const blobKeys = new Set<string>();
   for (const id of ids) {
-    const rec = await loadProjectWithRecovery(id);
+    // a song this studio can't read (made by a newer one, say) is packed as it is instead of failing the whole backup
+    const rec = await loadProjectWithRecovery(id).catch(async () => {
+      const raw = (await idb.get<{ json: string }>("projects", id)) ?? (await idb.get<{ json: string }>("projects", `autosave:${id}`));
+      try { const project = JSON.parse(raw!.json) as Project; return Array.isArray(project.assets) ? { project } : null; } catch { return null; }
+    });
     if (!rec) continue;
     files[`projects/${safeBlobKey(id)}.json`] = strToU8(JSON.stringify(rec.project));
     included.push(id);
@@ -86,7 +90,8 @@ export async function importBackup(data: ArrayBuffer): Promise<RestoreSummary> {
   };
   for (const [name, bytes] of Object.entries(entries)) {
     if (!name.startsWith("projects/") || !name.endsWith(".json")) continue;
-    const project: Project = migrateProject(JSON.parse(strFromU8(bytes)));
+    let project: Project;
+    try { project = migrateProject(JSON.parse(strFromU8(bytes))); } catch { out.skipped++; continue; } // one unreadable song must not keep the rest out
     const local = await loadProjectWithRecovery(project.id);
     if (local && local.project.modifiedAt >= project.modifiedAt) { out.skipped++; continue; }
     await restoreAudio(project);

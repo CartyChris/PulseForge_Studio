@@ -4,7 +4,7 @@ import { decodeSong, encodeSong, type SharedSong } from "../../shared/share-code
 import type { AudioAsset, Project } from "../../shared/project";
 import { isClaudeArtifactHost } from "../ai/claude-host";
 import { factorySampleAsset } from "../audio/assets";
-import { EFFECT_DEFS } from "../engine/effects";
+import { EFFECT_DEFS, type EffectDef } from "../engine/effects";
 import { engine } from "../engine/engine";
 import { FACTORY_SAMPLES } from "../engine/kits";
 import { saveProject } from "../storage/projects";
@@ -33,7 +33,9 @@ export function tame(p: Project): Project {
     mixer: { channels: p.mixer.channels.map((c) => ({
       ...c,
       effects: c.effects.map((e) => {
-        const defs = new Map(EFFECT_DEFS[e.type].params.map((d) => [d.key, d]));
+        const def = EFFECT_DEFS[e.type] as EffectDef | undefined;
+        if (!def) return { ...e, params: {} };
+        const defs = new Map(def.params.map((d) => [d.key, d]));
         return { ...e, params: Object.fromEntries(Object.entries(e.params).flatMap(([k, v]) => { const d = defs.get(k); return d ? [[k, Math.min(d.max, Math.max(d.min, v))]] : []; })) };
       }),
     })) },

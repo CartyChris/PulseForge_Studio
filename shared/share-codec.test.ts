@@ -13,7 +13,7 @@ const asset = (over: Partial<AudioAsset>): AudioAsset => ({ id: newId("asset"), 
 function heard(p: Project) {
   const order = new Map(p.channels.map((c, i) => [c.id, i]));
   const e = buildEventList(p);
-  return JSON.stringify([e.endTick, ...[e.drums, e.notes].map((l) => (l as Array<Record<string, unknown> & { channelId: string }>).map(({ channelId, id: _id, noteId: _n, ...x }) => ({ ...x, ch: order.get(channelId) })))]);
+  return JSON.stringify([e.endTick, ...[e.drums, e.notes].map((l) => (l as unknown as Array<Record<string, unknown> & { channelId: string }>).map(({ channelId, id: _id, noteId: _n, ...x }) => ({ ...x, ch: order.get(channelId) })))]);
 }
 
 describe("song links", () => {

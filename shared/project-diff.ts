@@ -178,9 +178,10 @@ export function diffProjects(a: Project, b: Project): Change[] {
   if (a.metronome !== b.metronome) out.push({ weight: 0, text: "metronome", step: `Metronome ${b.metronome ? "on" : "off"}` });
   // the same things in another order
   if (!out.length) {
-    if (!same(a.channels, b.channels)) out.push({ weight: 1, text: "instruments reordered", step: "Reorder instruments" });
-    else if (!same(a.patterns, b.patterns)) out.push({ weight: 1, text: "patterns reordered", step: "Reorder patterns" });
-    else if (!same(a.tracks, b.tracks)) out.push({ weight: 1, text: "tracks reordered", step: "Reorder tracks" });
+    const order = (x: ReadonlyArray<{ id: string }>, y: ReadonlyArray<{ id: string }>) => x !== y && x.some((v, i) => v.id !== y[i]?.id);
+    if (order(a.channels, b.channels)) out.push({ weight: 1, text: "instruments reordered", step: "Reorder instruments" });
+    else if (order(a.patterns, b.patterns)) out.push({ weight: 1, text: "patterns reordered", step: "Reorder patterns" });
+    else if (order(a.tracks, b.tracks)) out.push({ weight: 1, text: "tracks reordered", step: "Reorder tracks" });
     else if (a.countInBars !== b.countInBars || !same(a.ui, b.ui)) out.push({ weight: 0, text: "project settings", step: "Project settings" });
   }
   return out.sort((x, y) => y.weight - x.weight);
