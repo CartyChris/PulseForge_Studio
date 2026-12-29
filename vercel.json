@@ -2,10 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm install --ignore-scripts",
-  "buildCommand": "node scripts/build-vercel.mjs",
-  "git": {
-    "deploymentEnabled": {
-      "claude/overnight-scratch": false
-    }
-  }
+  "buildCommand": "node scripts/build-vercel.mjs"
 }
