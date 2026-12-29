@@ -103,6 +103,9 @@ class MonitorPath {
     }
   }
 
+  /** the filters of a listening check hold on to a sound that broke up: fresh ones */
+  rebuild(): void { this.built = ""; this.apply(useMonitor.getState()); }
+
   private build(s: MonitorState): { fade: GainNode; nodes: AudioNode[] } {
     const raw = this.raw!, first = raw.createGain(), nodes: AudioNode[] = [first];
     let head: AudioNode = first;

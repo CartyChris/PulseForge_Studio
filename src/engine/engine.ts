@@ -7,11 +7,11 @@ import * as Tone from "tone";
 import type { Project } from "../../shared/project";
 import { PPQ, ticksPerBar } from "../../shared/time";
 import { bpmAt, tempoOf, type TempoMap } from "../../shared/tempo";
-import { buildGraph, applyLiveParams, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
+import { buildGraph, applyLiveParams, metronome, bufferResolverRef, type BuiltGraph } from "./graph";
 import { scheduleEvents, type Schedule } from "./scheduler";
 import { buildEventList, type EventList, type SetClip } from "./events";
 import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
-import { SamplerInstrument } from "./sampler";
+import { mendSamples, SamplerInstrument } from "./sampler";
 import type { InstrumentInstance } from "./instruments";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
@@ -46,7 +46,13 @@ class AudioEngine {
   /** the finished clip copies the schedule plays from */
   private warps: { release(): void } | null = null;
   private starting: Promise<void> | null = null;
-  private metronomeIds: number[] = [];
+  private endId: number | null = null;
+  /** goes up with every play, pause and stop: a play that had to wait for the engine only starts if it is still the last thing asked for */
+  private order = 0;
+  /** when the sound last broke up (NaN) and was rebuilt */
+  private healed: number[] = [];
+  /** it keeps breaking up, so playback was stopped */
+  onBroken: (() => void) | null = null;
   private structuralSig = "";
   /** event signature the current schedule was built from (skip no-op reschedules) */
   private eventSig = "";
@@ -112,9 +118,10 @@ class AudioEngine {
       // (ours, or Tone's own BitCrusher used by the e-piano presets) never registers and its
       // node creation fails with NotSupportedError.
       await (toneCtx.rawContext as unknown as { audioWorklet: { addModule(url: string): Promise<void> } }).audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/meter-processor.js`);
-      this.meterNode = toneCtx.createAudioWorkletNode("pf-meter");
-      this.meterNode.port.onmessage = (e) => { this.meterData = e.data; };
+      this.meterNode = toneCtx.createAudioWorkletNode("pf-meter", { numberOfInputs: 2 });
+      this.meterNode.port.onmessage = (e) => { this.meterData = e.data; if (e.data.broken) this.heal(); };
       this.masterTap.connect(this.meterNode as unknown as Tone.ToneAudioNode);
+      if (monitor.output) Tone.connect(monitor.output, this.meterNode as unknown as Tone.ToneAudioNode, 0, 1);
       // a worklet whose output feeds nothing is never pulled by the graph —
       // route it to the destination through a muted gain so process() runs
       const meterSink = new Tone.Gain(0);
@@ -166,6 +173,7 @@ class AudioEngine {
     return buf;
   }
   setAssetBuffer(assetId: string, buf: AudioBuffer): void {
+    mendSamples(buf);
     this.buffers.set(assetId, buf);
     // samplers built before their sample finished loading (opening a song) get it now
     for (const ch of this.project?.channels ?? []) {
@@ -260,6 +268,18 @@ class AudioEngine {
     }
   }
 
+  /** Something in the graph put out "not a number" (a damaged sample, an effect that blew up). Filters and echoes would repeat it
+   *  for the rest of the session: build everything anew. If that keeps happening, stop. */
+  private heal(): void {
+    const now = performance.now(), last = this.healed[this.healed.length - 1] ?? -Infinity;
+    if (now - last < 250) return; // from before the rebuild
+    this.healed = [...this.healed.filter((t) => now - t < 5000), now];
+    console.warn("[pulseforge] the sound broke up (not a number): rebuilding the audio graph");
+    if (this.healed.length > 4) { this.healed = []; if (this.playing) this.stop(); this.onBroken?.(); }
+    this.rebuildGraph();
+    monitor.rebuild();
+  }
+
   private debouncedReschedule(): void {
     if (this.rescheduleTimer) clearTimeout(this.rescheduleTimer);
     this.rescheduleTimer = setTimeout(() => {
@@ -286,8 +306,8 @@ class AudioEngine {
     }
     this.warps?.release();
     this.warps = null;
-    this.metronomeIds.forEach((id) => transport.clear(id));
-    this.metronomeIds = [];
+    if (this.endId !== null) transport.clear(this.endId);
+    this.endId = null;
   }
 
   private scheduleAll(): void {
@@ -299,28 +319,26 @@ class AudioEngine {
     this.warps = prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start
     this.scheduled = scheduleEvents(events, this.graph, (id) => this.getAssetBuffer(id), {
       project: () => this.project!, tempo: this.tempo(), pass: () => this.loopPass, loopEndTick: this.plan.loop ? this.plan.endTick : null,
+      clicks: this.project.metronome && this.masterTap ? metronome(this.project, monitor.clicks ?? this.masterTap) : undefined,
     });
     for (const clip of this.set) this.scheduled.launch(clip);
     this.eventSig = this.currentEventSig();
-    if (this.project.metronome && this.masterTap) {
-      const bars = Math.max(8, Math.ceil(events.endTick / ticksPerBar(this.project.timeSignature)) + 4);
-      this.metronomeIds = scheduleMetronome(this.project, (monitor.clicks ?? this.masterTap) as Tone.ToneAudioNode, bars);
-    }
     // song mode with no loop region: finish at the end of the arrangement instead of running on in silence
     if (this.plan.stopAtTick !== null) {
       const transport = Tone.getTransport();
-      this.metronomeIds.push(transport.schedule((time) => {
+      this.endId = transport.schedule((time) => {
         Tone.getDraw().schedule(() => { if (this.playing && !this.set.length) this.finishSong(); }, time);
-      }, `${this.plan.stopAtTick}i`));
+      }, `${this.plan.stopAtTick}i`);
     }
   }
 
   // ---------- transport ----------
   /** `countInBars`: that many bars of clicks first */
   async play(fromTick?: number, countInBars = 0): Promise<void> {
+    const order = ++this.order;
     await this.init();
     await this.ensureRunning();
-    if (!this.project) return;
+    if (!this.project || order !== this.order) return; // stopped, or asked again, while the engine was starting
     this.applyProject(this.project); // always re-sync transport settings; sig checks keep it cheap
     if (!this.graph) this.rebuildGraph();
     this.listenForLoops();
@@ -378,6 +396,8 @@ class AudioEngine {
   }
 
   pause(): void {
+    this.order++;
+    if (!this._initialized) return;
     if (this.countingIn) return this.stop(); // nothing has played yet: call it off
     Tone.getTransport().pause();
     this.playing = false;
@@ -387,6 +407,8 @@ class AudioEngine {
   }
 
   stop(): void {
+    this.order++;
+    if (!this._initialized) { this.set = []; this.performing = false; return; }
     const transport = Tone.getTransport();
     this.cancelCountIn?.();
     this.cancelCountIn = null;

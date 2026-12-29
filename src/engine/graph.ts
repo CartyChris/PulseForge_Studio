@@ -9,7 +9,7 @@ import { MASTER_ID } from "../../shared/project";
 import { controlValue, effectControls } from "./effects";
 import { createSlot, type EffectSlot } from "./fx/slot";
 import { createInstrument, getEngine, type InstrumentInstance } from "./instruments";
-import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono, isOfflineContext } from "./sampler";
+import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono } from "./sampler";
 import { getKitSound } from "./kits";
 import { FACTORY_RATE, synthMetronomeTick } from "./dsp";
 import type { EventList } from "./events";
@@ -301,30 +301,24 @@ export function applyAutomationValue(
   }
 }
 
-/** Metronome scheduling on the current transport. Returns schedule ids. */
+/** A click on every beat, louder ones on the first of the bar. The scheduler asks for them as the song goes, so they never run out. */
+export interface Clicks { every: number; perBar: number; play(time: number, accent: boolean): void }
+
 let tickBuf: AudioBuffer | null = null;
 let tockBuf: AudioBuffer | null = null;
-export function scheduleMetronome(project: Project, destination: Tone.ToneAudioNode, bars: number): number[] {
-  if (!tickBuf) tickBuf = bufferFromMono(synthMetronomeTick(true), FACTORY_RATE);
-  if (!tockBuf) tockBuf = bufferFromMono(synthMetronomeTick(false), FACTORY_RATE);
-  const transport = Tone.getTransport();
-  const ctx = Tone.getContext();
-  const ids: number[] = [];
-  const { num, den } = project.timeSignature;
-  const beatTicks = (96 * 4) / den;
-  const totalBeats = bars * num;
-  for (let b = 0; b < totalBeats; b++) {
-    const accent = b % num === 0;
-    ids.push(
-      transport.schedule((time) => {
-        const src = new Tone.ToneBufferSource({ url: (accent ? tickBuf : tockBuf) as any, context: ctx });
-        const g = new Tone.Gain({ gain: 0.5, context: ctx });
-        src.connect(g);
-        g.connect(destination);
-        src.start(time);
-        src.onended = () => { if (!isOfflineContext(src.context)) { try { src.dispose(); g.dispose(); } catch {} } };
-      }, `${b * beatTicks}i`),
-    );
-  }
-  return ids;
+export function metronome(project: Project, destination: Tone.ToneAudioNode | AudioNode): Clicks {
+  tickBuf ??= bufferFromMono(synthMetronomeTick(true), FACTORY_RATE);
+  tockBuf ??= bufferFromMono(synthMetronomeTick(false), FACTORY_RATE);
+  const ctx = Tone.getContext(), { num, den } = project.timeSignature;
+  return {
+    every: (96 * 4) / den, perBar: num,
+    play(time, accent) {
+      const src = new Tone.ToneBufferSource({ url: (accent ? tickBuf : tockBuf) as any, context: ctx });
+      const g = new Tone.Gain({ gain: 0.5, context: ctx });
+      src.connect(g);
+      Tone.connect(g, destination as AudioNode);
+      src.onended = () => { try { src.dispose(); g.dispose(); } catch {} };
+      src.start(time);
+    },
+  };
 }

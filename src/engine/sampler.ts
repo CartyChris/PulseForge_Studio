@@ -205,6 +205,14 @@ export class SamplerInstrument implements InstrumentInstance {
   }
 }
 
+/** A damaged file can hold samples that are not numbers. One of them silences every filter and echo it passes for good. */
+export function mendSamples(buf: AudioBuffer): void {
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const x = buf.getChannelData(c);
+    for (let i = 0; i < x.length; i++) if (!(Math.abs(x[i]!) < 1e6)) x[i] = 0;
+  }
+}
+
 /** Build an AudioBuffer from mono Float32 DSP output. */
 export function bufferFromMono(data: Float32Array, sampleRate: number): AudioBuffer {
   const buf = new AudioBuffer({ length: data.length, numberOfChannels: 1, sampleRate });

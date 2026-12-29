@@ -338,6 +338,9 @@ export async function setMidi(on: boolean): Promise<void> {
 /** how far the pitch wheel goes, in semitones: Forge has a control for it, everything else bends by a tone */
 const bendRange = (c: Channel): number => (c.instrument.type === "synth" && c.instrument.params.bendRange) || 2;
 
+/** which key of which controller: two of them can hold the same note, an octave setting apart */
+const midiKey = (device: string, ch: number, note: number): string => `midi|${device}|${ch}|${note}`;
+
 function onMessage(m: MidiMessage, device: string, timeStamp: number): void {
   const s = get();
   if ((s.device !== "all" && s.device !== device) || (s.channel && s.channel !== m.ch)) return;
@@ -358,10 +361,11 @@ function onMessage(m: MidiMessage, device: string, timeStamp: number): void {
       if (pad) hitPad(pad, velocity, late);
       return;
     }
-    const pitch = clamp(m.note + s.midiOctave * 12, 0, 127);
+    const pitch = clamp(m.note + s.midiOctave * 12, 0, 127), key = midiKey(device, m.ch, m.note);
+    typingUp(key, late); // a controller that never sent its key-up
     startNote(ch.id, pitch, velocity, late);
-    keys.set(`midi${m.note}`, pitch);
-  } else if (m.type === "off") typingUp(`midi${m.note}`, late);
+    keys.set(key, pitch);
+  } else if (m.type === "off") typingUp(midiKey(device, m.ch, m.note), late);
   else if (m.type === "cc" && m.num === 64) {
     for (const pitch of held.pedal(m.value >= 64)) endNote(pitch, late);
     set({ sounding: held.sounding });

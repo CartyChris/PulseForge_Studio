@@ -1,6 +1,7 @@
 /** "Listening through: phone speaker": says on every page that what you hear isn't the plain mix. Also owns the X key (not on Melody)
  *  and the one-time warning when the audio can't keep up. */
 import { useEffect } from "react";
+import { engine } from "../../engine/engine";
 import { masterMeter } from "../../engine/master-meter";
 import { monitorWords, useMonitor } from "../../engine/monitor";
 import { setReferencePlay, toggleReference, useReference } from "../../engine/reference";
@@ -24,7 +25,8 @@ export function MonitorChip() {
       warned = true;
       useStudio.getState().toast("Audio is struggling. Settings → Workspace → Playback can give it more time");
     };
-    return () => { window.removeEventListener("keydown", key); masterMeter.onStruggling = null; };
+    engine.onBroken = () => useStudio.getState().toast("Something in this song keeps breaking the sound, so playback stopped. Try switching off the last effect or sample you added", "error");
+    return () => { window.removeEventListener("keydown", key); masterMeter.onStruggling = null; engine.onBroken = null; };
   }, []);
   if (!words) return null;
   return (

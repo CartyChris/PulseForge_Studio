@@ -11,7 +11,7 @@ import { bpmAt, secBetween, type TempoMap } from "../../shared/tempo";
 import { getKit } from "./kits";
 import { isOfflineContext, SamplerInstrument } from "./sampler";
 import { fadeShape, isGranular, lands, setEvents, sourceRate, type SetClip, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
-import { applyAutomationValue, getDrumBuffer, settingAsAutomation, type BufferResolver, type BuiltGraph } from "./graph";
+import { applyAutomationValue, getDrumBuffer, settingAsAutomation, type BufferResolver, type BuiltGraph, type Clicks } from "./graph";
 import { audioInProgress } from "./playback-plan";
 import { warpedBuffer } from "./warp";
 import { syncEffects } from "./fx/slot";
@@ -63,6 +63,8 @@ export interface PlayOptions {
   pass?: () => number;
   /** the loop's end: notes don't ring past it */
   loopEndTick?: number | null;
+  /** the metronome, when it is on */
+  clicks?: Clicks;
 }
 
 class Performer {
@@ -272,6 +274,8 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
     const to = plannedTo = Math.min(end, from + WINDOW);
     planItems(items, firstAt(items, from), to, (group, tick, time) => performer.playGroup(group, tick, time, setTempo));
     for (const clip of set) planSet(clip, from, to, joining);
+    const c = opts.clicks;
+    if (c) for (let beat = Math.ceil(from / c.every); beat * c.every < to; beat++) at(beat * c.every, (time) => c.play(time, beat % c.perBar === 0));
     if (to < end) { const next = to - WINDOW / 2; at(next, () => { clear(next); plan(to); }); }
   };
   const aimTempo = (tick: number, time: number) => { transport.bpm.setValueAtTime(bpmAt(tempo, tick), time); };

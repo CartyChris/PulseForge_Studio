@@ -13,6 +13,7 @@ class PFDuckFollower extends AudioWorkletProcessor {
     for (let i = 0; i < out.length; i++) {
       let x = 0;
       for (let c = 0; c < key.length; c++) x = Math.max(x, Math.abs(key[c][i]));
+      if (!(x < 1e6)) x = 0; // NaN and infinities would keep the channel shut for good
       this.env += (x - this.env) * (x > this.env ? up : down);
       out[i] = Math.min(1, this.env * 1.6); // a kick peaks near 0.6–0.9: full depth at a normal level
     }
