@@ -13,7 +13,8 @@ import { renderProjectToWav, renderProject } from "./engine/render";
 import { validateComposition } from "../shared/composition";
 import { validateEditPlan } from "../shared/commands";
 import { parseWavHeader, decodeWavSamples, peakLevel } from "../shared/wav";
-import { saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES, produced } from "./storage/projects";
+import { saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES } from "./storage/projects";
+import { produced } from "./storage/starter-songs";
 import { encodeInWorker } from "./workers/encode-client";
 import { applyPulseTune } from "./ui/PulseTune";
 import { EFFECT_DEFS } from "./engine/effects";
@@ -27,6 +28,7 @@ import { monitor, useMonitor } from "./engine/monitor";
 import { useReference, chooseReference, referencePosition } from "./engine/reference";
 import { drawStats } from "./ui/master/draw";
 import { levelPitches } from "../shared/part-levels";
+import { LoudnessMeter as FileMeter } from "../shared/loudness";
 import * as notetools from "../shared/notetools";
 import * as patterntools from "../shared/patterntools";
 
@@ -46,7 +48,7 @@ import * as patterntools from "../shared/patterntools";
   notetools, patterntools,
   master: { masterMeter, LoudnessMeter, monitor, useMonitor, useReference, chooseReference, referencePosition, drawStats },
   parseWavHeader, decodeWavSamples, peakLevel,
-  saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES, produced, levelPitches,
+  saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES, produced, levelPitches, FileMeter,
   Tone, loadForge, createInstrument, SYNTH_ENGINES, SamplerInstrument, DEFAULT_SAMPLER_PARAMS,
 };
 

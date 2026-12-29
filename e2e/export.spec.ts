@@ -23,7 +23,7 @@ async function song(page: Page): Promise<void> {
   await openStudio(page);
   await page.evaluate(() => {
     const { useStudio, PROJECT_TEMPLATES } = (window as any).__pulseforge;
-    const p = PROJECT_TEMPLATES.find((t: any) => t.id === "hiphop-90").create();
+    const p = PROJECT_TEMPLATES.find((t: any) => t.id === "beat-rack").create();
     const pattern = p.patterns[0], tick = 2 * 384;
     const drums = p.channels.slice(0, 4);
     for (const [i, c] of drums.entries()) pattern.steps[c.id] = [0, 4, 8, 12].map((s) => ({ index: s + i, velocity: 0.9, probability: 1, micro: 0 }));

@@ -10,7 +10,8 @@
  */
 import type { Project, Channel, Pattern, Track, MixerChannel, Clip, EffectInstance, Step, Note } from "../../shared/project";
 import { newId, MASTER_ID, ProjectSchema } from "../../shared/project";
-import type { Production, PartRole, ResolvedSpec } from "../../shared/producer";
+import { seededRng, type DrumHit, type GenreId, type PitchedNote, type Production, type PartRole, type ResolvedSpec } from "../../shared/producer";
+import { balance, KICK_LUFS, oneOff } from "../../shared/part-levels";
 import { TICKS_PER_STEP } from "../../shared/time";
 import { getKit } from "../engine/kits";
 import { INSTRUMENT_PRESETS, type InstrumentPreset } from "../engine/instruments";
@@ -32,16 +33,42 @@ const ROLE_FALLBACK: Record<string, string> = {
   "reverse-cymbal": "crash", riser: "impact",
 };
 
-/** Per-drum-role channel defaults: [volumeDb, pan]. */
-const DRUM_LEVELS: Record<string, [number, number]> = {
-  kick: [0, 0], "kick-808": [-1, 0], snare: [-1.5, 0], clap: [-2.5, 0.04], rimshot: [-5, -0.1],
-  "hat-closed": [-7, 0.18], "hat-open": [-9, 0.22], ride: [-10, 0.3], crash: [-9, -0.2],
-  shaker: [-11, 0.3], tambourine: [-10, -0.28], cowbell: [-6, -0.15], perc: [-7, -0.25],
-  snap: [-4, 0.06], "conga-high": [-7, 0.3], "conga-low": [-6, -0.3], bongo: [-7, 0.2],
-  clave: [-8, 0.25], woodblock: [-9, -0.2], triangle: [-12, 0.3], agogo: [-8, -0.2],
-  timbale: [-6, 0.15], "vox-hey": [-6, 0], "reverse-cymbal": [-8, 0], riser: [-10, 0], impact: [-6, 0],
-  "tom-low": [-4, -0.25], "tom-mid": [-4, 0], "tom-high": [-4, 0.25],
+/** Where each drum sits across the speakers. */
+const DRUM_PAN: Record<string, number> = {
+  clap: 0.05, rimshot: -0.12, "hat-closed": 0.22, "hat-open": 0.28, ride: 0.35, crash: -0.25, shaker: 0.4, tambourine: -0.38, cowbell: -0.18, perc: -0.3,
+  snap: 0.1, "conga-high": 0.38, "conga-low": -0.35, bongo: 0.3, clave: 0.35, woodblock: -0.3, triangle: 0.4, agogo: -0.3, timbale: 0.25,
+  "tom-low": -0.35, "tom-mid": 0, "tom-high": 0.35,
 };
+
+/** How a genre is played: ticks the backbeat drags, ticks the hats and the notes wander, how much the touch varies, ticks between the strings of a chord. */
+const FEEL: Partial<Record<GenreId, { snare: number; hats: number; notes: number; touch: number; strum: number }>> = {
+  "boom-bap": { snare: 2, hats: 2, notes: 3, touch: 0.1, strum: 3 }, lofi: { snare: 3, hats: 3, notes: 5, touch: 0.12, strum: 5 }, rnb: { snare: 2, hats: 2, notes: 4, touch: 0.1, strum: 4 },
+  screwed: { snare: 2, hats: 2, notes: 3, touch: 0.1, strum: 4 }, afrobeats: { snare: 1, hats: 2, notes: 2, touch: 0.12, strum: 2 }, dancehall: { snare: 1, hats: 1, notes: 2, touch: 0.1, strum: 2 },
+  reggaeton: { snare: 0, hats: 1, notes: 2, touch: 0.08, strum: 2 }, pop: { snare: 0, hats: 1, notes: 2, touch: 0.08, strum: 2 }, dnb: { snare: 0, hats: 1, notes: 1, touch: 0.08, strum: 0 },
+};
+const MACHINE = { snare: 0, hats: 0, notes: 0, touch: 0.05, strum: 0 };
+
+function playedHits(role: string, hits: DrumHit[], feel: typeof MACHINE, rng: () => number): Step[] {
+  const drag = /snare|clap|rimshot|snap/.test(role) ? feel.snare : 0, wander = /kick/.test(role) ? 0 : drag ? 1 : feel.hats;
+  return hits.map((h) => {
+    const micro = Math.min(12, Math.max(-12, Math.round(h.micro + (h.ratchet ? 0 : drag + (rng() * 2 - 1) * wander))));
+    return { index: h.index, velocity: Math.min(1, Math.max(0.05, h.velocity * (1 + (rng() * 2 - 1) * (/kick/.test(role) ? 0.03 : feel.touch)))), probability: h.probability, micro, ...(h.ratchet ? { ratchet: h.ratchet } : {}), ...(h.pitch ? { pitch: h.pitch } : {}), ...(h.every ? { every: h.every } : {}) };
+  });
+}
+
+/** Bass and slides stay where the kick is; the rest is played by hands: a little late or early, chords from the bottom up. */
+function playedNotes(role: PartRole, notes: PitchedNote[], feel: typeof MACHINE, lengthTicks: number, rng: () => number): Note[] {
+  const nth = new Map<number, number>(), drift = new Map<number, number>();
+  return [...notes].sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch).map((n) => {
+    const k = nth.get(n.startTick) ?? 0;
+    nth.set(n.startTick, k + 1);
+    if (!drift.has(n.startTick)) drift.set(n.startTick, role === "bass" ? 0 : (rng() * 2 - 1) * feel.notes);
+    const late = role === "bass" ? 0 : Math.round(drift.get(n.startTick)! + (role === "chords" ? k * feel.strum : 0));
+    const startTick = Math.min(lengthTicks - 12, Math.max(0, n.startTick + late));
+    const velocity = n.slide ? n.velocity : Math.min(1, Math.max(0.05, n.velocity * (1 + (rng() * 2 - 1) * feel.touch)));
+    return { id: newId("n"), pitch: n.pitch, startTick, lengthTicks: Math.max(12, Math.min(n.lengthTicks, lengthTicks - startTick)), velocity, pan: 0, probability: 1, ...(n.slide ? { slide: true } : {}) };
+  });
+}
 
 export function resolvePreset(candidates: string[]): InstrumentPreset {
   for (const id of candidates) {
@@ -114,10 +141,20 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   const offset = replace ? 0 : Math.ceil(existingEnd / TICKS_PER_BAR) * TICKS_PER_BAR;
   const suffix = replace ? "" : ` (${spec.title})`;
 
+  // every level comes from what the part will measure, so the balance holds whatever the kit, the sounds and the notes
+  const presetCandidates: Record<Exclude<PartRole, "drums">, string[]> = {
+    bass: spec.instruments.bass, chords: spec.instruments.chords, melody: spec.instruments.melody, counter: spec.instruments.counter,
+  };
+  const presets = { bass: resolvePreset(presetCandidates.bass), chords: resolvePreset(presetCandidates.chords), melody: resolvePreset(presetCandidates.melody), counter: resolvePreset(presetCandidates.counter) };
+  const kitId = getKit(spec.instruments.kit).id;
+  const levels = balance(prod, kitId, presets);
+  const feel = FEEL[spec.genre] ?? MACHINE;
+
   const master = project.mixer.channels.find((c) => c.id === MASTER_ID)!;
+  const masterFx = prod.mix.master.map((e) => makeEffect(e.type, e.type === "gain" ? { gain: levels.driveDb } : e.params));
   const mixer: MixerChannel[] = replace
     // a fresh session starts from a neutral master strip: never inherit the previous beat's fader/pan/sends
-    ? [{ ...master, volumeDb: 0, pan: 0, muted: false, soloed: false, sends: [], sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12, effects: prod.mix.master.map((e) => makeEffect(e.type, e.params)) }]
+    ? [{ ...master, volumeDb: 0, pan: 0, muted: false, soloed: false, sends: [], sidechainFromId: null, sidechainDepth: 0.85, sidechainRelease: 0.12, effects: masterFx }]
     : [...project.mixer.channels];
   const channels: Channel[] = replace ? [] : [...project.channels];
   const patterns: Pattern[] = replace ? [] : [...project.patterns];
@@ -134,7 +171,7 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   const reverb = mixerChannel(`Reverb${suffix}`, "#7f8cff", "bus", -4);
   reverb.effects = [makeEffect("reverb", { decay: prod.mix.reverb.decay, preDelay: prod.mix.reverb.preDelay, wet: 1 }), makeEffect("eq3", { low: -10, lowFreq: 300, high: -2 })];
   const delay = mixerChannel(`Delay${suffix}`, "#5ad9c9", "bus", -6);
-  delay.effects = [makeEffect("pingpong", { time: prod.mix.delay.time, feedback: prod.mix.delay.feedback, wet: 1 }), makeEffect("eq3", { low: -12, lowFreq: 400, high: -4 })];
+  delay.effects = [{ ...makeEffect("pingpong", { time: prod.mix.delay.time, feedback: prod.mix.delay.feedback, wet: 1 }), sync: { time: "1/8d" } }, makeEffect("eq3", { low: -12, lowFreq: 400, high: -4 })];
   const musicBus = prod.mix.filterSweeps.length ? mixerChannel(`Music Bus${suffix}`, "#4cc2ff", "bus", 0) : null;
   const filterFx = musicBus ? makeEffect("filter", { freq: 20000, q: 0.9, mode: 0 }) : null;
   if (musicBus && filterFx) musicBus.effects = [filterFx];
@@ -146,6 +183,7 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
     const ch = mixerChannel(`${name}${suffix}`, PART_COLORS[role], "track", plan.volumeDb, routesToMusic ? musicBus.id : MASTER_ID);
     ch.pan = plan.pan;
     ch.effects = plan.effects.map((e) => makeEffect(e.type, e.params));
+    if (role !== "kick" && role !== "drums" && role !== "fx" && levels.parts[role]) ch.volumeDb = levels.parts[role]![1];
     if (plan.reverbSendDb !== null) ch.sends.push({ toChannelId: reverb.id, levelDb: plan.reverbSendDb, preFader: false });
     if (plan.delaySendDb !== null) ch.sends.push({ toChannelId: delay.id, levelDb: plan.delaySendDb, preFader: false });
     inserts[role] = ch;
@@ -159,7 +197,10 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   // sidechain: anything flagged ducks under the kick insert
   if (inserts.kick) {
     for (const role of ["bass", "chords", "counter"] as const) {
-      if (prod.mix.parts[role].sidechained && inserts[role]) inserts[role]!.sidechainFromId = inserts.kick.id;
+      if (prod.mix.parts[role].sidechained && inserts[role]) {
+        const duck = prod.mix.parts[role].duck;
+        Object.assign(inserts[role]!, { sidechainFromId: inserts.kick.id }, duck ? { sidechainDepth: duck.depth, sidechainRelease: duck.release, sidechainAttack: 0.004 } : {});
+      }
     }
   }
   if (musicBus) mixer.push(musicBus);
@@ -169,12 +210,12 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   const drumChannel: Record<string, Channel> = {};
   for (const role of drumRoles) {
     const s = kitSound(spec.instruments.kit, role);
-    const [vol, pan] = DRUM_LEVELS[role] ?? [-6, 0];
     const isKick = role === "kick" || role === "kick-808";
     const ch: Channel = {
       id: newId("ch"), name: s.name, color: isKick ? PART_COLORS.kick : PART_COLORS.drums,
       instrument: { type: "drum-sound", kitId: s.kitId, soundId: s.soundId },
-      volumeDb: vol, pan, muted: false, soloed: false,
+      volumeDb: levels.drums[role] ?? KICK_LUFS / 2, pan: DRUM_PAN[role] ?? 0, muted: false, soloed: false,
+      ...(role === "hat-closed" || role === "hat-open" ? { chokeGroup: 1 } : {}),
       mixerChannelId: (isKick ? inserts.kick : inserts.drums)?.id ?? null,
     };
     drumChannel[role] = ch;
@@ -183,26 +224,22 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
   const fxChannel: Record<string, Channel> = {};
   for (const role of new Set(prod.fx.map((f) => f.role))) {
     const s = kitSound(spec.instruments.kit, role);
-    const [vol, pan] = DRUM_LEVELS[role] ?? [-8, 0];
     const ch: Channel = {
       id: newId("ch"), name: `FX ${s.name}`, color: PART_COLORS.fx,
       instrument: { type: "drum-sound", kitId: s.kitId, soundId: s.soundId },
-      volumeDb: vol, pan, muted: false, soloed: false, mixerChannelId: inserts.fx?.id ?? null,
+      volumeDb: oneOff(kitId, role), pan: DRUM_PAN[role] ?? 0, muted: false, soloed: false, mixerChannelId: inserts.fx?.id ?? null,
     };
     fxChannel[role] = ch;
     channels.push(ch);
   }
   const synthChannel: Partial<Record<PartRole, Channel>> = {};
-  const presetCandidates: Record<Exclude<PartRole, "drums">, string[]> = {
-    bass: spec.instruments.bass, chords: spec.instruments.chords, melody: spec.instruments.melody, counter: spec.instruments.counter,
-  };
   for (const role of ["bass", "chords", "melody", "counter"] as const) {
     if (!rolesPresent.has(role)) continue;
-    const preset = resolvePreset(presetCandidates[role]);
+    const preset = presets[role];
     const ch: Channel = {
       id: newId("ch"), name: `${preset.name}`, color: PART_COLORS[role],
       instrument: { type: "synth", synthId: preset.engineId, presetId: preset.id, params: { ...preset.params } },
-      volumeDb: 0, pan: 0, muted: false, soloed: false, mixerChannelId: inserts[role]?.id ?? null,
+      volumeDb: levels.parts[role]?.[0] ?? 0, pan: 0, muted: false, soloed: false, mixerChannelId: inserts[role]?.id ?? null,
     };
     synthChannel[role] = ch;
     channels.push(ch);
@@ -210,6 +247,7 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
 
   // ── patterns: one per (section × part), reused across repeats ──
   const patternFor = new Map<string, Pattern>(); // `${section}|${role}`
+  const rng = seededRng(spec.seed ^ 0x2f6b);
   for (const part of prod.parts) {
     const steps: Record<string, Step[]> = {};
     const notes: Record<string, Note[]> = {};
@@ -217,12 +255,12 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
       for (const [role, hits] of Object.entries(part.drums)) {
         const ch = drumChannel[role];
         if (!ch || !hits.length) continue;
-        steps[ch.id] = hits.map((h) => ({ index: h.index, velocity: h.velocity, probability: h.probability, micro: h.micro }));
+        steps[ch.id] = playedHits(role, hits, feel, rng);
       }
     } else if (part.notes) {
       const ch = synthChannel[part.role];
       if (!ch) continue;
-      notes[ch.id] = part.notes.map((n) => ({ id: newId("n"), pitch: n.pitch, startTick: n.startTick, lengthTicks: n.lengthTicks, velocity: n.velocity, pan: 0, probability: 1 }));
+      notes[ch.id] = playedNotes(part.role, part.notes, feel, part.lengthSteps * TICKS_PER_STEP, rng);
     }
     const pat: Pattern = {
       id: newId("pat"), name: `${part.section} · ${PART_LABELS[part.role]}`, color: PART_COLORS[part.role],

@@ -15,6 +15,7 @@ import { LevelSwitch, LEVEL_INFO, ShowAt, useAi, AiSwitch } from "../shell/Level
 import { VizBackdrop } from "../viz/LiveVisuals";
 import { useVizPrefs } from "../../viz/prefs";
 import { SongThumb } from "../SongThumb";
+import { StarterSongs } from "../StarterSongs";
 
 export const GENRE_COLORS: Record<GenreId, string> = {
   trap: "#ff6a3d", drill: "#8b6cff", "boom-bap": "#ffc94d", lofi: "#7fd1ae", rnb: "#ff6fcf", pop: "#3ec6ff",
@@ -71,13 +72,13 @@ function AiHome() {
   const provider = resolvedProvider();
   const connected = providers.filter((p) => p.configured).length;
 
-  const newFromTemplate = async (id: string) => {
+  const newFromTemplate = async (id: string, goTo: "channel-rack" | "playlist" = "channel-rack") => {
     const tpl = PROJECT_TEMPLATES.find((t) => t.id === id) ?? PROJECT_TEMPLATES[0]!;
     const p = tpl.create();
     await saveProject(p);
     engine.stop();
     setProject(p);
-    setTab("channel-rack");
+    setTab(goTo);
     toast(`New project from “${tpl.name}”`, "success");
   };
 
@@ -118,12 +119,15 @@ function AiHome() {
           ))}
         </div>
 
+        <h3 className="section">Finished songs to open and make yours</h3>
+        <StarterSongs onOpen={(id) => void newFromTemplate(id, "playlist")} />
+
         <div className="grid two" style={{ marginTop: 22 }}>
           <div className="card">
             <h3><Icon name="pads" /> Start your own</h3>
             <p className="small dim" style={{ marginTop: 0 }}>Build it yourself with the drum pads, piano roll and playlist.</p>
             <div className="row wrap">
-              {PROJECT_TEMPLATES.slice(0, level === "beginner" ? 3 : 8).map((t) => (
+              {PROJECT_TEMPLATES.filter((t) => !t.cover).map((t) => (
                 <button key={t.id} className="btn small" onClick={() => newFromTemplate(t.id)} title={t.description}>{t.name}</button>
               ))}
             </div>
@@ -306,10 +310,13 @@ function StudioHome() {
           </div>
         </section>
 
-        <h3 className="section">Start from a template</h3>
+        <h3 className="section">Finished songs to open and make yours</h3>
+        <StarterSongs onOpen={(id) => void newFrom(id, "playlist")} />
+
+        <h3 className="section">Start from nothing</h3>
         <div className="genre-grid">
-          {PROJECT_TEMPLATES.map((t, i) => (
-            <button key={t.id} className="genre-tile" style={{ ["--tile" as string]: TEMPLATE_COLORS[i % TEMPLATE_COLORS.length] }} onClick={() => void newFrom(t.id, t.id === "blank" ? "channel-rack" : "playlist")} title={t.description}>
+          {PROJECT_TEMPLATES.filter((t) => !t.cover).map((t, i) => (
+            <button key={t.id} className="genre-tile" style={{ ["--tile" as string]: TEMPLATE_COLORS[i % TEMPLATE_COLORS.length] }} onClick={() => void newFrom(t.id)} title={t.description}>
               <b>{t.name}</b>
               <span>{t.description}</span>
             </button>
@@ -327,7 +334,7 @@ function StudioHome() {
           <div className="card">
             <h3><Icon name="help" /> Your first beat in 60 seconds</h3>
             <ol className="small dim" style={{ paddingLeft: 18, lineHeight: 1.8, margin: 0 }}>
-              <li>Pick a <b>template</b> above, or press <b>New project</b>.</li>
+              <li>Open a <b>finished song</b> above, or press <b>New project</b>.</li>
               <li>On <b>Beat</b>, open the <b>Groove Library</b> or tap the pads and click squares to place hits.</li>
               <li>Press <span className="kbd">Space</span> to play. Add chords on <b>Melody</b>, chop a sample on <b>Sample</b>.</li>
               <li>Arrange on <b>Song</b>, balance on <b>Mix</b>, then <b>Export</b> a WAV or MP3 from the project menu ▾.</li>

@@ -16,6 +16,7 @@ import type { Project } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
 import { buildProduction, describeProduction, GENRES, type Production, type ProductionSpec, ProductionSpecSchema, applyComplexity, COMPLEXITY_PLAN_HINT, COMPLEXITY_REFINE_PASSES, type Complexity } from "../../shared/producer";
+import { loudnessTarget } from "../../shared/part-levels";
 import { directFromPrompt } from "../../shared/director";
 import type { ProduceCritique } from "../../shared/producer-ai";
 import { applyProduction } from "../state/production";
@@ -73,12 +74,7 @@ const STAGE_LABELS: Record<StageId, string> = {
   plan: "Planning the beat", compose: "Writing the music", arrange: "Arranging the song", mix: "Mixing & mastering", review: "Producer review",
 };
 
-/** Loudness targets by form (LUFS). One higher than they were with the old estimate, which read bass-heavy
- *  beats about 1 dB too quiet: the mixes come out at the same level as before. */
-export function loudnessTarget(spec: Pick<ProductionSpec, "genre">): number {
-  const form = GENRES[spec.genre].form;
-  return form === "edm" ? -7.5 : form === "chill" ? -11 : spec.genre === "rnb" ? -10 : -8.5;
-}
+export { loudnessTarget };
 
 /**
  * Rule-based gain staging from measurements. Uses the producer's own master chain

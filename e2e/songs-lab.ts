@@ -50,7 +50,7 @@ export function installSongsLab(): void {
   const measure = async (id: string, p: any, o: { bars?: number; rate?: number; parts?: boolean } = {}): Promise<SongReport> => {
     const t0 = performance.now(), rate = o.rate ?? 44100, bars = o.bars ?? 8, from = busiest(p, bars), span = { sampleRate: rate, fromTick: from, toTick: from + bars * 384 };
     const go = (q: any, more: object = {}) => pf.renderProject(q, () => null, { ...span, tailSec: 0, ...more }, "songs");
-    const loud = (x: Float32Array[], tp = false) => { const m = new pf.master.LoudnessMeter(rate, 2, tp); m.push(x); return m.result(); };
+    const loud = (x: Float32Array[], tp = false) => { const m = new pf.FileMeter(rate, 2, tp); m.push(x); return m.result(); };
     const bare = structuredClone(p);
     for (const c of bare.mixer.channels) { if (c.kind === "master") c.effects = []; }
     const mix = await go(p, { tailSec: 3 }), [l, r] = mix.channelData as [Float32Array, Float32Array];
@@ -105,10 +105,16 @@ export function installSongsLab(): void {
     p.patterns = [{ id: "pat", name: "x", color: "#888888", lengthSteps: 140, swing: 0, steps: {}, notes: { ch: notes } }];
     p.tracks = [{ ...base, id: "t", name: "t", kind: "pattern", height: 56, mixerChannelId: null, groupId: null, armed: false, inputDeviceId: null }];
     p.clips = [{ id: "c", trackId: "t", kind: "pattern", patternId: "pat", startTick: 0, lengthTicks: 2 * SPAN * 192, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] }];
-    const out = await pf.renderProject(p, () => null, { sampleRate: rate, tailSec: 0 }, "levels"), m = new pf.master.LoudnessMeter(rate, 2, false);
+    const out = await pf.renderProject(p, () => null, { sampleRate: rate, tailSec: 0 }, "levels"), m = new pf.FileMeter(rate, 2, false);
     m.push(out.channelData);
     const steps: number[] = m.steps, ends = [2, 4.5, SPAN];
     return pitches.flatMap((_: number, k: number) => AT.map((at, i) => r1(db(sum(steps.slice(Math.round((k * SPAN + at) * 10), Math.round((k * SPAN + ends[i]!) * 10))) / 10))));
   };
-  (window as any).__songs = { measure, presetEnergy };
+  /** one hit of each sound of a kit, one channel */
+  const kitEnergy = (id: string): Record<string, number> => Object.fromEntries(pf.DRUM_KITS.find((k: any) => k.id === id).sounds.map((s: any) => {
+    const m = new pf.FileMeter(44100, 1, false);
+    m.push([s.render()]); m.push([new Float32Array(4410)]);
+    return [s.role, r1(db(sum(m.steps) / 10))];
+  }));
+  (window as any).__songs = { measure, presetEnergy, kitEnergy };
 }

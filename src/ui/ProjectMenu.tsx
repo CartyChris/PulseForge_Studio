@@ -145,7 +145,7 @@ export function ProjectMenu() {
 
   function NewDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
     const [name, setName] = useState("Untitled");
-    const [templateId, setTemplateId] = useState("hiphop-90");
+    const [templateId, setTemplateId] = useState("beat-rack");
     useEscape(onClose);
     return (
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

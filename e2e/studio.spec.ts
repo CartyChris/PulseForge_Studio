@@ -117,7 +117,7 @@ test("full song: build, save, reload, verify, export WAV (non-silent)", async ({
     const store = pf.useStudio.getState();
 
     // fresh 90 BPM project
-    const tpl = pf.PROJECT_TEMPLATES.find((t: any) => t.id === "hiphop-90");
+    const tpl = pf.PROJECT_TEMPLATES.find((t: any) => t.id === "beat-rack");
     const project = { ...tpl.create(), name: "E2E Song", bpm: 90 };
     await pf.saveProject(project);
     store.setProject(project);

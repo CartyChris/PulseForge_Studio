@@ -9,8 +9,7 @@ import { trashBlobs } from "./blob-trash";
 import { projectThumb, type Thumb } from "../../shared/project-diff";
 import { getBlobStore, safeBlobKey } from "./blobs";
 import { migrateProject, newId, type Project, createEmptyProject, PROJECT_SCHEMA_VERSION } from "../../shared/project";
-import { buildProduction, ProductionSpecSchema, type ProductionSpec } from "../../shared/producer";
-import { applyProduction } from "../state/production";
+import { openStarter, STARTER_SONGS } from "./starter-songs";
 
 export interface ProjectListEntry {
   id: string;
@@ -195,63 +194,16 @@ export interface ProjectTemplate {
   id: string;
   name: string;
   description: string;
+  /** a finished song: the two colours of its tile */
+  cover?: [string, string];
   create(): Project;
 }
 
 export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   { id: "blank", name: "Blank", description: "Empty project, 120 BPM", create: () => createEmptyProject("Untitled", 120) },
-  {
-    id: "hiphop-90",
-    name: "Hip-Hop 90",
-    description: "90 BPM, Modern Hip-Hop kit loaded with a 16-step rack",
-    create: () => {
-      const p = createEmptyProject("Hip-Hop Session", 90);
-      return withStarterRack(p, "modern-hiphop");
-    },
-  },
-  {
-    id: "trap-140",
-    name: "Trap 140",
-    description: "140 BPM, Trap & 808 kit with an 808 bass channel",
-    create: () => {
-      const p = createEmptyProject("Trap Session", 140);
-      const withRack = withStarterRack(p, "trap-808");
-      withRack.channels.push({
-        id: newId("ch"), name: "808 Bass", color: "#e8663c",
-        instrument: { type: "synth", synthId: "bass808", presetId: "bass-808", params: {} },
-        volumeDb: 0, pan: 0, muted: false, soloed: false, mixerChannelId: null,
-      });
-      return withRack;
-    },
-  },
-  {
-    id: "electronic-128",
-    name: "Electronic 128",
-    description: "128 BPM, Electronic kit + pad and pluck channels",
-    create: () => {
-      const p = createEmptyProject("Electronic Session", 128);
-      const withRack = withStarterRack(p, "electronic");
-      withRack.channels.push(
-        { id: newId("ch"), name: "Pad", color: "#7b6cff", instrument: { type: "synth", synthId: "pad", presetId: "pad-strings", params: {} }, volumeDb: -6, pan: 0, muted: false, soloed: false, mixerChannelId: null },
-        { id: newId("ch"), name: "Pluck", color: "#4cc2ff", instrument: { type: "synth", synthId: "pluck", presetId: "pluck", params: {} }, volumeDb: -3, pan: 0, muted: false, soloed: false, mixerChannelId: null },
-      );
-      return withRack;
-    },
-  },
-  // complete, editable songs built by the offline producer — a running start for each style
-  { id: "screwed-tape", name: "Chopped & Screwed Tape", description: "70 BPM Houston syrup: slow 808s, hazy keys, echo. Screw it further from the Song page", create: () => produced("Chopped & Screwed Tape", { genre: "screwed", bpm: 70, seed: 1101 }) },
-  { id: "sample-flip", name: "Sample Flip (Boom Bap)", description: "Drums + bass only at 90 BPM: drop your sample on the Sample page and chop it to pads", create: () => produced("Sample Flip", { genre: "boom-bap", bpm: 90, seed: 2202, sections: [
-    { name: "Intro", role: "intro", bars: 4, energy: 0.4, parts: ["drums"] }, { name: "Verse", role: "verse", bars: 16, energy: 0.7, parts: ["drums", "bass"] },
-    { name: "Hook", role: "hook", bars: 8, energy: 0.9, parts: ["drums", "bass"] }, { name: "Outro", role: "outro", bars: 4, energy: 0.4, parts: ["drums"] } ] }) },
-  { id: "lofi-tape", name: "Lo-Fi Beat Tape", description: "78 BPM dusty keys and swung drums, ready to chop or vibe to", create: () => produced("Lo-Fi Beat Tape", { genre: "lofi", bpm: 78, seed: 3303 }) },
-  { id: "phonk-memphis", name: "Memphis Phonk", description: "Cowbells, distorted 808s and dark loops at 140 BPM", create: () => produced("Memphis Phonk", { genre: "phonk", bpm: 140, seed: 4404 }) },
+  { id: "beat-rack", name: "Drum Rack", description: "Six drums loaded and an empty grid at 90 BPM: make your own beat", create: () => withStarterRack(createEmptyProject("My Beat", 90), "modern-hiphop") },
+  ...STARTER_SONGS.map((song): ProjectTemplate => ({ id: song.id, name: song.name, description: song.description, cover: song.cover, create: () => openStarter(song) })),
 ];
-
-/** The full, editable song a production spec describes. */
-export function produced(name: string, spec: Partial<ProductionSpec>): Project {
-  const prod = buildProduction(ProductionSpecSchema.parse({ title: name, ...spec }));
-  return { ...applyProduction(createEmptyProject(name, prod.spec.bpm), prod), name };
-}
 
 function withStarterRack(p: Project, kitId: string): Project {
   const roles = ["kick", "snare", "clap", "hat-closed", "hat-open", "perc"];
