@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useStudio } from "../state/store";
 import { GROOVES, GROOVE_CATEGORIES, grooveToSteps, type Groove } from "../../shared/grooves";
 import { getKit } from "../engine/kits";
+import { linkNewHats } from "../../shared/choke";
 import { newId, type Channel, type Step } from "../../shared/project";
 import { Icon } from "./shell/Icons";
 
@@ -53,7 +54,7 @@ export function writeDrumRows(rows: Partial<Record<string, Step[]>>, lengthSteps
       steps[ch.id] = hits!;
     }
     return {
-      ...p, channels, ...(groove.bpm ? { bpm: groove.bpm } : {}),
+      ...p, channels: linkNewHats(p.channels, channels), ...(groove.bpm ? { bpm: groove.bpm } : {}),
       patterns: p.patterns.map((x) => (x.id === pattern.id ? { ...x, steps, lengthSteps, ...(groove.swing !== undefined ? { swing: groove.swing } : {}) } : x)),
     };
   });

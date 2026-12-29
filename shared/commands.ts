@@ -47,6 +47,10 @@ export const DawCommandSchema = z.discriminatedUnion("type", [
     channelId: z.string(),
     steps: z.array(StepSchema),
   }),
+  /** a row shorter than its pattern loops inside it (polymeter); null = as long as the pattern */
+  z.object({ type: z.literal("setChannelLength"), patternId: z.string(), channelId: z.string(), lengthSteps: z.number().int().min(1).max(256).nullable() }),
+  /** drum channels in the same group cut each other off; null = rings freely */
+  z.object({ type: z.literal("setChokeGroup"), channelId: z.string(), group: z.number().int().min(1).max(8).nullable() }),
   z.object({
     type: z.literal("addNotes"),
     patternId: z.string(),
