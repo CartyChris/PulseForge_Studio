@@ -304,7 +304,7 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
 test("a pattern started on a track comes in on the next bar, another takes its place, and it stops on the bar", async ({ page }) => {
   await lab(page);
   const r = await page.evaluate(async () => {
-    const { pf, song, sampler, step, note, track, live, wait } = (window as any).__eng, eng = pf.engine;
+    const { pf, song, sampler, note, track, live, wait } = (window as any).__eng, eng = pf.engine;
     const p = song({ channels: [sampler("low", "tone", { loop: true }), sampler("high", "tone", { loop: true })] });
     p.bpm = 240; // a bar is a second
     p.patterns = [{ ...p.patterns[0], id: "a", notes: { low: [note(57, 0, 384)] } }, { ...p.patterns[0], id: "b", notes: { high: [note(81, 0, 384)] } }];

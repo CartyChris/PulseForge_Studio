@@ -271,7 +271,8 @@ class AudioEngine {
 
   /** Join a transport that is already running: everything in progress carries on from where it will be in a moment. */
   private pickUp(): void {
-    const transport = Tone.getTransport(), at = Math.max(Tone.now(), this.startedAt.time);
+    // a seek takes hold on the next whole tick: ask for a moment safely after that
+    const transport = Tone.getTransport(), at = Math.max(Tone.now() + 0.005 + 120 / 96 / transport.bpm.value, this.startedAt.time);
     this.scheduled?.start(at > this.startedAt.time ? transport.getTicksAtTime(at) : this.startedAt.tick, at);
   }
 

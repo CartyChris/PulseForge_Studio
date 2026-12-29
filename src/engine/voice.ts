@@ -550,8 +550,10 @@ export class VoiceBank {
       const root = hit.root * 100;
       b.pitch.toParam = (c) => Math.pow(2, (c - root) / 1200);
     }
-    b.pitch.cut(t, true);
-    b.pitch.set(from ?? n.midi * 100, t);
+    // a silent voice takes its new pitch a moment early: a sample's speed is only read every 128 samples, and the first of a hit must have it
+    const early = running || from !== null ? t : Math.max(0, b.end, t - 0.01);
+    b.pitch.cut(early, true);
+    b.pitch.set(from ?? n.midi * 100, early);
     this.place(b, n.pan, t, (hit?.buffer.numberOfChannels ?? 1) > 1);
     if (!running) this.startSources(b, n.midi, t, hit);
     b.amp.strike(t, n.vel, spec.env());

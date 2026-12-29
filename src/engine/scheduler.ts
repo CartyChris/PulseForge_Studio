@@ -7,7 +7,7 @@ import * as Tone from "tone";
 import type { Project } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import { TICKS_PER_STEP } from "../../shared/time";
-import { bpmAt, secAt, secBetween, type TempoMap } from "../../shared/tempo";
+import { bpmAt, secBetween, type TempoMap } from "../../shared/tempo";
 import { getKit } from "./kits";
 import { isOfflineContext, SamplerInstrument } from "./sampler";
 import { isGranular, lands, setEvents, sourceRate, type SetClip, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
@@ -310,14 +310,26 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
   };
 }
 
-/** Offline: hand over everything at once. The current context is the one being rendered; `songTick` is where in the song tick 0 is. */
-export function playThrough(events: EventList, graph: BuiltGraph, resolve: BufferResolver, opts: PlayOptions, songTick = 0): void {
-  const { tempo } = opts, performer = new Performer(events, graph, resolve, opts);
-  let synced = 0;
-  syncEffects(graph.mixer, { ...opts.project(), bpm: tempo.bpm }, songTick, 0);
-  performer.playGroup(lineUp(events, tempo), 0, secAt(tempo, 0), (bpm, time, tick) => {
+/** Offline: hand over the whole song. Returns a function that does the next few milliseconds of that work and says
+ *  whether it is finished, so a long export doesn't freeze the page. Call it with the render's context current;
+ *  `songTick` is where in the song tick 0 is. */
+export function playThrough(events: EventList, graph: BuiltGraph, resolve: BufferResolver, opts: PlayOptions, songTick = 0): (ms: number) => boolean {
+  const { tempo } = opts, performer = new Performer(events, graph, resolve, opts), items = lineUp(events, tempo);
+  let synced = 0, i = 0;
+  const setTempo = (bpm: number, time: number, tick: number) => {
     if (tick - synced < RESYNC_TICKS && tick !== tempo.changes[tempo.changes.length - 1]?.tick) return;
     synced = tick;
     syncEffects(graph.mixer, { ...opts.project(), bpm }, songTick + tick, time);
-  });
+  };
+  syncEffects(graph.mixer, { ...opts.project(), bpm: tempo.bpm }, songTick, 0);
+  return (ms) => {
+    const until = performance.now() + ms;
+    while (i < items.length && performance.now() < until) {
+      let j = i;
+      while (j < items.length && items[j]!.tick === items[i]!.tick) j++;
+      performer.playGroup(items.slice(i, j), 0, 0, setTempo);
+      i = j;
+    }
+    return i >= items.length;
+  };
 }

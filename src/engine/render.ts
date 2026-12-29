@@ -107,11 +107,15 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       usesForge(renderedProject) && loadForge(),
     ]));
     if (cancelFlags.get(renderId)) return null;
-    here(() => {
+    const play = here(() => {
       Tone.getTransport().bpm.value = bpmAt(tempo, from);
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false, soundsIn(renderedProject, events));
-      playThrough(events, graph, resolveBuffer, { project: () => renderedProject, tempo: tempoFrom(tempo, from) }, from);
+      return playThrough(events, graph, resolveBuffer, { project: () => renderedProject, tempo: tempoFrom(tempo, from) }, from);
     });
+    while (!here(() => play(25))) { // a breath now and then: the page keeps drawing, and a cancel gets through
+      await new Promise((r) => setTimeout(r));
+      if (cancelFlags.get(renderId)) return null;
+    }
     // effects that need a worklet of Tone's (bit crusher) are built once it has loaded
     await (context as unknown as { workletsAreReady(): Promise<void> }).workletsAreReady();
     buffer = await raw.startRendering();
