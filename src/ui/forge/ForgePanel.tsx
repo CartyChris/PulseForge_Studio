@@ -60,7 +60,7 @@ export function ForgePanel({ channel, params, presetId }: { channel: Channel; pa
   const surpriseMe = () => {
     const s = surprise(category, Math.random), note = forgePresetNote(s.from);
     if (core) s.params.gain = levelledGain(core, s.params, note);
-    write(s.params); audition(note);
+    write(s.params, ""); audition(note);
     toast("A new one. Undo brings the last sound back", "success");
   };
 

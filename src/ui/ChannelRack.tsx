@@ -7,7 +7,7 @@ import { FeelPanel } from "./FeelPanel";
 import { useStudio, usePlayhead } from "../state/store";
 import type { Step } from "../../shared/project";
 import { newId } from "../../shared/project";
-import { TICKS_PER_STEP, clamp } from "../../shared/time";
+import { TICKS_PER_STEP } from "../../shared/time";
 import { stepsPerBar, stepsPerBeat, trackLength } from "../../shared/stepplay";
 import { hatsUnlinked } from "../../shared/choke";
 import { ShowAt, MoreTools, AiOnly } from "./shell/Level";
@@ -21,6 +21,8 @@ import { StepEditor } from "./beat/StepEditor";
 import { ChannelMenu } from "./beat/ChannelMenu";
 import { AddChannel } from "./beat/AddChannel";
 import { MiniMap, showColumn, visibleColumns } from "./beat/MiniMap";
+import { askText } from "./shell/Ask";
+import { NumBox } from "./shell/NumBox";
 
 const NO_STEPS: Step[] = [];
 
@@ -101,6 +103,10 @@ export function ChannelRack() {
           const latest = useStudio.getState().project.patterns.at(-1);
           if (latest) select({ patternId: latest.id });
         }}>+ New</button>
+        <button className="btn small" title="Give this pattern a name" onClick={async () => {
+          const name = await askText("Pattern name", pattern.name);
+          if (name) patchPattern(pattern.id, (p) => ({ ...p, name }));
+        }}>Rename</button>
         <button className="btn small" title="Continue: write the next pattern as an answer to this one (same groove, hats and fill varied, melody answered in key). Undo with ⌘Z." onClick={() => {
           const next = continuePattern(pattern, project.channels, Date.now(), TICKS_PER_STEP);
           update((p) => {
@@ -118,16 +124,8 @@ export function ChannelRack() {
           update((p) => ({ ...p, patterns: [...p.patterns, clone] }));
           select({ patternId: clone.id });
         }}>Clone</button>
-        <button className="btn small" onClick={() => {
-          const name = prompt("Pattern name", pattern.name);
-          if (name) patchPattern(pattern.id, (p) => ({ ...p, name }));
-        }}>Rename</button>
         <label className="row small dim">Length
-          <input className="num-input" type="number" min={1} max={256} value={pattern.lengthSteps}
-            onChange={(e) => {
-              const lengthSteps = clamp(Number(e.target.value) || 16, 1, 256);
-              patchPattern(pattern.id, (p) => ({ ...p, lengthSteps }));
-            }} /> steps
+          <NumBox min={1} max={256} value={pattern.lengthSteps} label="Pattern length in steps" onChange={(v) => patchPattern(pattern.id, (p) => ({ ...p, lengthSteps: Math.round(v) }))} /> steps
         </label>
         </ShowAt>
         <label className="row small dim" title="Swing delays every off-16th">Swing

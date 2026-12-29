@@ -15,6 +15,7 @@ import { removedCount, stepLabel } from "../../shared/project-diff";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
 import { continuesGesture, endGesture } from "./undo-gesture";
 import { requestPersistentStorage } from "../storage/backup";
+import { plainError } from "./plain-error";
 
 export type Tab =
   | "home" | "producer" | "connections" | "library"
@@ -135,10 +136,20 @@ let persistAsked = false;
 /** This tab, for "who may save this song". */
 const TAB = newId("tab");
 const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pulseforge-open-songs") : null;
-if (channel) channel.onmessage = (e: MessageEvent<{ id?: string; tab?: string }>) => {
+if (channel) channel.onmessage = (e: MessageEvent<{ id?: string; tab?: string; freed?: boolean }>) => {
   const s = useStudio.getState();
-  if (s.projectLoaded && e.data?.id === s.project.id && e.data.tab !== TAB) loseSong();
+  if (!s.projectLoaded || e.data?.id !== s.project.id || e.data.tab === TAB) return;
+  if (!e.data.freed) return loseSong();
+  if (!s.openElsewhere) return;
+  void claimProject(s.project.id, TAB).catch(() => {});
+  useStudio.setState({ openElsewhere: false });
+  if (s.dirty) scheduleAutosave(useStudio.getState);
 };
+/** A tab that only looked at a song (opening a link starts on your last one) gives it back when it leaves it, so the tab you work in isn't locked for nothing. */
+function giveBack(s: StudioState): void {
+  if (s.projectLoaded && !s.openElsewhere && !s.dirty && !s.undoStack.length && !s.redoStack.length) channel?.postMessage({ id: s.project.id, tab: TAB, freed: true });
+}
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => giveBack(useStudio.getState()));
 
 /** The song now belongs to another tab. What this tab had goes into the version history, never over the other tab's work. */
 function loseSong(): void {
@@ -227,6 +238,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   setProject(project, opts) {
     // leaving a song with edits newer than its last autosave: write them before it is replaced
     const prev = get();
+    if (prev.project.id !== project.id) giveBack(prev);
     if (prev.dirty && prev.projectLoaded && !prev.openElsewhere && prev.project.id !== project.id) {
       void saveProject(prev.project, { autosave: true, tab: TAB, change: lastChange(prev) })
         .catch(() => get().toast(`The last edits to "${prev.project.name}" could not be saved`, "error"));
@@ -346,7 +358,7 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   toast(text, kind = "info") {
     const id = newId("toast");
-    set({ toasts: [...get().toasts.slice(-4), { id, text: text.slice(0, 300), kind }] });
+    set({ toasts: [...get().toasts.slice(-4), { id, text: (kind === "error" ? plainError(text) : text).slice(0, 300), kind }] });
     setTimeout(() => get().dismissToast(id), kind === "error" ? 8000 : 4000);
   },
   dismissToast: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) }),

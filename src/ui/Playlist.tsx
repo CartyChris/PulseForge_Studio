@@ -8,13 +8,15 @@ import { useStudio, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
-import { ticksPerBar, secondsToTicks, snapTicks, clamp } from "../../shared/time";
+import { ticksPerBar, secondsToTicks, snapTicks, clamp, TICKS_PER_STEP } from "../../shared/time";
 import { secBetween, tempoOf, tempoToNorm } from "../../shared/tempo";
 import { automate } from "./fx/edit";
+import { applyCommand } from "../state/commands";
 import { engine } from "../engine/engine";
 import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
 import { useEscape } from "./shell/escape";
 import { keyIsTaken } from "../keys";
+import { askText } from "./shell/Ask";
 
 const RULER_H = 34;
 const COLORS = ["#e8663c", "#ffd166", "#4cc2ff", "#8ef58a", "#7b6cff", "#ff7bd5", "#5ad9c9"];
@@ -51,6 +53,8 @@ export function Playlist() {
   const pxPerTick = zoom.playlist;
   const tpb = ticksPerBar(project.timeSignature);
   const grid = snapTicks(snap as any, project.timeSignature);
+  /** new clips and loops start on a beat at least, on a bar when zoomed out: a sixteenth is then too small to aim at */
+  const place = snap === "none" ? 1 : Math.max(grid, tpb * zoom.playlist < 80 ? tpb : 96);
   const snapT = (t: number) => (snap === "none" ? Math.round(t) : Math.round(t / grid) * grid);
 
   const songEnd = Math.max(tpb * 16, ...project.clips.map((c) => c.startTick + c.lengthTicks + tpb * 4));
@@ -176,16 +180,17 @@ export function Playlist() {
     setDrag(null);
   };
 
-  const onGridPointerDown = (e: React.PointerEvent) => {
+  /** a press lets go of the selection; two quick ones put something there. (A pointerdown never counts its clicks, so the second needs its own event.) */
+  const onGrid = (twice: boolean) => (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     const rect = bodyRef.current!.getBoundingClientRect();
     const x = timelineX(e.clientX);
     const y = e.clientY - rect.top + bodyRef.current!.scrollTop - RULER_H;
     const track = trackAtY(y);
-    const tick = Math.max(0, snapT(x / pxPerTick));
+    const tick = Math.floor(Math.max(0, x / pxPerTick) / place) * place; // into the bar you point at
     select({ clipIds: [] });
-    if (!track) return;
-    if (e.detail === 2) {
+    if (!track || y < 0) return;
+    if (twice) {
       // double-click empty space: place selected pattern (pattern tracks) or automation point lane
       if (track.kind === "automation") {
         dispatch({
@@ -229,11 +234,9 @@ export function Playlist() {
     if (!g.dragging && !isDrag(g.downX, e.clientX)) return;
     g.dragging = true;
     const t = rulerTickAt(e.clientX);
-    // loops snap musically: at least a beat, a whole bar when zoomed out (bars narrower than 80 px)
-    const unit = snap === "none" ? 1 : Math.max(grid, tpb * pxPerTick < 80 ? tpb : 96);
-    setLoopGhost(g.mode === "new" ? dragRange(g.downTick, t, unit)
-      : g.mode === "move" ? moveRange(g.orig, t - g.downTick, unit)
-        : resizeRange(g.orig, g.mode, t, unit));
+    setLoopGhost(g.mode === "new" ? dragRange(g.downTick, t, place)
+      : g.mode === "move" ? moveRange(g.orig, t - g.downTick, place)
+        : resizeRange(g.orig, g.mode, t, place));
   };
   const onRulerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = rulerGesture.current;
@@ -247,11 +250,32 @@ export function Playlist() {
     setLoopGhost(null);
   };
 
+  /** the chosen pattern at the playhead, on the first track with room there */
+  const placing = project.patterns.find((p) => p.id === selection.patternId) ?? project.patterns[0];
+  const placeAtPlayhead = () => {
+    if (!placing) return;
+    const from = snapT(usePlayhead.getState().ticks), to = from + placing.lengthSteps * TICKS_PER_STEP;
+    const room = (t: Track) => t.kind === "pattern" && !(clipsByTrack.get(t.id) ?? []).some((c) => c.startTick < to && c.startTick + c.lengthTicks > from);
+    const known = new Set(project.tracks.map((t) => t.id)), free = project.tracks.find(room);
+    update((p) => {
+      const q = free ? p : applyCommand(p, { type: "createTrack", kind: "pattern", name: placing.name });
+      return applyCommand(q, { type: "placePatternClip", trackId: (free ?? q.tracks.find((t) => !known.has(t.id))!).id, patternId: placing.id, startTick: from });
+    });
+    engine.seek(to); usePlayhead.setState({ ticks: to }); // ready for the next one
+  };
+
   const menuClip = menu ? project.clips.find((c) => c.id === menu.clipId) : null;
 
   return (
     <div className="playlist">
       <div className="pl-toolbar">
+        {placing && <span className="row small dim pl-place">Pattern
+          <select className="sel" value={placing.id} aria-label="Pattern to place" title="Double-click an empty lane to place this pattern there" onChange={(e) => select({ patternId: e.target.value })}>
+            {project.patterns.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button className="btn small" onClick={placeAtPlayhead} title="Put it at the playhead, which then moves on for the next one">Place</button>
+        </span>}
+        <span className="dim small">|</span>
         <button className="btn small" onClick={() => addTrack("pattern")}>+ Pattern Track</button>
         <button className="btn small" onClick={() => addTrack("audio")}>+ Audio Track</button>
         <ShowAt min="intermediate"><button className="btn small" onClick={() => addTrack("automation")}>+ Automation</button></ShowAt>
@@ -264,21 +288,21 @@ export function Playlist() {
           <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />ripple
         </label>
         </ShowAt>
-        <button className="btn small" title="Add marker at playhead" onClick={() => {
-          const name = prompt("Marker name", `Marker ${project.markers.length + 1}`);
-          if (name) dispatch({ type: "addMarker", name, tick: usePlayhead.getState().ticks });
+        <button className="btn small" title="Add marker at playhead" onClick={async () => {
+          const tick = usePlayhead.getState().ticks;
+          const name = await askText("Marker name", `Marker ${project.markers.length + 1}`);
+          if (name) dispatch({ type: "addMarker", name, tick });
         }}>+ Marker</button>
-        <button className="btn small" title="Label a song section over the loop region or next 4 bars" onClick={() => {
-          const name = prompt("Section name (Intro, Verse, Chorus…)", "Verse");
+        <button className="btn small" title="Label a song section over the loop region or next 4 bars" onClick={async () => {
+          const name = await askText("Section name", "Verse", "Intro, Verse, Hook, Bridge… It covers the loop region, or the next 4 bars");
           if (!name) return;
           const start = project.loop.enabled ? project.loop.startTick : snapT(usePlayhead.getState().ticks);
           const len = project.loop.enabled && project.loop.endTick > project.loop.startTick ? project.loop.endTick - project.loop.startTick : tpb * 4;
           dispatch({ type: "addSection", name, startTick: start, lengthTicks: len });
         }}>+ Section</button>
         <div className="spacer" />
-        <span className="dim small">double-click an empty lane to place the selected pattern · drag clip edges to trim</span>
-        <button className="btn small" title="Zoom out (-)" onClick={() => setZoom("playlist", Math.max(0.02, pxPerTick / 1.35))}>−</button>
-        <button className="btn small" title="Zoom in (+)" onClick={() => setZoom("playlist", Math.min(1.2, pxPerTick * 1.35))}>+</button>
+        <button className="btn small" title="Zoom out (-)" aria-label="Zoom out" onClick={() => setZoom("playlist", Math.max(0.02, pxPerTick / 1.35))}>−</button>
+        <button className="btn small" title="Zoom in (+)" aria-label="Zoom in" onClick={() => setZoom("playlist", Math.min(1.2, pxPerTick * 1.35))}>+</button>
       </div>
 
       <div className="pl-body" ref={bodyRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
@@ -289,15 +313,15 @@ export function Playlist() {
               <div className="pl-track-head" key={t.id} style={{ height: t.height, borderLeft: `3px solid ${t.color}` }}>
                 <span className="name" title={`${t.name} (${t.kind}) — double-click to rename`}
                   onClick={() => select({ trackId: t.id })}
-                  onDoubleClick={() => {
-                    const name = prompt("Track name", t.name);
+                  onDoubleClick={async () => {
+                    const name = await askText("Track name", t.name);
                     if (name) dispatch({ type: "renameTrack", trackId: t.id, name });
                   }}>{t.name}</span>
-                <button className={`ms-btn m ${t.muted ? "active" : ""}`} title="Mute track"
+                <button className={`ms-btn m ${t.muted ? "active" : ""}`} title="Mute track" aria-pressed={t.muted} aria-label={`Mute ${t.name}`}
                   onClick={() => update((p) => ({ ...p, tracks: p.tracks.map((x) => (x.id === t.id ? { ...x, muted: !x.muted } : x)) }))}>M</button>
-                <button className={`ms-btn s ${t.soloed ? "active" : ""}`} title="Solo track"
+                <button className={`ms-btn s ${t.soloed ? "active" : ""}`} title="Solo track" aria-pressed={t.soloed} aria-label={`Solo ${t.name}`}
                   onClick={() => update((p) => ({ ...p, tracks: p.tracks.map((x) => (x.id === t.id ? { ...x, soloed: !x.soloed } : x)) }))}>S</button>
-                <button className="mini-btn" title="Move up" onClick={() => {
+                <button className="mini-btn" title="Move up" aria-label={`Move ${t.name} up`} onClick={() => {
                   const i = project.tracks.findIndex((x) => x.id === t.id);
                   if (i > 0) update((p) => {
                     const tracks = [...p.tracks];
@@ -305,11 +329,11 @@ export function Playlist() {
                     return { ...p, tracks };
                   });
                 }}>↑</button>
-                <button className="mini-btn" title="Track color" onClick={() => {
+                <button className="mini-btn" title="Track color" aria-label={`Next colour for ${t.name}`} onClick={() => {
                   const idx = (COLORS.indexOf(t.color) + 1) % COLORS.length;
                   update((p) => ({ ...p, tracks: p.tracks.map((x) => (x.id === t.id ? { ...x, color: COLORS[idx]! } : x)) }));
                 }}>◐</button>
-                <button className="mini-btn" title="Delete track" onClick={() => {
+                <button className="mini-btn" title="Delete track" aria-label={`Delete ${t.name}`} onClick={() => {
                   if (!confirm(`Delete track "${t.name}" and its clips?`)) return;
                   update((p) => ({ ...p, tracks: p.tracks.filter((x) => x.id !== t.id), clips: p.clips.filter((c) => c.trackId !== t.id) }));
                 }}>✕</button>
@@ -320,7 +344,7 @@ export function Playlist() {
 
           {/* timeline */}
           <div ref={timelineRef} style={{ position: "relative", width, minHeight: RULER_H + tracksHeight + 60 }}
-            onPointerDown={onGridPointerDown}
+            onPointerDown={onGrid(false)} onDoubleClick={onGrid(true)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
@@ -332,7 +356,7 @@ export function Playlist() {
                 const x = timelineX(e.clientX);
                 const y = e.clientY - rect.top + bodyRef.current!.scrollTop - RULER_H;
                 const track = trackAtY(y);
-                const tick = Math.max(0, snapT(x / pxPerTick));
+                const tick = Math.round(Math.max(0, x / pxPerTick) / place) * place;
                 if (payload.kind === "asset" && track) {
                   dispatch({ type: "placeAudioClip", trackId: track.id, assetId: payload.assetId, startTick: tick });
                 } else if (payload.kind === "pattern" && track) {
@@ -345,35 +369,37 @@ export function Playlist() {
             {/* ruler */}
             <div className="pl-ruler" style={{ height: RULER_H, width, touchAction: "none" }}
               onPointerDown={onRulerPointerDown} onPointerMove={onRulerPointerMove} onPointerUp={onRulerPointerUp}
-              onPointerCancel={() => { rulerGesture.current = null; setLoopGhost(null); }}
+              onPointerCancel={() => { rulerGesture.current = null; setLoopGhost(null); }} onDoubleClick={(e) => e.stopPropagation()}
               title="Click to jump there · drag to loop a range (Song mode)">
               {Array.from({ length: Math.ceil(songEnd / tpb) + 1 }, (_, bar) => (
-                <span key={bar} className="mono" style={{ position: "absolute", left: bar * tpb * pxPerTick + 3, top: 16, fontSize: 9, color: "var(--faint)" }}>{bar + 1}</span>
+                <span key={bar} className="mono" style={{ position: "absolute", left: bar * tpb * pxPerTick + 3, top: 16, fontSize: 10, color: "var(--faint)" }}>{bar + 1}</span>
               ))}
               {project.sections.map((s) => (
-                <div key={s.id} data-ruler-part="section" title={`${s.name} — click to loop this section · double-click to rename · ⌥-click to delete`}
-                  style={{ position: "absolute", left: s.startTick * pxPerTick, width: s.lengthTicks * pxPerTick, top: 0, height: 14, background: `${s.color}44`, borderLeft: `2px solid ${s.color}`, fontSize: 9, paddingLeft: 3, overflow: "hidden", whiteSpace: "nowrap", cursor: "pointer" }}
+                <div key={s.id} data-ruler-part="section" title={`${s.name} — click to loop this section · double-click to rename · right-click or press and hold to delete`}
+                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); update((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) })); toast(`Section “${s.name}” removed. ⌘Z brings it back`); }}
+                  style={{ position: "absolute", left: s.startTick * pxPerTick, width: s.lengthTicks * pxPerTick, top: 0, height: 14, background: `${s.color}44`, borderLeft: `2px solid ${s.color}`, fontSize: 10, paddingLeft: 3, overflow: "hidden", whiteSpace: "nowrap", cursor: "pointer" }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (e.altKey) return update((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) }));
                     setLoop({ startTick: s.startTick, endTick: s.startTick + s.lengthTicks }, `Looping ${s.name}`);
                     seekTo(s.startTick);
                   }}
-                  onDoubleClick={(e) => {
+                  onDoubleClick={async (e) => {
                     e.stopPropagation();
-                    const name = prompt("Section name", s.name);
+                    const name = await askText("Section name", s.name);
                     if (name) update((p) => ({ ...p, sections: p.sections.map((x) => (x.id === s.id ? { ...x, name } : x)) }));
                   }}>{s.name}</div>
               ))}
               {project.markers.map((m) => (
-                <div key={m.id} data-ruler-part="marker" title={`${m.name} — click to jump here · ⌥-click to delete`}
+                <div key={m.id} data-ruler-part="marker" title={`${m.name} — click to jump here · right-click or press and hold to delete`}
+                  onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); update((p) => ({ ...p, markers: p.markers.filter((x) => x.id !== m.id) })); toast(`Marker “${m.name}” removed. ⌘Z brings it back`); }}
                   style={{ position: "absolute", left: m.tick * pxPerTick, top: 14, width: 1, height: 20, background: m.color, cursor: "pointer" }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (e.altKey) update((p) => ({ ...p, markers: p.markers.filter((x) => x.id !== m.id) }));
                     else seekTo(m.tick);
                   }}>
-                  <span style={{ fontSize: 8, color: m.color, position: "absolute", left: 2 }}>{m.name}</span>
+                  <span style={{ fontSize: 10, color: m.color, position: "absolute", left: 2 }}>{m.name}</span>
                 </div>
               ))}
               {(() => {
@@ -492,7 +518,7 @@ export function Playlist() {
                 ["Stretch ×0.5 (double speed)", () => patchClip(menuClip.id, { stretch: clamp(menuClip.stretch / 2, 0.25, 4), lengthTicks: Math.max(24, Math.round(menuClip.lengthTicks / 2)) })],
                 ["Clip gain +3 dB", () => dispatch({ type: "setClipGain", clipId: menuClip.id, gainDb: clamp(menuClip.gainDb + 3, -48, 24) })],
                 ["Clip gain -3 dB", () => dispatch({ type: "setClipGain", clipId: menuClip.id, gainDb: clamp(menuClip.gainDb - 3, -48, 24) })],
-                ["Open in Audio Editor", () => { select({ assetId: menuClip.assetId! }); setTab("audio-editor"); }],
+                ["Open on the Sample page", () => { select({ assetId: menuClip.assetId! }); setTab("audio-editor"); }],
               ] as Array<[string, () => void]> : []),
               ["Delete (⌫)", () => dispatch({ type: "deleteClip", clipId: menuClip.id })],
             ].map(([label, action]) => (

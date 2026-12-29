@@ -7,6 +7,7 @@ import { clipboardEffects, clipboardSize, copyEffects, deleteChain, freshCopy, l
 import { moveEffect, patchEffect, patchEffects } from "./edit";
 import { Menu, type MenuItem } from "./Menu";
 import { ShowAt } from "../shell/Level";
+import { askText } from "../shell/Ask";
 
 export function FxList({ channel: c, onOpen }: { channel: MixerChannel; onOpen(effectId: string): void }) {
   const dispatch = useStudio((s) => s.dispatch), toast = useStudio((s) => s.toast);
@@ -26,8 +27,8 @@ export function FxList({ channel: c, onOpen }: { channel: MixerChannel; onOpen(e
   const toggle = (fx: EffectInstance) => patchEffect(c.id, fx.id, (f) => ({ ...f, enabled: !f.enabled }));
   const add = (effects: EffectInstance[], after = c.effects.length) => patchEffects(c.id, (now) => [...now.slice(0, after), ...effects, ...now.slice(after)]);
   const fail = (e: unknown) => toast(`Your chains could not be saved: ${e}`, "error");
-  const save = () => {
-    const name = prompt("Name this chain", `${c.name} chain`)?.trim();
+  const save = async () => {
+    const name = await askText("Name this chain", `${c.name} chain`);
     if (name) saveChain(name, c.effects).then(() => toast(`Saved "${name}": it is under "+ effect" on every channel`, "success"), fail);
   };
 

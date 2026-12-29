@@ -275,7 +275,7 @@ export function PianoRoll() {
   const keyed = (list: Note[]) => (locked && !drums ? snapToScale(list, rootPc, scalePcs) : list);
 
   if (!pattern || !channel) {
-    return <div className="rack"><p className="dim">Add a channel in the Channel Rack first — the Piano Roll edits one channel's notes inside the selected pattern.</p></div>;
+    return <div className="rack"><p className="dim">Add a channel on the Beat page first. Then its notes are drawn here.</p></div>;
   }
 
   const hear = (pitches: number[], sec = 0.35) => { for (const p of pitches.slice(0, 8)) void engine.auditionNote(channel.id, p, sec, 0.8); };

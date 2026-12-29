@@ -10,6 +10,7 @@ import { SampleZones } from "./SampleZones";
 import { idb } from "../storage/db";
 import { FORGE_ID } from "../engine/forge";
 import { ForgePanel, openInForge } from "./forge/ForgePanel";
+import { askText } from "./shell/Ask";
 
 interface UserPreset { name: string; engineId: string; params: Record<string, number> }
 const USER_PRESETS_KEY = "userPresets";
@@ -21,7 +22,7 @@ export function InstrumentEditor() {
   const channel = project.channels.find((c) => c.id === selection.channelId) ?? project.channels[0];
 
   if (!channel) {
-    return <div className="rack"><p className="dim">Add a channel first (Channel Rack → + Add Channel).</p></div>;
+    return <div className="rack"><p className="dim">Add a channel on the Beat page first (+ Add Channel).</p></div>;
   }
 
   const inst = channel.instrument;
@@ -68,13 +69,14 @@ export function InstrumentEditor() {
                 ),
               }));
             }}>
+            {!INSTRUMENT_PRESETS.some((p) => p.id === inst.presetId) && <option value={inst.presetId}>Your own sound</option>}
             {INSTRUMENT_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.category} / {p.name}</option>)}
           </select>
         )}
         {inst.type === "synth" && (
           <>
             <button className="btn small" title="Save current parameters as a user preset" onClick={async () => {
-              const name = prompt("Preset name?", `${channel.name} patch`);
+              const name = await askText("Name this preset", `${channel.name} patch`, "You find it again under My presets, on every channel with this instrument");
               if (!name) return;
               const next = [...userPresets.filter((u) => u.name !== name), { name, engineId: inst.synthId, params: { ...inst.params } }];
               await idb.put("kv", next, USER_PRESETS_KEY); window.dispatchEvent(new Event("pf-user-presets"));
@@ -90,7 +92,7 @@ export function InstrumentEditor() {
                   ...p,
                   channels: p.channels.map((c) =>
                     c.id === channel.id && c.instrument.type === "synth"
-                      ? { ...c, instrument: { ...c.instrument, params: { ...Object.fromEntries(getEngine(u.engineId).params.map((d) => [d.key, d.default])), ...u.params } } } : c),
+                      ? { ...c, instrument: { ...c.instrument, presetId: "", params: { ...Object.fromEntries(getEngine(u.engineId).params.map((d) => [d.key, d.default])), ...u.params } } } : c),
                 }));
                 toast(`Loaded "${u.name}"`);
               }}>
@@ -111,7 +113,7 @@ export function InstrumentEditor() {
           <SampleZones assets={project.assets} mainRoot={inst.type === "sampler" && inst.assetId ? sampler.rootNote : null} zones={sampler.zones} onChange={(zones) => setSampler({ zones })} />
         </>
       )}
-      {(inst.type === "drum-sound" || inst.type === "drum-kit") && <p className="dim">Drum channel — audition below, program it in the Channel Rack.</p>}
+      {(inst.type === "drum-sound" || inst.type === "drum-kit") && <p className="dim">A drum: hear it below, and place its hits on the Beat page.</p>}
 
       <div className="card" style={{ maxWidth: 640, marginTop: 12 }}>
         <h3>Keyboard</h3>

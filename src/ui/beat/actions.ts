@@ -10,6 +10,7 @@ import { getKitSound } from "../../engine/kits";
 import { BRAIN_STYLES, type BrainStyle } from "../../engine/beat-brain";
 import { randomRow } from "./randomize";
 import { useRack, selRows, selSpan, type StepSel } from "./rack-store";
+import { askNumber, askText } from "../shell/Ask";
 
 const studio = () => useStudio.getState();
 const project = () => studio().project;
@@ -142,8 +143,8 @@ export const moveRowBy = (id: string, by: number): void => {
   const ids = project().channels.map((c) => c.id), to = ids[ids.indexOf(id) + by];
   if (to) moveRow(id, to);
 };
-export function renameChannel(ch: Channel): void {
-  const name = prompt("Channel name", ch.name)?.trim();
+export async function renameChannel(ch: Channel): Promise<void> {
+  const name = await askText("Channel name", ch.name);
   if (name) patchChannel(ch.id, { name });
 }
 export function deleteChannel(ch: Channel): void {
@@ -170,9 +171,11 @@ const inRow = (fn: (steps: Step[], len: number) => Step[]) => (channelId: string
   editRow(channelId, (steps, len) => [...fn(steps.filter((s) => s.index < len), len), ...steps.filter((s) => s.index >= len)]);
 
 export const generators = {
-  euclidean: (channelId: string) => {
-    const pulses = Number(prompt("Euclidean pulses (onsets)?", "5")) || 5;
-    const rot = Number(prompt("Rotation?", "0")) || 0;
+  euclidean: async (channelId: string) => {
+    const pulses = await askNumber("How many hits?", 5, "They are spread as evenly as they can be: the rhythm under a lot of African and Latin music");
+    if (pulses === null) return;
+    const rot = await askNumber("Start how many steps later?", 0, "0 puts the first hit on the first step");
+    if (rot === null) return;
     inRow((_, len) => euclideanPattern(len, pulses, rot).flatMap((on, i) => (on ? [{ index: i, velocity: 0.85, probability: 1, micro: 0 }] : [])))(channelId);
   },
   randomize: (channelId: string) => {
@@ -196,9 +199,9 @@ export const generators = {
     studio().toast("Ghost notes added between hits");
   },
   shift: (channelId: string, by: number) => inRow((steps, len) => shiftSteps(steps, by, len))(channelId),
-  poly: (channelId: string) => {
-    const n = Number(prompt("Hit every N steps (3 = 3-against-4 polyrhythm)?", "3"));
-    if (n >= 1) inRow((_, len) => polyrhythm(len, n))(channelId);
+  poly: async (channelId: string) => {
+    const n = await askNumber("A hit every how many steps?", 3, "3 rolls against the four-step beat");
+    if (n !== null && n >= 1) inRow((_, len) => polyrhythm(len, n))(channelId);
   },
   accent: inRow((steps) => accentEvery(steps, 4, 0.2)),
   thin: inRow((steps) => thin(steps, 0.4, seed())),

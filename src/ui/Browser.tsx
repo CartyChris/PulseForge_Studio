@@ -141,7 +141,7 @@ export function Browser() {
                 <div key={s.id} className="tree-item" draggable
                   onDragStart={dragPayload({ kind: "drum", kitId: kit.id, soundId: s.id })}
                   onClick={() => preview(() => engine.previewBuffer(getDrumBuffer(kit.id, s.id)))}
-                  title={`${s.name} — click to preview, use Channel Rack to add`}>
+                  title={`${s.name} — click to hear it`}>
                   <span>{s.name}</span>
                   <span className="actions">
                     <button className="mini-btn" title="Add as channel" onClick={(e) => {
@@ -167,7 +167,7 @@ export function Browser() {
                   title={`${s.name} — click to preview`}>
                   <span>{s.name}</span>
                   <span className="actions">
-                    <button className="mini-btn" title="Add to project assets (usable in Playlist/Sampler)" onClick={async (e) => {
+                    <button className="mini-btn" title="Add to project assets (for the Song and Sample pages)" onClick={async (e) => {
                       e.stopPropagation();
                       const asset = await factorySampleAsset(s.id);
                       addAsset(asset);
@@ -188,7 +188,7 @@ export function Browser() {
               <span className="actions">
                 <button className="mini-btn" onClick={() => {
                   dispatch({ type: "createChannel", name: p.name, instrument: { type: "synth", synthId: p.engineId, presetId: p.id, params: p.params } });
-                  toast(`${p.name} added — open Piano Roll to play it`, "success");
+                  toast(`${p.name} added — open Melody to play it`, "success");
                 }}>+rack</button>
               </span>
             </div>
@@ -204,7 +204,7 @@ export function Browser() {
                 <span className="actions">
                   <button className="mini-btn" onClick={() => {
                     dispatch({ type: "createChannel", name: p.name, instrument: { type: "synth", synthId: p.engineId, presetId: `user:${p.name}`, params: p.params } });
-                    toast(`${p.name} added — open Piano Roll to play it`, "success");
+                    toast(`${p.name} added — open Melody to play it`, "success");
                   }}>+rack</button>
                 </span>
               </div>
@@ -218,7 +218,7 @@ export function Browser() {
             <div key={p.id} className={`tree-item`} draggable
               onDragStart={dragPayload({ kind: "pattern", patternId: p.id })}
               onClick={() => select({ patternId: p.id })}
-              title="Drag into the Playlist to arrange"
+              title="Drag it onto the Song page"
               style={selection.patternId === p.id ? { color: "var(--ember)" } : undefined}>
               <span>▦ {p.name}</span>
             </div>
@@ -253,7 +253,7 @@ export function Browser() {
               ] as const).map(([name, url, note]) => (
                 <div key={name} className="tree-item" title={`${note} — opens in your browser`} style={{ cursor: "pointer" }}
                   onClick={() => getHost().openExternalURL(url)}>
-                  <span>↗ {name}</span><span className="faint" style={{ fontSize: 9 }}>{note.split(" · ")[0]}</span>
+                  <span>↗ {name}</span><span className="faint" style={{ fontSize: 10 }}>{note.split(" · ")[0]}</span>
                 </div>
               ))}
               <div className="tree-item" style={{ cursor: "pointer", color: "var(--ember)" }}
@@ -278,7 +278,7 @@ export function Browser() {
           const buf = await ensureAssetLoaded(a);
           if (buf) preview(() => engine.previewBuffer(buf));
         }}
-        title={`${a.name} · ${a.durationSec.toFixed(2)}s · ${a.source}${a.bpmEstimate ? ` · ~${a.bpmEstimate}BPM` : ""}${a.licenseNote ? `\n${a.licenseNote}` : ""}\nDrag to Playlist; click to preview`}
+        title={`${a.name} · ${a.durationSec.toFixed(2)}s · ${a.source}${a.bpmEstimate ? ` · ~${a.bpmEstimate}BPM` : ""}${a.licenseNote ? `\n${a.licenseNote}` : ""}\nDrag to the Song page; click to preview`}
         style={selection.assetId === a.id ? { color: "var(--ember)" } : undefined}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {isLoop ? "∞" : "•"} {a.name}

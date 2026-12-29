@@ -12,7 +12,7 @@ export const NAV: NavItem[] = [
   { tab: "home", label: "Home", icon: "home", min: "beginner", group: "Create", hint: "Start here: make a beat, open a project, learn the basics" },
   { tab: "producer", label: "AI Producer", icon: "sparkles", min: "beginner", group: "Create", hint: "Describe a beat — get a finished, mixed arrangement", hero: true, ai: true },
   { tab: "channel-rack", label: "Beat", icon: "pads", min: "beginner", group: "Create", hint: "Drum pads & step sequencer" },
-  { tab: "audio-editor", label: "Sample", icon: "wave", min: "beginner", group: "Create", hint: "Chop & screw, flip samples, make loops from a prompt" },
+  { tab: "audio-editor", label: "Sample", icon: "wave", min: "beginner", group: "Create", hint: "Chop, screw and flip samples, or make a starter loop to cut up" },
   { tab: "piano-roll", label: "Melody", icon: "keys", min: "beginner", group: "Create", hint: "Draw notes, chords and melodies" },
   { tab: "instrument", label: "Instrument", icon: "knob", min: "intermediate", group: "Create", hint: "Sound-design the selected instrument" },
   { tab: "live", label: "Live", icon: "live", min: "intermediate", group: "Arrange", hint: "Start patterns by hand, jam a song into being, and record it into Song" },

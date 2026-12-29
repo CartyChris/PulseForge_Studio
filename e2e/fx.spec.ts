@@ -352,7 +352,6 @@ test("editors fit laptop, tablet and phone; the mixer line does too", async ({ p
 });
 
 test("using them: draw an EQ, sync a delay, reorder, copy a chain, keep it, compare two mixes, type a level", async ({ page }) => {
-  page.on("dialog", (d) => void d.accept("My bus"));
   await openStudio(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => {
@@ -439,6 +438,8 @@ test("using them: draw an EQ, sync a delay, reorder, copy a chain, keep it, comp
   expect(b.effects[0].id).not.toBe(a.effects[0].id);
   await page.getByLabel("Effect chain options for Keys").click();
   await page.getByRole("menuitem", { name: "Save as my chain…" }).click();
+  await page.getByRole("dialog", { name: "Name this chain" }).getByRole("textbox").fill("My bus");
+  await page.keyboard.press("Enter");
   await expect(add.locator('option:text-is("My bus")')).toHaveCount(1);
   await page.reload();
   await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded);

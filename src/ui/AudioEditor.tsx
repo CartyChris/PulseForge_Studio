@@ -16,6 +16,7 @@ import { clamp } from "../../shared/time";
 import { ChopScrewPanel } from "./ChopScrew";
 import { MoreTools, AiOnly } from "./shell/Level";
 import { useEscape } from "./shell/escape";
+import { askNumber } from "./shell/Ask";
 
 export function AudioEditor() {
   const { project, selection, select, update, addAsset, dispatch, toast, setTab, zoom, setZoom } = useStudio();
@@ -152,7 +153,7 @@ export function AudioEditor() {
     return (
       <div className="audio-editor" style={{ overflowY: "auto" }}>
         <ChopScrewPanel asset={undefined} sel={null} markers={[]} setMarkers={() => {}} />
-        <p className="dim small" style={{ padding: "0 14px" }}>No audio yet. Import a sample, make a royalty-free starter loop, or describe one above. You can also record on the Record page.</p>
+        <p className="dim small" style={{ padding: "0 14px" }}>No audio yet. Import a sample, or make a royalty-free starter loop above. You can also record on the Record page.</p>
       </div>
     );
   }
@@ -272,7 +273,7 @@ export function AudioEditor() {
       });
       st.select({ channelId: chan.id, patternId: pat.id });
       st.setTab("piano-roll");
-      toast(`${found.length} notes transcribed (experimental) — review in Piano Roll`, "success");
+      toast(`${found.length} notes transcribed (experimental) — look them over on the Melody page`, "success");
     },
     detectSilence: () => {
       if (!buffer) return;
@@ -312,9 +313,9 @@ export function AudioEditor() {
     },
     selectionToPlaylist: () => {
       const track = project.tracks.find((t) => t.kind === "audio") ?? project.tracks[0];
-      if (!track) return toast("Add a track in the Playlist first", "error");
+      if (!track) return toast("Add a track on the Song page first", "error");
       dispatch({ type: "placeAudioClip", trackId: track.id, assetId: asset.id, startTick: 0 });
-      toast(`"${asset.name}" placed in Playlist`, "success");
+      toast(`"${asset.name}" placed on the Song page`, "success");
       setTab("playlist");
     },
     selectionToSampler: async () => {
@@ -327,7 +328,7 @@ export function AudioEditor() {
         type: "createChannel", name: `${target.name} sampler`,
         instrument: { type: "sampler", assetId: target.id, params: {} as any },
       });
-      toast("Sampler instrument created — play it from the Piano Roll", "success");
+      toast("Sampler instrument created — play it on the Melody page", "success");
       setTab("channel-rack");
     },
     setLoopPoints: () => {
@@ -373,16 +374,16 @@ export function AudioEditor() {
         <button className="btn small" onClick={() => ops.fade("in")}>Fade In</button>
         <button className="btn small" onClick={() => ops.fade("out")}>Fade Out</button>
         <button className="btn small" onClick={ops.reverse}>Reverse</button>
-        <button className="btn small" onClick={() => ops.pitch(Number(prompt("Pitch shift (semitones, ±24; repitch-style)", "2")) || 0)}>Pitch…</button>
-        <button className="btn small" onClick={() => ops.stretch(clamp(Number(prompt("Stretch factor (0.5 = half length, 2 = double). The pitch stays the same", "1.5")) || 1, 0.25, 4))}>Stretch…</button>
+        <button className="btn small" onClick={() => void askNumber("Pitch by how many semitones?", 2, "-24 to 24. Like a record: higher is also shorter").then((n) => { if (n) void ops.pitch(n); })}>Pitch…</button>
+        <button className="btn small" onClick={() => void askNumber("Stretch by how much?", 1.5, "0.5 is half as long, 2 is twice as long. The pitch stays the same").then((n) => { if (n) void ops.stretch(clamp(n, 0.25, 4)); })}>Stretch…</button>
         </MoreTools>
         <span className="dim small">|</span>
-        <button className="btn small" onClick={() => ops.sliceEqual(Number(prompt("Slice into how many equal pieces?", "4")) || 4)}>Slice ÷n</button>
+        <button className="btn small" onClick={() => void askNumber("Slice into how many equal pieces?", 4).then((n) => { if (n) ops.sliceEqual(n); })}>Slice ÷n</button>
         <button className="btn small" onClick={ops.detectTransients} disabled={busy}>Transients</button>
         <MoreTools label="Analysis">
         <button className="btn small" onClick={ops.detectSilence}>Silence</button>
         <button className="btn small" onClick={ops.toMidi}
-          title="EXPERIMENTAL: transcribe a hummed/sung monophonic melody to Piano Roll notes">♪ To MIDI ⚗</button>
+          title="EXPERIMENTAL: transcribe a hummed/sung monophonic melody into notes for the Melody page">♪ To MIDI ⚗</button>
         <button className="btn small" onClick={() => setTuneOpen(true)}
           title="EXPERIMENTAL: PulseTune pitch correction — creates a new tuned asset">PulseTune ⚗</button>
         <AiOnly><button className="btn small" onClick={() => setStemsOpen(true)}
@@ -394,9 +395,9 @@ export function AudioEditor() {
         <button className="btn small" title="Zoom in" onClick={() => setZoom("audio", Math.min(8, zoomX * 1.4))}>+</button>
       </div>
       <div className="ae-toolbar" style={{ borderTop: "none" }}>
-        <button className="btn small primary" onClick={ops.slicesToDrumRack} disabled={busy}>Slices → Drum Rack</button>
+        <button className="btn small primary" onClick={ops.slicesToDrumRack} disabled={busy}>Slices → Beat pads</button>
         <button className="btn small" onClick={ops.slicesToAssets} disabled={busy}>Slices → Library</button>
-        <button className="btn small" onClick={ops.selectionToPlaylist}>→ Playlist</button>
+        <button className="btn small" onClick={ops.selectionToPlaylist}>→ Song</button>
         <button className="btn small" onClick={ops.selectionToSampler}>→ Sampler Instrument</button>
         <button className="btn small" onClick={ops.setLoopPoints}>Set Loop Points</button>
         <div className="spacer" />

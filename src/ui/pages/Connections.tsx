@@ -120,7 +120,7 @@ export function Connections() {
   return (
     <div className="page-fill">
       <div className="page-bar">
-        <h1><Icon name="plug" /> Connections</h1>
+        <h1><Icon name="plug" /> Connect</h1>
         <span className="sub">{mode === "local" ? "Use the AI subscriptions and keys you already have." : "Hosted version: bring your own key (stored only in this browser)."}</span>
         <div className="spacer" />
         <BrainButton label="Using" />

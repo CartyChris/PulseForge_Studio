@@ -6,7 +6,7 @@ import { engine } from "./engine/engine";
 import { launcherKey, playOnLive } from "./state/launcher";
 import { installLivePlay, setTyping, toggleRecording, useLive } from "./state/live";
 import { newId, type Clip, type Note } from "../shared/project";
-import { TICKS_PER_STEP } from "../shared/time";
+import { ticksPerBar, TICKS_PER_STEP } from "../shared/time";
 
 /** ⌘C / ⌘V: notes (into any pattern or channel) or clips, pasted at the playhead. */
 let copied: { notes: Note[] } | { clips: Clip[] } | null = null;
@@ -47,6 +47,20 @@ function paste(): boolean {
   return false;
 }
 
+/** A button reached with Tab takes Space for itself, as everywhere else. One you clicked keeps the focus too, but there Space means play. */
+let tabbed = false;
+const byTab = (e: Event) => { tabbed = e.type === "keydown" ? tabbed || (e as KeyboardEvent).key === "Tab" : false; };
+const spaceIsForIt = (el: Element | null): boolean => tabbed && !!el?.closest("button, a[href], summary, select, [role=button], [role=menuitem], [role=listitem]");
+
+/** The loop region on or off (the first four bars when none is set). It only plays in Song mode. */
+export function toggleLoop(): void {
+  const s = useStudio.getState();
+  s.update((p) => ({ ...p, loop: p.loop.enabled ? { ...p.loop, enabled: false } : p.loop.endTick > p.loop.startTick ? { ...p.loop, enabled: true } : { enabled: true, startTick: 0, endTick: ticksPerBar(p.timeSignature) * 4 } }));
+  const on = useStudio.getState().project.loop.enabled;
+  if (on && useStudio.getState().playMode === "pattern") useStudio.getState().setPlayMode("song");
+  s.toast(on ? "Loop on (Song mode)" : "Loop off");
+}
+
 export function installKeyboardShortcuts(): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (keyIsTaken(document.activeElement as HTMLElement | null, e.key)) return;
@@ -57,6 +71,7 @@ export function installKeyboardShortcuts(): () => void {
 
     if (s.tab === "live" && !mod && !e.altKey && launcherKey(e)) return;
     if (e.code === "Space") {
+      if (!mod && spaceIsForIt(document.activeElement)) return;
       e.preventDefault();
       if (playOnLive()) return;
       if (engine.playing) engine.pause();
@@ -128,11 +143,7 @@ export function installKeyboardShortcuts(): () => void {
     } else if (e.key.toLowerCase() === "m" && !mod) {
       s.update((p) => ({ ...p, metronome: !p.metronome }));
     } else if (e.key.toLowerCase() === "l" && !mod) {
-      // loop region on/off (defaults to the first 4 bars when none is set)
-      s.update((p) => ({ ...p, loop: p.loop.enabled ? { ...p.loop, enabled: false } : p.loop.endTick > p.loop.startTick ? { ...p.loop, enabled: true } : { enabled: true, startTick: 0, endTick: 4 * 384 } }));
-      const on = useStudio.getState().project.loop.enabled;
-      if (on && useStudio.getState().playMode === "pattern") useStudio.getState().setPlayMode("song"); // loop regions play in Song mode
-      s.toast(on ? "Loop on (Song mode)" : "Loop off");
+      toggleLoop();
     } else if (e.key === "Home" && !mod) {
       engine.seek(0);
     } else if ((e.key === "+" || e.key === "=") && !mod) {
@@ -174,6 +185,8 @@ export function installKeyboardShortcuts(): () => void {
     }
   };
   const uninstallLive = installLivePlay(); // while the typing keyboard is on, its letters are notes and never get here
+  window.addEventListener("keydown", byTab, true);
+  window.addEventListener("pointerdown", byTab, true);
   window.addEventListener("keydown", onKey);
-  return () => { uninstallLive(); window.removeEventListener("keydown", onKey); };
+  return () => { uninstallLive(); window.removeEventListener("keydown", byTab, true); window.removeEventListener("pointerdown", byTab, true); window.removeEventListener("keydown", onKey); };
 }

@@ -12,6 +12,7 @@ import { Menu, type MenuItem } from "../fx/Menu";
 import { PageFrame } from "../shell/Chrome";
 import { useEscape } from "../shell/escape";
 import { Icon } from "../shell/Icons";
+import { askText } from "../shell/Ask";
 
 const COLORS = ["#e8663c", "#ffd166", "#8ef58a", "#5ad9c9", "#4cc2ff", "#7b6cff", "#ff7bd5"];
 const nextColor = (c: string): string => COLORS[(COLORS.indexOf(c) + 1) % COLORS.length]!;
@@ -166,20 +167,20 @@ export function LivePage() {
         return { ...p, patterns: [...p.patterns, copy], live: setSlot(gridOf(p), at, copy.id) };
       }) },
       { label: "Move to…", run: () => useLauncher.setState({ carry: { from: at, copy: false } }) }, { label: "Copy to…", run: () => useLauncher.setState({ carry: { from: at, copy: true } }) },
-      { label: "Rename", run: () => { const name = prompt("Pattern name", pattern.name)?.trim(); if (name) update((p) => patchPattern(p, pattern.id, { name })); } },
+      { label: "Rename", run: async () => { const name = await askText("Pattern name", pattern.name); if (name) update((p) => patchPattern(p, pattern.id, { name })); } },
       { label: "Next colour", run: () => update((p) => patchPattern(p, pattern.id, { color: nextColor(pattern.color) })) },
       pad, { label: "Clear the slot", run: () => updateGrid((g) => setSlot(g, at, null)) },
     ]);
   };
   const sceneMenu = (anchor: HTMLElement, scene: LiveScene, i: number) => show(anchor, scene.name, [
-    { label: "Rename", run: () => { const name = prompt("Scene name", scene.name)?.trim(); if (name) patchScene(scene.id, { name }); } },
+    { label: "Rename", run: async () => { const name = await askText("Scene name", scene.name); if (name) patchScene(scene.id, { name }); } },
     { label: "Duplicate", disabled: scenes.length >= MAX_SCENES, run: () => updateGrid((g) => ({ ...g, scenes: [...g.scenes.slice(0, i + 1), { ...scene, id: newId("scn"), name: `${scene.name} 2` }, ...g.scenes.slice(i + 1)] })) },
     ...[-1, 1].map((by) => ({ label: by < 0 ? "Move up" : "Move down", disabled: !scenes[i + by], run: () => updateGrid((g) => { const list = [...g.scenes]; [list[i], list[i + by]] = [list[i + by]!, list[i]!]; return { ...g, scenes: list }; }) })),
     { label: "Link to a MIDI pad", run: () => linkPad({ kind: "launch", what: "scene", scene: i, column: 0 }) },
     { label: "Delete the scene", run: () => updateGrid((g) => ({ ...g, scenes: g.scenes.filter((s) => s.id !== scene.id) })) },
   ]);
   const columnMenu = (anchor: HTMLElement, column: LiveColumn, i: number) => show(anchor, column.name, [
-    { label: "Rename", run: () => { const name = prompt("Column name", column.name)?.trim(); if (name) patchColumn(column.id, { name }); } },
+    { label: "Rename", run: async () => { const name = await askText("Column name", column.name); if (name) patchColumn(column.id, { name }); } },
     { label: "Next colour", run: () => patchColumn(column.id, { color: nextColor(column.color) }) },
     { label: "Choose its channels", run: () => setSorting(true) },
     ...[-1, 1].map((by) => ({ label: by < 0 ? "Move left" : "Move right", disabled: !columns[i + by], run: () => updateGrid((g) => { const list = [...g.columns]; [list[i], list[i + by]] = [list[i + by]!, list[i]!]; return { ...g, columns: list }; }) })),

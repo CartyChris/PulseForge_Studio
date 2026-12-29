@@ -12,6 +12,7 @@ import { Portal, placeMenu } from "./shell/Portal";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
 import { useEscape } from "./shell/escape";
+import { askText } from "./shell/Ask";
 
 export const ExportDialog = later(() => import("./ExportDialog").then((m) => m.ExportDialog));
 
@@ -68,6 +69,19 @@ export function ProjectMenu() {
     }
   };
 
+  const renameSong = async () => {
+    const name = await askText("Song name", useStudio.getState().project.name);
+    if (!name || name === useStudio.getState().project.name) return;
+    useStudio.getState().update((p) => ({ ...p, name }));
+    await save();
+    window.dispatchEvent(new Event("pf-projects-changed"));
+  };
+  useEffect(() => {
+    const open = (e: Event) => { const what = (e as CustomEvent<Dialog | "rename">).detail; if (what === "rename") void renameSong(); else setDialog(what); };
+    window.addEventListener("pf-project", open);
+    return () => window.removeEventListener("pf-project", open);
+  });
+
   const item = (label: string, action: () => void, hint?: string) => (
     <div className="result" role="menuitem" tabIndex={0}
       onClick={() => { setMenuOpen(false); action(); }}
@@ -88,6 +102,7 @@ export function ProjectMenu() {
             {item("New Project…", () => setDialog("new"))}
             {item("Open Project…", () => setDialog("open"))}
             {item("Save", () => save(true), "⌘S")}
+            {item("Rename…", () => void renameSong())}
             {item("Save As…", () => setDialog("saveas"))}
             {item("Duplicate Project", async () => {
               await save();
@@ -149,12 +164,12 @@ export function ProjectMenu() {
     useEscape(onClose);
     return (
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="modal">
+        <div className="modal" role="dialog" aria-label="New project">
           <h2>New Project</h2>
           <div className="field"><label>Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></div>
+            <input value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} autoFocus /></div>
           <div className="field"><label>Template</label>
-            <select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+            <select value={templateId} aria-label="Template" onChange={(e) => setTemplateId(e.target.value)}>
               {PROJECT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.description}</option>)}
             </select></div>
           <div className="row end">
@@ -180,7 +195,7 @@ function OpenDialog({ onOpen, onClose }: { onOpen: (id: string) => void; onClose
   useEscape(onClose);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ minWidth: 520 }}>
+      <div className="modal" role="dialog" aria-label="Open project" style={{ minWidth: 520 }}>
         <h2>Open Project</h2>
         {!projects.length && <p className="dim">No saved projects yet.</p>}
         {projects.map((p) => (
@@ -208,10 +223,10 @@ function NameDialog({ title, initial, onSubmit, onClose }: { title: string; init
   useEscape(onClose);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
+      <div className="modal" role="dialog" aria-label={title}>
         <h2>{title}</h2>
         <div className="field"><label>Name</label>
-          <input value={name} autoFocus onChange={(e) => setName(e.target.value)}
+          <input value={name} aria-label="Name" autoFocus onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSubmit(name)} /></div>
         <div className="row end">
           <button className="btn" onClick={onClose}>Cancel</button>
