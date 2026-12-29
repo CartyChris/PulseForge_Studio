@@ -56,8 +56,9 @@ test("a Forge sound plays live, turns with a knob while it rings, and exports th
     const a = await once(), b = await once();
     const x = a.channelData[0] as Float32Array, y = b.channelData[0] as Float32Array;
     const rms = (from: number, to: number) => { let s = 0; for (let i = from * 48000; i < to * 48000; i++) s += x[i]! ** 2; return 20 * Math.log10(Math.sqrt(s / ((to - from) * 48000)) + 1e-9); };
-    let diff = 0; for (let i = 0; i < x.length; i++) diff = Math.max(diff, Math.abs(x[i]! - y[i]!));
-    return { sec: a.durationSec, len: x.length, hold: rms(3, 4), end: rms(9.5, 10), diff, start: x.findIndex((v) => Math.abs(v) > 1e-6) };
+    const right = a.channelData[1] as Float32Array;
+    let diff = 0, width = 0; for (let i = 0; i < x.length; i++) { diff = Math.max(diff, Math.abs(x[i]! - y[i]!)); width = Math.max(width, Math.abs(x[i]! - right[i]!)); }
+    return { sec: a.durationSec, len: x.length, hold: rms(3, 4), end: rms(9.5, 10), diff, width, start: x.findIndex((v) => Math.abs(v) > 1e-6) };
   });
   report("forge.json", "live and export", { dark, open, after, now, r });
   expect(dark.db).toBeGreaterThan(-40);
@@ -98,7 +99,7 @@ test("the panel: sounds, wave, links and surprise work by mouse and by keyboard"
   await goTo(page, "Instrument");
   const inst = () => page.evaluate(() => (window as any).__pulseforge.useStudio.getState().project.channels[0].instrument);
   await page.getByRole("group", { name: "Kind of sound" }).getByRole("button", { name: "Organ", exact: true }).click();
-  await page.getByRole("option", { name: "Chapel Organ" }).click();
+  await page.getByRole("option", { name: "Chapel Organ", exact: true }).click();
   expect((await inst()).presetId).toBe("forge-organ-chapel");
   // drag the wave to morph
   const wave = page.getByRole("slider", { name: "Oscillator A wave position" }), box = (await wave.boundingBox())!, before = (await inst()).params.aPos;
@@ -132,7 +133,7 @@ for (const [width, height, level] of [[1440, 900, "expert"], [1024, 768, "interm
   test(`the panel at ${width} px, ${level}: nothing cut off, no errors`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const errors = await openForge(page, "forge-growl-beast", level);
-    await goTo(page, "Instrument");
+    await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().setTab("instrument")); // not in the Beginner rail by default
     await expect(page.getByTestId("forge")).toBeVisible();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${RESULTS}/screens/forge-${width}-${level}.png` });
