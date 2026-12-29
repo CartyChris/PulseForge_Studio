@@ -101,7 +101,7 @@ function MelodyPage() {
   }, []);
   const [progOpen, setProgOpen] = useState(false);
   return (
-    <PageFrame title="Melody" icon="keys" sub="Piano roll" tip={<>Click the grid to add notes, drag to move, drag a note's right edge to lengthen, right-click (or press and hold) to delete. Stuck? <b>Chord progressions</b> writes a whole progression in your key.</>}>
+    <PageFrame title="Melody" icon="keys" sub="Piano roll" tip={<>Click the grid to add notes, drag to move, drag a note's right edge to lengthen, right-click (or press and hold) to delete. Turn on <b>Stay in key</b> and nothing you draw can sound wrong. The <b>+</b> along the top adds chords that fit; <b>Chord progressions</b> writes a whole one.</>}>
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <div className="row" style={{ padding: "6px 12px 0" }}>
           <button className="btn small primary" onClick={() => setProgOpen(true)}><Icon name="keys" size={14} /> Chord progressions</button>

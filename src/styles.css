@@ -973,3 +973,55 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .statusbar > .brain-btn { display: inline-flex; max-width: 62vw; order: -1; }
 }
 .bk-sheet section:not(:has(.bk-row)):not(:has(p)) { display: none; } /* a group with nothing matching the search */
+
+/* ── Piano roll: tools, chord strip, lanes, edit menu ─────────────────── */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.roll-content { position: relative; flex-shrink: 0; }
+.pr-canvas.roll-canvas { position: sticky; left: 0; outline-offset: -2px; }
+.roll-over { position: absolute; pointer-events: none; }
+.roll-tools { flex-wrap: nowrap; }
+.roll-tools button { padding: 0 8px; }
+.pr-toolbar .btn.small.on { border-color: var(--ember); background: var(--ember-soft); color: var(--text); }
+.pr-toolbar .sel { max-width: 150px; }
+.pr-toolbar .sel.roll-short { max-width: 118px; }
+.roll-chords { position: sticky; top: 0; z-index: 6; width: 100%; background: var(--bg1); border-bottom: 1px solid var(--line); cursor: copy; }
+.roll-chords-cap { position: sticky; left: 0; z-index: 2; display: grid; place-items: center; height: 100%; background: var(--bg1); border-right: 1px solid var(--line); font-size: 9.5px; font-weight: 650; color: var(--dim); cursor: default; }
+.roll-chord { position: absolute; top: 2px; bottom: 2px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--ember) 45%, transparent); border-radius: 6px; background: var(--ember-soft); color: var(--text); font: 700 11px var(--font); text-align: left; white-space: nowrap; overflow: hidden; cursor: grab; touch-action: none; }
+.roll-chord:hover { border-color: var(--ember); }
+.roll-chord:active { cursor: grabbing; }
+.roll-chord.odd { border-color: var(--line2); background: rgba(255,255,255,.05); color: var(--dim); font-weight: 500; }
+.roll-chord.add { width: 22px; padding: 0; display: grid; place-items: center; background: none; border-style: dashed; border-color: var(--line2); color: var(--dim); cursor: pointer; }
+.roll-lane .sel { position: absolute; left: 2px; top: 4px; z-index: 2; width: 52px; height: 26px; padding: 0 2px 0 4px; font-size: 10.5px; background-image: none; }
+.roll-lane canvas { position: absolute; left: 56px; top: 0; cursor: ns-resize; }
+.roll-pop { padding: 12px 14px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; color: var(--text); }
+.roll-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.roll-pick-pair { position: relative; display: inline-flex; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.04); }
+.roll-pick-pair:hover { border-color: var(--line2); }
+.roll-pick-pair.next::before { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.roll-pick { display: flex; flex-direction: column; align-items: flex-start; min-width: 48px; padding: 5px 4px 5px 10px; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.roll-pick b { font-size: 13px; }
+.roll-pick small { font-size: 10px; color: var(--faint); }
+.roll-hear { width: 24px; padding: 0; border: 0; background: none; color: var(--dim); cursor: pointer; }
+.roll-hear:hover { color: var(--ember); }
+.roll-groups { columns: 3; column-gap: 14px; }
+.roll-groups section { break-inside: avoid; margin-bottom: 8px; }
+.roll-groups h4 { margin: 2px 6px 4px; font-size: 11px; color: var(--dim); font-weight: 650; }
+.roll-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; padding: 5px 7px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 500 12.5px var(--font); text-align: left; cursor: pointer; }
+.roll-item:hover:not(:disabled), .roll-item:focus-visible { background: var(--ember-soft); }
+.roll-item:disabled { opacity: .4; cursor: default; }
+.palette.roll-panel { top: auto; left: auto; right: 16px; bottom: 150px; width: 330px; max-width: calc(100vw - 16px); max-height: 60vh; }
+.roll-slider { display: grid; grid-template-columns: 96px minmax(0, 1fr) 62px; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.palette .roll-slider input { width: 100%; padding: 0; accent-color: var(--ember); }
+.roll-slider .sel { grid-column: 2 / -1; }
+.roll-slider output { text-align: right; font: 11px var(--mono); color: var(--text); }
+.palette.roll-pop label.row input { width: auto; padding: 0; }
+@media (max-width: 760px) {
+  .pr-toolbar { max-height: 128px; overflow-y: auto; }
+  .roll-groups { columns: 2; }
+  .palette.roll-panel { left: 8px; right: 8px; width: auto; bottom: calc(120px + env(safe-area-inset-bottom, 0px)); max-height: 44vh; }
+}
+@media (pointer: coarse) {
+  .roll-item { min-height: 36px; }
+  .roll-pick-pair { min-height: 40px; }
+  .roll-hear { width: 34px; }
+}

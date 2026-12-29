@@ -86,7 +86,8 @@ const SHORTCUTS: Array<[string, string]> = [
   ["⌘K", "Command palette (search every action)"], ["⌥1 … ⌥9", "Jump to section"], ["1 … 8", "Play drum pads (Beat page)"],
   ["R", "Record"], ["M", "Metronome"], ["⌘A", "Select all"], ["⌘D", "Duplicate"], ["⌘C / ⌘V", "Copy, paste at the playhead"], ["Delete", "Delete selection"],
   ["P / B", "Pencil / Select tool"], ["S", "Split (Song)"], ["+ / −", "Zoom"], ["← → ↑ ↓", "Nudge / transpose"], ["⇧↑ / ⇧↓", "Octave (Melody)"],
-  ["← / →", "Previous / next scene (Visualizer)"], ["F · H · A", "Full screen · hide controls · Auto scenes (Visualizer)"], ["?", "This help"],
+  ["D · K · X · S", "Paint · Knife · Mute · Slide (Melody)"], ["Q / ⇧Q", "Quantize / with settings (Melody)"], ["G", "Glue touching notes (Melody)"], ["F / ⇧F", "Fit the pattern / the selection (Melody)"],
+  ["Enter on the grid", "Add or pick a note; arrows move, ⇧← ⇧→ resize (Melody)"], ["← / →", "Previous / next scene (Visualizer)"], ["F · H · A", "Full screen · hide controls · Auto scenes (Visualizer)"], ["?", "This help"],
 ];
 
 export function HelpSheet() {
