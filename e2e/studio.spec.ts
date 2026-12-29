@@ -5,12 +5,11 @@
  * renders WAV offline and checks header/duration/non-silence.
  */
 import { test, expect, type Page } from "@playwright/test";
+import { goTo, openStudio } from "./helpers";
 
 async function appReady(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.waitForSelector(".topbar", { timeout: 20000 });
-  await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded, undefined, { timeout: 20000 });
-  await page.click("body");
+  await openStudio(page);
+  await page.click(".topbar .logo"); // a user gesture that presses nothing
   await page.waitForFunction(async () => {
     const pf = (window as any).__pulseforge;
     await pf.engine.init();
@@ -26,14 +25,14 @@ test("backend health & providers are served alongside the app", async ({ page })
   expect((await health.json()).ok).toBe(true);
   const providers = await page.request.get("/api/providers");
   const list = (await providers.json()).providers;
-  expect(list).toHaveLength(10);
+  expect(list).toHaveLength(36); // same count as server/server.test.ts
   expect(JSON.stringify(list)).not.toMatch(/sk-[a-zA-Z0-9]/);
 });
 
 test("UI smoke: tabs, transport, step programming via clicks", async ({ page }) => {
   await appReady(page);
   // program a step by clicking the first step cell of the first channel
-  await page.click('button.tab:has-text("Channel Rack")');
+  await goTo(page, "Beat");
   const firstStep = page.locator(".rack-row").first().locator(".step").first();
   await firstStep.click();
   const stepCount = await page.evaluate(() => {
@@ -52,10 +51,14 @@ test("UI smoke: tabs, transport, step programming via clicks", async ({ page }) 
   const posAfter = await page.evaluate(() => (window as any).__pulseforge.engine.positionTicks);
   expect(posAfter).toBe(0);
 
-  // every workspace tab renders
-  for (const tab of ["Piano Roll", "Playlist", "Audio Editor", "Mixer", "Instrument", "Recording", "AI Assistant", "Sound Lab", "Resources"]) {
-    await page.click(`button.tab:has-text("${tab}")`);
+  // every section of the rail renders its own page
+  const sections = await page.locator(".nav-rail button.nav-item[title] .nav-lbl").allTextContents();
+  for (const tab of ["Home", "AI Producer", "Beat", "Melody", "Song", "Sample", "Mix", "Instrument", "Record", "Visualizer", "Sounds", "AI Chat", "Sound Lab", "Connect", "Resources"]) {
+    expect(sections).toContain(tab);
+    await goTo(page, tab);
     await expect(page.locator(".workspace-body")).toBeVisible();
+    await expect(page.locator(".nav-item.active .nav-lbl")).toHaveText(tab);
+    await expect(page.locator(".page-crash")).toHaveCount(0);
   }
 
   // command palette opens
@@ -72,7 +75,7 @@ test("UI smoke: tabs, transport, step programming via clicks", async ({ page }) 
  */
 test("pattern mode: fresh rack beat is audible through the play button", async ({ page }) => {
   await appReady(page);
-  await page.click('button.tab:has-text("Channel Rack")');
+  await goTo(page, "Beat");
   // four-on-the-floor on channel 0 + offbeats on channel 3 via real clicks
   const rows = page.locator(".rack-row");
   for (const i of [0, 4, 8, 12]) await rows.nth(0).locator(".step").nth(i).click();
@@ -243,7 +246,7 @@ test("full song: build, save, reload, verify, export WAV (non-silent)", async ({
   await page.reload();
   await page.waitForSelector(".topbar");
   await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded, undefined, { timeout: 20000 });
-  await page.click("body");
+  await page.click(".topbar .logo");
 
   const reloaded = await page.evaluate(async () => {
     const pf = (window as any).__pulseforge;
@@ -287,7 +290,7 @@ test("full song: build, save, reload, verify, export WAV (non-silent)", async ({
 test("recording studio captures from the fake microphone", async ({ page }) => {
   test.setTimeout(120_000);
   await appReady(page);
-  await page.click('button.tab:has-text("Recording")');
+  await goTo(page, "Record");
   await page.click('button:has-text("Enable Microphone")');
   await page.waitForSelector(".input-meter", { timeout: 15000 });
   await page.click('button:has-text("Start Recording")');
