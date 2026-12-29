@@ -6,6 +6,7 @@ import { useStudio } from "../../state/store";
 import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
 import { placeMenu, Portal } from "../shell/Portal";
+import { TypingButton } from "./LivePanel";
 
 export function LiveRecControls() {
   const { rec, canCapture, step, typing, midiStatus } = useLive();
@@ -13,6 +14,7 @@ export function LiveRecControls() {
   const on = rec !== "off";
   return (
     <span className="live-rec">
+      <TypingButton />
       <button className={`btn small rec ${on ? "on" : ""}`} aria-pressed={on} onClick={(e) => { toggleRecording(); e.currentTarget.blur(); }}
         title={`Record what you play into this pattern${typing || midiStatus === "on" ? " (R)" : ". Turn on the typing keyboard (N) or a MIDI controller to play"}`}>
         <Icon name="record" size={13} /> {rec === "count-in" ? "Count-in…" : on ? "Recording" : "Rec"}

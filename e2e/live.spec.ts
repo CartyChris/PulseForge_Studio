@@ -185,10 +185,9 @@ test("typing keyboard: letters play notes when on, are shortcuts when off, and n
 });
 
 test("Capture and step input write what was typed", async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 900 });
   await setUp(page, "Melody");
   const notes = () => page.evaluate(() => (window as any).part().notes.map((n: any) => [n.pitch, n.startTick, n.lengthTicks]));
-  await typed(page).click();
+  await page.click('.live-rec button[aria-label="Typing keyboard"]');
   await expect(page.locator('.live-rec button:text-is("Capture")')).toBeDisabled();
   await page.keyboard.press("a", { delay: 120 });
   await page.waitForTimeout(380);
@@ -232,6 +231,11 @@ test("MIDI learn: right-click a fader, move a knob; it waits for the knob to pas
   expect(await vol()).toBe(12);
   await page.keyboard.press("Control+z");
   expect(await vol()).toBe(0);
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().select({ channelId: "syn" }));
+  await goTo(page, "Instrument");
+  await page.locator('.knob-row:has(label:text-is("Attack")) input[type=range]').first().click({ button: "right" });
+  await expect(page.locator(".live-menu")).toContainText("Syn: attack");
+  await page.keyboard.press("Escape");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pf_midi_map")!))).toEqual([{ source: "cc:21:1", target: { kind: "volume", id: "master", name: "Master" } }]);
 });
 

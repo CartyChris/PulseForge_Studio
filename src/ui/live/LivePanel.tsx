@@ -3,6 +3,7 @@ import { useEffect, type MouseEvent } from "react";
 import { create } from "zustand";
 import { chordName } from "../../../shared/live-record";
 import { midiToName } from "../../../shared/time";
+import { getEngine } from "../../engine/instruments";
 import { learn, setMidi, setTyping, shiftOctave, shiftVelocity, unlink, useLive } from "../../state/live";
 import { sameTarget, sourceLabel, targetName, type LearnTarget } from "../../state/midi-map";
 import { useStudio } from "../../state/store";
@@ -30,6 +31,19 @@ export const learnable = (target: LearnTarget) => ({
     useLearnMenu.setState({ at: { x: e.clientX, y: e.clientY, target } });
   },
 });
+
+/** Instrument sliders come from whatever draws the Instrument page, so they are recognised by their label there. */
+function instrumentSlider(e: Event): void {
+  const s = useStudio.getState(), input = (e.target as Element | null)?.closest?.("input[type=range]");
+  const ch = s.project.channels.find((c) => c.id === s.selection.channelId) ?? s.project.channels[0];
+  if (!input || s.tab !== "instrument" || ch?.instrument.type !== "synth") return;
+  const name = input.getAttribute("aria-label") ?? input.closest(".knob-row")?.querySelector("label")?.textContent;
+  const param = getEngine(ch.instrument.synthId).params.find((p) => p.name === name)?.key;
+  if (!param) return;
+  e.preventDefault();
+  const { clientX: x, clientY: y } = e as globalThis.MouseEvent;
+  useLearnMenu.setState({ at: { x, y, target: { kind: "instrument", id: ch.id, name: ch.name, param } } });
+}
 
 function LearnMenu() {
   const at = useLearnMenu((s) => s.at);
@@ -91,5 +105,9 @@ function TypingReadout() {
 }
 
 export function LiveOverlay() {
+  useEffect(() => {
+    document.addEventListener("contextmenu", instrumentSlider);
+    return () => document.removeEventListener("contextmenu", instrumentSlider);
+  }, []);
   return <Portal><TypingReadout /><Learning /><LearnMenu /></Portal>;
 }
