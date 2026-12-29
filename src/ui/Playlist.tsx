@@ -7,7 +7,9 @@ import { useStudio, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
-import { ticksPerBar, snapTicks, clamp } from "../../shared/time";
+import { ticksPerBar, secondsToTicks, snapTicks, clamp } from "../../shared/time";
+import { secBetween, tempoOf, tempoToNorm } from "../../shared/tempo";
+import { automate } from "./fx/edit";
 import { engine } from "../engine/engine";
 import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
 import { useEscape } from "./shell/escape";
@@ -138,7 +140,8 @@ export function Playlist() {
       patchClip(drag.clipId, {
         startTick: Math.max(0, drag.orig.startTick + shift),
         lengthTicks: drag.orig.lengthTicks - shift,
-        offsetTicks: drag.orig.offsetTicks + shift,
+        // what stays must sound where it was: an audio trim is kept in ticks at the plain tempo
+        offsetTicks: Math.max(0, drag.orig.offsetTicks + (drag.orig.kind === "audio" ? secondsToTicks(secBetween(tempoOf(project), drag.orig.startTick, drag.orig.startTick + shift), project.bpm) : shift)),
       }, false);
     }
   };
@@ -250,6 +253,7 @@ export function Playlist() {
         <button className="btn small" onClick={() => addTrack("pattern")}>+ Pattern Track</button>
         <button className="btn small" onClick={() => addTrack("audio")}>+ Audio Track</button>
         <ShowAt min="intermediate"><button className="btn small" onClick={() => addTrack("automation")}>+ Automation</button></ShowAt>
+        <ShowAt min="intermediate"><button className="btn small" title="Draw the tempo over the song: slow down, speed up, half time" onClick={() => automate({ kind: "bpm" }, tempoToNorm(project.bpm))}>+ Tempo</button></ShowAt>
         <span className="dim small">|</span>
         <button className={`tbtn ${tool === "select" ? "active" : ""}`} title="Select tool (B)" aria-label="Select tool" aria-pressed={tool === "select"} onClick={() => setTool("select")}>▭</button>
         <button className={`tbtn ${tool === "split" ? "active" : ""}`} title="Split tool (S): click a clip to cut it" aria-label="Split tool" aria-pressed={tool === "split"} onClick={() => setTool("split")}>✂</button>

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addReturn, isReturn, setSend } from "../../shared/returns";
 import { createEmptyProject, ProjectSchema } from "../../shared/project";
 import { applyCommand } from "./commands";
-import { automateControl, automationTargets, targetKey } from "./automation-targets";
+import { automateControl, automationReadout, automationTargets, targetKey } from "./automation-targets";
+import { tempoOf, tempoToNorm } from "../../shared/tempo";
 
 describe("shared reverb and delay", () => {
   it("adds a valid bus, sends to it, and turning the send down removes it", () => {
@@ -27,5 +28,12 @@ describe("automate a control", () => {
     expect(made.project.clips[0]).toMatchObject({ kind: "automation", lengthTicks: 384 * 4 });
     expect(targetKey(made.project.clips[0]!.automationTarget!)).toBe(t.key);
     expect(automateControl(made.project, t.target, 0.9)).toMatchObject({ existing: true, clipId: made.clipId });
+  });
+  it("the tempo can be automated too, starting at the song's own", () => {
+    const p = createEmptyProject("t", 93), t = automationTargets(p).find((c) => c.target.kind === "bpm")!;
+    expect(t.label).toBe("Tempo");
+    const made = automateControl(p, t.target, tempoToNorm(p.bpm)).project;
+    expect(tempoOf(made).bpm).toBeCloseTo(93, 9);
+    expect(automationReadout(made, t.target, tempoToNorm(93))).toBe("93 BPM");
   });
 });

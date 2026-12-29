@@ -3,7 +3,8 @@
  * Lists tempo/key, the arrangement (sections with bar and time), every marker as a timestamped
  * comment, the project notes, and the mixer (levels, sidechains, effects). Pure: no DOM.
  */
-import { PPQ, ticksToSeconds } from "./time";
+import { PPQ } from "./time";
+import { secAt, tempoOf } from "./tempo";
 import type { Project } from "./project";
 
 const TICKS_PER_BAR = PPQ * 4;
@@ -23,12 +24,12 @@ export function barBeat(tick: number): string {
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 export function sessionSheet(project: Project, opts: { exportedFile?: string; date?: Date } = {}): string {
-  const bpm = project.bpm;
-  const at = (tick: number) => `bar ${barBeat(tick)} · ${clock(ticksToSeconds(tick, bpm))}`;
+  const bpm = project.bpm, tempo = tempoOf(project);
+  const at = (tick: number) => `bar ${barBeat(tick)} · ${clock(secAt(tempo, tick))}`;
   const end = Math.max(0, ...project.clips.map((c) => c.startTick + c.lengthTicks), ...project.sections.map((s) => s.startTick + s.lengthTicks));
   const lines: string[] = [];
   lines.push(`# ${project.name}`, "");
-  lines.push(`**${bpm} BPM · ${project.key} ${project.scale} · ${clock(ticksToSeconds(end, bpm))} long**${opts.exportedFile ? ` · audio: \`${opts.exportedFile}\`` : ""}`);
+  lines.push(`**${bpm} BPM · ${project.key} ${project.scale} · ${clock(secAt(tempo, end))} long**${opts.exportedFile ? ` · audio: \`${opts.exportedFile}\`` : ""}`);
   lines.push(`_Session sheet exported ${(opts.date ?? new Date()).toISOString().slice(0, 10)} from PulseForge Studio. Reply with comments as \`bar.beat: note\` or \`m:ss: note\`._`, "");
 
   if (project.sections.length) {

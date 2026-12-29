@@ -16,6 +16,11 @@ export interface StepHit {
   pitch: number;
   /** column in the pattern (a repeat of a short row counts on) */
   step: number;
+  /** which hit of a roll, from 0 */
+  roll: number;
+  pan: number;
+  /** only with `pass` null: the condition is left for whoever plays it */
+  every?: Step["every"];
 }
 
 type Row = Pick<Pattern, "lengthSteps" | "steps" | "channelLengths">;
@@ -27,16 +32,16 @@ export const trackLength = (p: Pick<Pattern, "lengthSteps" | "channelLengths">, 
 /** Does the step play the `pass`-th time (from 0) the pattern comes round? */
 export const playsOnPass = (every: Step["every"], pass: number): boolean => !every || pass % every[1] === every[0] - 1;
 
-/** Every hit of one channel in one pass of the pattern. A short row loops inside the pattern and starts over with it. */
-export function stepHits(pattern: Row, channelId: string, pass: number, swing: number): StepHit[] {
+/** Every hit of one channel in one pass of the pattern (null = whatever the pass). A short row loops inside the pattern and starts over with it. */
+export function stepHits(pattern: Row, channelId: string, pass: number | null, swing: number): StepHit[] {
   const len = trackLength(pattern, channelId);
   const out: StepHit[] = [];
   for (const s of pattern.steps[channelId] ?? []) {
-    if (s.index >= len || !playsOnPass(s.every, pass)) continue;
+    if (s.index >= len || (pass !== null && !playsOnPass(s.every, pass))) continue;
     const n = Math.max(1, s.ratchet ?? 1);
     for (let at = s.index; at < pattern.lengthSteps; at += len) {
       const start = swungTick(at * TICKS_PER_STEP, swing) + s.micro;
-      for (let k = 0; k < n; k++) out.push({ tick: start + (k * TICKS_PER_STEP) / n, lengthTicks: TICKS_PER_STEP / n, velocity: s.velocity, probability: s.probability, pitch: s.pitch ?? 0, step: at });
+      for (let k = 0; k < n; k++) out.push({ tick: start + (k * TICKS_PER_STEP) / n, lengthTicks: TICKS_PER_STEP / n, velocity: s.velocity, probability: s.probability, pitch: s.pitch ?? 0, step: at, roll: k, pan: s.pan ?? 0, ...(pass === null && s.every ? { every: s.every } : {}) });
     }
   }
   return out.sort((a, b) => a.tick - b.tick);

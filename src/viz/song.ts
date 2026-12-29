@@ -5,7 +5,7 @@
  * and pick a palette from the song's key. Pure (no audio), unit tested.
  */
 import type { Channel, Project } from "../../shared/project";
-import { buildEventList } from "../engine/events";
+import { buildEventList, type Maybe } from "../engine/events";
 import { getKit } from "../engine/kits";
 import { layerOf } from "../state/blueprint";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
@@ -15,7 +15,7 @@ export type VizRole = "kick" | "snare" | "hat" | "cymbal" | "perc" | "bass" | "c
 export const VIZ_ROLES: VizRole[] = ["kick", "snare", "hat", "cymbal", "perc", "bass", "chords", "lead", "pad", "audio"];
 
 export interface VizChannel { id: string; name: string; color: string; role: VizRole }
-export interface VizHit { tick: number; channelId: string; role: VizRole; velocity: number; pitch: number; durTicks: number }
+export interface VizHit { tick: number; channelId: string; role: VizRole; velocity: number; pitch: number; durTicks: number; /** when it may not sound: see lands() */ maybe?: Maybe }
 export interface VizIndex {
   hits: VizHit[];
   endTick: number;
@@ -63,8 +63,8 @@ export function buildVizIndex(project: Project, mode: "pattern" | "song", patter
   const channels: VizChannel[] = project.channels.map((c) => ({ id: c.id, name: c.name, color: c.color || "#8b6cff", role: roleForChannel(c) }));
   const roleOf = new Map(channels.map((c) => [c.id, c.role]));
   const hits: VizHit[] = [];
-  for (const d of ev.drums) if (byId.has(d.channelId)) hits.push({ tick: d.tick, channelId: d.channelId, role: roleOf.get(d.channelId)!, velocity: d.velocity, pitch: 0, durTicks: TICKS_PER_STEP });
-  for (const n of ev.notes) if (byId.has(n.channelId)) hits.push({ tick: n.tick, channelId: n.channelId, role: roleOf.get(n.channelId)!, velocity: n.velocity, pitch: n.pitch, durTicks: n.durTicks });
+  for (const d of ev.drums) if (byId.has(d.channelId)) hits.push({ tick: d.tick, channelId: d.channelId, role: roleOf.get(d.channelId)!, velocity: d.velocity, pitch: 0, durTicks: TICKS_PER_STEP, ...(d.every || d.probability < 1 ? { maybe: d } : {}) });
+  for (const n of ev.notes) if (byId.has(n.channelId)) hits.push({ tick: n.tick, channelId: n.channelId, role: roleOf.get(n.channelId)!, velocity: n.velocity, pitch: n.pitch, durTicks: n.durTicks, ...(n.probability < 1 ? { maybe: n } : {}) });
   for (const a of ev.audio) hits.push({ tick: a.tick, channelId: `audio:${a.clipId}`, role: "audio", velocity: 0.8, pitch: 0, durTicks: TICKS_PER_STEP * 4 });
   hits.sort((a, b) => a.tick - b.tick);
 

@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStudio, usePlayhead } from "../state/store";
 import { engine } from "../engine/engine";
-import { formatPosition, formatSeconds, ticksToSeconds, ticksPerBar } from "../../shared/time";
+import { formatPosition, formatSeconds, ticksPerBar } from "../../shared/time";
+import { secAt, tempoOf } from "../../shared/tempo";
 import { ProjectMenu } from "./ProjectMenu";
 import { SettingsButton } from "./Settings";
 import { Icon, BrandMark } from "./shell/Icons";
@@ -33,11 +34,11 @@ function tooBig(el: HTMLElement): boolean {
 function LcdReadout() {
   const ticks = usePlayhead((s) => s.ticks);
   const ts = useStudio((s) => s.project.timeSignature);
-  const bpm = useStudio((s) => s.project.bpm);
+  const tempo = useStudio((s) => (s.playMode === "song" ? tempoOf(s.project) : s.project.bpm));
   return (
     <>
       <span className="lcd-row"><span className="lcd-pos">{formatPosition(ticks, ts)}</span><LcdBeats /></span>
-      <span className="sub">{formatSeconds(ticksToSeconds(ticks, bpm))}</span>
+      <span className="sub">{formatSeconds(secAt(tempo, ticks))}</span>
     </>
   );
 }

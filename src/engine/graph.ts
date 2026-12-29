@@ -1,29 +1,31 @@
 /**
- * Audio-graph construction + event scheduling, shared verbatim by live playback
- * (engine.ts) and offline export (render.ts). Whatever context Tone currently has
- * (live or offline) is where the graph is built.
+ * Audio-graph construction, shared verbatim by live playback (engine.ts) and offline export (render.ts).
+ * Whatever context Tone currently has (live or offline) is where the graph is built. What plays on it
+ * comes from scheduler.ts.
  */
 import * as Tone from "tone";
 import type { Project, MixerChannel } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
-import { ticksToSeconds, TICKS_PER_STEP } from "../../shared/time";
 import { controlValue, effectControls } from "./effects";
-import { createSlot, syncEffects, syncToTransport, type EffectSlot } from "./fx/slot";
+import { createSlot, type EffectSlot } from "./fx/slot";
 import { createInstrument, getEngine, type InstrumentInstance } from "./instruments";
 import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono, isOfflineContext } from "./sampler";
-import { getKit, getKitSound } from "./kits";
-import { FACTORY_RATE, mulberry32, synthMetronomeTick } from "./dsp";
-import { isGranular, sourceRate, type AutomationEvent, type EventList } from "./events";
-import { audioInProgress } from "./playback-plan";
-import { warpedBuffer } from "./warp";
+import { getKitSound } from "./kits";
+import { FACTORY_RATE, synthMetronomeTick } from "./dsp";
+import type { EventList } from "./events";
 import { createDuckFollower } from "./duck";
+import { mixGates } from "./solo";
+import { StereoPan } from "./stereo-pan";
 
 export interface MixerNodes {
   channel: MixerChannel;
   input: Tone.Gain;
   volume: Tone.Volume;
-  panner: Tone.Panner;
+  panner: StereoPan;
+  /** the finished channel: closed when it is muted or another one is soloed, whatever its fader does */
   post: Tone.Gain;
+  /** the way to its output: closed while only its sends are wanted (a soloed reverb) */
+  out: Tone.Gain;
   /** one per effect of the channel, in order, bypassed ones too */
   effects: EffectSlot[];
   sendGains: Tone.Gain[];
@@ -35,10 +37,12 @@ export interface MixerNodes {
 
 export interface BuiltGraph {
   mixer: Map<string, MixerNodes>;
+  /** where parts without a mixer channel play into the master */
+  direct: Tone.Gain;
   instruments: Map<string, InstrumentInstance>; // channelId -> instrument
   drumPlayers: Map<string, SamplerInstrument>; // channelId (drum-sound channels) -> player
   /** rack channel volume/pan stages — live-editable without a rebuild */
-  strips: Map<string, { gain: Tone.Gain; pan: Tone.Panner }>;
+  strips: Map<string, { gain: Tone.Gain; pan: StereoPan }>;
   dispose(): void;
 }
 
@@ -55,19 +59,39 @@ export function getDrumBuffer(kitId: string, soundIdOrRole: string): AudioBuffer
   return buf;
 }
 
-export function buildGraph(project: Project, destination: Tone.ToneAudioNode | AudioNode, withMeters: boolean): BuiltGraph {
+/** What an export has to build: the rest of the song's effects and instruments would only cost time. */
+export interface Needed { channels: Set<string>; strips: Set<string> }
+
+/** The rack channels that play in `events` and can be heard, and the mixer channels their sound runs through. */
+export function soundsIn(project: Project, events: EventList): Needed {
+  const chans = project.mixer.channels, byId = new Map(chans.map((c) => [c.id, c])), gates = mixGates(chans);
+  const feeds = (id: string | null | undefined): string | null => (id && byId.has(id) ? id : null);
+  const passes = (id: string | null) => (id ? gates.strips.get(id)!.on || byId.get(id)!.sends.some((s) => s.preFader) : gates.direct);
+  const plays = new Set([...events.notes, ...events.drums].filter((e) => !e.silent).map((e) => e.channelId));
+  const channels = new Set(project.channels.filter((c) => plays.has(c.id) && passes(feeds(c.mixerChannelId))).map((c) => c.id));
+  const strips = new Set<string>([MASTER_ID]);
+  for (const id of [...project.channels.filter((c) => channels.has(c.id)).map((c) => feeds(c.mixerChannelId)), ...events.audio.map((e) => feeds(e.mixerChannelId))]) if (id && passes(id)) strips.add(id);
+  for (const id of strips) { // a Set grows while it is walked
+    const c = byId.get(id);
+    for (const next of c && c.kind !== "master" ? [feeds(c.outputId), ...c.sends.map((s) => feeds(s.toChannelId))] : []) if (next) strips.add(next);
+  }
+  for (const id of strips) if (byId.has(id) && !gates.strips.get(id)!.on) strips.delete(id);
+  return { channels, strips };
+}
+
+export function buildGraph(project: Project, destination: Tone.ToneAudioNode | AudioNode, withMeters: boolean, needed?: Needed): BuiltGraph {
   const mixer = new Map<string, MixerNodes>();
-  const soloActive = project.mixer.channels.some((c) => c.soloed);
+  const gates = mixGates(project.mixer.channels), gate = (open: boolean | undefined) => new Tone.Gain(open ? 1 : 0);
 
   // 1. create all mixer channel strips
   for (const ch of project.mixer.channels) {
     const input = new Tone.Gain(1);
     const volume = new Tone.Volume(ch.volumeDb);
-    const panner = new Tone.Panner(ch.pan);
-    const post = new Tone.Gain(1);
+    const panner = new StereoPan(ch.pan);
+    const open = gates.strips.get(ch.id)!, post = gate(open.on), out = gate(open.out);
     const effects: EffectSlot[] = [];
     let head: Tone.ToneAudioNode = input;
-    for (const fx of ch.effects) {
+    for (const fx of needed && !needed.strips.has(ch.id) ? [] : ch.effects) {
       const slot = createSlot(fx, project.bpm);
       head.connect(slot.input);
       head = slot.output;
@@ -88,29 +112,28 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     head.connect(volume);
     volume.connect(panner);
     panner.connect(post);
-    const muted = ch.muted || (soloActive && !ch.soloed && ch.kind !== "master");
-    volume.mute = muted;
+    post.connect(out);
     let meter: Tone.Meter | undefined;
     if (withMeters) {
       meter = new Tone.Meter({ smoothing: 0.7 });
       post.connect(meter);
     }
-    mixer.set(ch.id, { channel: ch, input, volume, panner, post, effects, sendGains: [], sendByIndex: [], duck, meter });
+    mixer.set(ch.id, { channel: ch, input, volume, panner, post, out, effects, sendGains: [], sendByIndex: [], duck, meter });
   }
 
   // 2. routing: channel -> output (default master), sends, sidechain keys
   for (const ch of project.mixer.channels) {
     const nodes = mixer.get(ch.id)!;
     if (ch.kind === "master") {
-      nodes.post.connect(destination as any);
+      nodes.out.connect(destination as any);
     } else {
       const target = mixer.get(ch.outputId ?? MASTER_ID) ?? mixer.get(MASTER_ID)!;
-      nodes.post.connect(target.input);
+      nodes.out.connect(target.input);
     }
-    for (const send of ch.sends) {
+    for (const [i, send] of ch.sends.entries()) {
       const target = mixer.get(send.toChannelId);
       if (!target || send.toChannelId === ch.id) { nodes.sendByIndex.push(null); continue; }
-      const g = new Tone.Gain(Tone.dbToGain(send.levelDb));
+      const g = new Tone.Gain(gates.strips.get(ch.id)!.sends[i] ? Tone.dbToGain(send.levelDb) : 0);
       (send.preFader ? nodes.input : nodes.post).connect(g);
       g.connect(target.input);
       nodes.sendGains.push(g);
@@ -126,12 +149,15 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
   const disposables: Array<{ dispose(): void }> = [];
   const instruments = new Map<string, InstrumentInstance>();
   const drumPlayers = new Map<string, SamplerInstrument>();
-  const strips = new Map<string, { gain: Tone.Gain; pan: Tone.Panner }>();
-  const resolveOut = (mixerChannelId: string | null): Tone.Gain => (mixer.get(mixerChannelId ?? MASTER_ID) ?? mixer.get(MASTER_ID)!).input;
+  const strips = new Map<string, { gain: Tone.Gain; pan: StereoPan }>();
+  const direct = gate(gates.direct);
+  direct.connect(mixer.get(MASTER_ID)!.input);
+  const resolveOut = (id: string | null): Tone.Gain => (id && id !== MASTER_ID ? mixer.get(id)?.input : null) ?? direct;
 
   for (const ch of project.channels) {
+    if (needed && !needed.channels.has(ch.id)) continue;
     const chanGain = new Tone.Gain(Tone.dbToGain(ch.volumeDb));
-    const chanPan = new Tone.Panner(ch.pan);
+    const chanPan = new StereoPan(ch.pan);
     chanGain.connect(chanPan);
     chanPan.connect(resolveOut(ch.mixerChannelId));
     strips.set(ch.id, { gain: chanGain, pan: chanPan });
@@ -164,13 +190,14 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     for (const m of mixer.values()) {
       m.effects.forEach((e) => e.dispose());
       m.sendGains.forEach((g) => { try { g.dispose(); } catch {} });
-      if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else m.duck.follower.disconnect(); m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
-      try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.meter?.dispose(); } catch {}
+      if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else { m.duck.follower.port.postMessage("stop"); m.duck.follower.disconnect(); } m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
+      try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.out.dispose(); m.meter?.dispose(); } catch {}
     }
+    disposables.push(direct);
     disposables.forEach((d) => { try { d.dispose(); } catch {} });
   }
 
-  return { mixer, instruments, drumPlayers, strips, dispose };
+  return { mixer, direct, instruments, drumPlayers, strips, dispose };
 }
 
 /**
@@ -202,7 +229,8 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
     }
   }
   const prevMix = new Map(prev.mixer.channels.map((m) => [m.id, m]));
-  const soloActive = next.mixer.channels.some((c) => c.soloed);
+  const then = mixGates(prev.mixer.channels), now = mixGates(next.mixer.channels), GATE = 0.01;
+  if (then.direct !== now.direct) graph.direct.gain.rampTo(now.direct ? 1 : 0, GATE);
   for (const m of next.mixer.channels) {
     const nodes = graph.mixer.get(m.id);
     const was = prevMix.get(m.id);
@@ -215,10 +243,12 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
       if (f instanceof Tone.Follower) { if (was.sidechainRelease !== m.sidechainRelease) f.smoothing = m.sidechainRelease; }
       else { f.parameters.get("attack")!.value = m.sidechainAttack ?? 0.005; f.parameters.get("release")!.value = m.sidechainRelease; }
     }
-    nodes.volume.mute = m.muted || (soloActive && !m.soloed && m.kind !== "master");
+    const before = then.strips.get(m.id)!, open = now.strips.get(m.id)!;
+    if (before.on !== open.on) nodes.post.gain.rampTo(open.on ? 1 : 0, GATE);
+    if (before.out !== open.out) nodes.out.gain.rampTo(open.out ? 1 : 0, GATE);
     m.sends.forEach((send, i) => {
       const g = nodes.sendByIndex[i];
-      if (g && was.sends[i]?.levelDb !== send.levelDb) g.gain.rampTo(Tone.dbToGain(send.levelDb), RAMP);
+      if (g && (was.sends[i]?.levelDb !== send.levelDb || before.sends[i] !== open.sends[i])) g.gain.rampTo(open.sends[i] ? Tone.dbToGain(send.levelDb) : 0, RAMP);
     });
     m.effects.forEach((fx, i) => {
       const old = was.effects[i];
@@ -228,192 +258,14 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
   }
 }
 
-/** Backwards copies, made once per sample and dropped with it. */
-const reversedBuffers = new WeakMap<AudioBuffer, AudioBuffer>();
-function reversedOf(buffer: AudioBuffer): AudioBuffer {
-  let rev = reversedBuffers.get(buffer);
-  if (!rev) {
-    rev = new AudioBuffer({ length: buffer.length, numberOfChannels: buffer.numberOfChannels, sampleRate: buffer.sampleRate });
-    for (let c = 0; c < buffer.numberOfChannels; c++) rev.getChannelData(c).set(buffer.getChannelData(c).slice().reverse());
-    reversedBuffers.set(buffer, rev);
-  }
-  return rev;
-}
-
 /** Buffer resolver is injected per build so offline render can reuse live buffers. */
 export const bufferResolverRef: { current: BufferResolver | null } = { current: null };
-
-export interface ScheduleOptions {
-  seed?: number;
-  /** where clip audio sources connect: mixer channel input via this lookup */
-  onActiveVoices?: (delta: number) => void;
-}
-
-/**
- * Schedule an EventList onto the CURRENT Tone transport (live or offline).
- * Returns scheduled ids + a starter for audio clips overlapping the start position.
- */
-export function scheduleEvents(
-  project: Project,
-  events: EventList,
-  graph: BuiltGraph,
-  resolveBuffer: BufferResolver,
-  opts: ScheduleOptions = {},
-): { ids: number[]; startAudioAt(startTick: number, atTime?: number): void; wrapAudio(time: number, loopStartTick: number): void; restoreAutomation(): void; disposeSources(): void } {
-  const transport = Tone.getTransport();
-  const ctx = Tone.getContext(); // capture: schedule callbacks fire while another context may be global
-  const rng = mulberry32(opts.seed ?? 1234567);
-  const ids: number[] = [];
-  const liveSources: Array<Tone.ToneBufferSource | Tone.GrainPlayer> = [];
-  const bpm = project.bpm;
-
-  const kitByChannel = new Map<string, { kitId: string }>();
-  for (const ch of project.channels) {
-    if (ch.instrument.type === "drum-kit") kitByChannel.set(ch.id, { kitId: ch.instrument.kitId });
-  }
-
-  for (const ev of events.drums) {
-    ids.push(
-      transport.schedule((time) => {
-        if (ev.probability < 1 && rng() > ev.probability) return;
-        const player = graph.drumPlayers.get(ev.channelId);
-        if (player) return player.trigger(time, ev.velocity);
-        // steps on non-drum channels: samplers fire their (slice of the) sample as a one-shot — the
-        // chop/pad workflow depends on this — and synths play C5 for one step, like FL Studio
-        const inst = graph.instruments.get(ev.channelId);
-        if (inst instanceof SamplerInstrument) inst.trigger(time, ev.velocity);
-        else inst?.triggerAttackRelease(72, ticksToSeconds(TICKS_PER_STEP, bpm), time, ev.velocity);
-      }, `${Math.max(0, Math.round(ev.tick))}i`),
-    );
-  }
-  for (const ev of events.notes) {
-    const durSec = ticksToSeconds(ev.durTicks, bpm);
-    ids.push(
-      transport.schedule((time) => {
-        if (ev.probability < 1 && rng() > ev.probability) return;
-        const inst = graph.instruments.get(ev.channelId);
-        if (inst) {
-          inst.triggerAttackRelease(ev.pitch, durSec, time, ev.velocity);
-          return;
-        }
-        // drum-kit channels play roles by pitch: map C1.. up through kit sounds
-        const kit = kitByChannel.get(ev.channelId);
-        const player = graph.drumPlayers.get(ev.channelId);
-        if (kit && player) {
-          const sounds = getKit(kit.kitId).sounds;
-          const sound = sounds[((ev.pitch % sounds.length) + sounds.length) % sounds.length]!;
-          player.setBuffer(getDrumBuffer(kit.kitId, sound.id));
-          player.trigger(time, ev.velocity);
-        }
-      }, `${Math.max(0, Math.round(ev.tick))}i`),
-    );
-  }
-
-  const startAudioEvent = (ev: (typeof events.audio)[number], time: number, extraOffsetSec: number) => {
-    let buffer = resolveBuffer(ev.assetId);
-    if (!buffer) return;
-    // stretched or pitched at the same length: the finished copy if it's ready, live grains until then
-    const warped = isGranular(ev) ? warpedBuffer(buffer, ev.stretch, ev.pitchSemitones) : null;
-    if (warped) buffer = warped;
-    if (ev.reversed) buffer = reversedOf(buffer);
-    const target = graph.mixer.get(ev.mixerChannelId ?? MASTER_ID) ?? graph.mixer.get(MASTER_ID)!;
-    const env = new Tone.Gain({ gain: Tone.dbToGain(ev.gainDb), context: ctx });
-    env.connect(target.input);
-    // otherwise a plain buffer source, pitch via playback rate (tape style, cheapest)
-    const granular = isGranular(ev) && !warped;
-    const playbackRate = warped ? 1 : sourceRate(ev);
-    const offsetSec = warped ? ev.offsetSec * ev.stretch : ev.offsetSec; // where that moment sits in the finished copy
-    let source: Tone.ToneBufferSource | Tone.GrainPlayer;
-    if (granular) {
-      source = new Tone.GrainPlayer({
-        url: buffer as any, playbackRate, detune: ev.pitchSemitones * 100,
-        grainSize: 0.12, overlap: 0.05, context: ctx,
-      });
-    } else {
-      source = new Tone.ToneBufferSource({ url: buffer as any, playbackRate, context: ctx });
-    }
-    source.connect(env);
-    const remainDur = Math.max(0.01, ev.durSec - extraOffsetSec);
-    const g = env.gain;
-    const base = Tone.dbToGain(ev.gainDb);
-    if (ev.fadeInSec > 0 && extraOffsetSec < ev.fadeInSec) {
-      g.setValueAtTime(base * (extraOffsetSec / ev.fadeInSec), time);
-      g.linearRampToValueAtTime(base, time + (ev.fadeInSec - extraOffsetSec));
-    }
-    if (ev.fadeOutSec > 0) {
-      const foStart = time + remainDur - ev.fadeOutSec;
-      if (foStart > time) {
-        g.setValueAtTime(base, foStart);
-        g.linearRampToValueAtTime(0, time + remainDur);
-      }
-    }
-    const at = offsetSec + extraOffsetSec * playbackRate;
-    source.start(time, granular ? at / playbackRate : at, remainDur); // GrainPlayer counts its offset in output time
-    // offline renders fire these callbacks before rendering: disposing there silences exported audio clips
-    const cleanup = () => { if (!isOfflineContext(source.context)) { try { source.dispose(); env.dispose(); } catch {} } };
-    if (source instanceof Tone.GrainPlayer) {
-      source.stop(time + remainDur);
-      source.onstop = cleanup;
-    } else {
-      source.onended = cleanup;
-    }
-    liveSources.push(source);
-  };
-
-  for (const ev of events.audio) {
-    if (ev.reversed) { const b = resolveBuffer(ev.assetId); if (b) reversedOf(b); } // now, not when it must sound
-    ids.push(transport.schedule((time) => startAudioEvent(ev, time, 0), `${Math.max(0, Math.round(ev.tick))}i`));
-  }
-
-  for (const ev of events.automation) {
-    ids.push(
-      transport.schedule((time) => {
-        applyAutomationValue(project, graph, ev.target, ev.value, time, ticksToSeconds(ev.rampTicks, bpm));
-      }, `${Math.max(0, Math.round(ev.tick))}i`),
-    );
-  }
-
-  // what each automated control should be at a tick: its last move, or the mixer's own setting before the first
-  const automated = new Map<string, AutomationEvent[]>();
-  for (const ev of events.automation) { const k = JSON.stringify(ev.target); const list = automated.get(k); if (list) list.push(ev); else automated.set(k, [ev]); }
-  const chaseAutomation = (tick: number, time: number) => {
-    for (const list of automated.values()) {
-      const last = list.filter((e) => e.tick <= tick).pop();
-      const value = last ? last.value : settingAsAutomation(project, list[0]!.target);
-      if (value !== null) applyAutomationValue(project, graph, list[0]!.target, value, time);
-    }
-  };
-
-  return {
-    ids,
-    /** start audio clips already in progress at startTick (seek, mid-song play, edit-while-playing) */
-    startAudioAt(startTick: number, atTime = Tone.now() + 0.05) {
-      chaseAutomation(startTick, atTime);
-      syncToTransport(graph.mixer, project);
-      for (const r of audioInProgress(events.audio, startTick, bpm)) startAudioEvent(events.audio[r.index]!, atTime, r.offsetSec);
-    },
-    /** loop wrap at `time`: cut whatever is still sounding (it would ring past the loop end and
-     *  double up with the next pass), then resume the clips that span the loop start */
-    wrapAudio(time: number, loopStartTick: number) {
-      chaseAutomation(loopStartTick, time);
-      syncEffects(graph.mixer, project, loopStartTick, time);
-      for (const src of liveSources.splice(0)) { try { src.stop(time); } catch { /* already stopped */ } }
-      for (const r of audioInProgress(events.audio, loopStartTick, bpm)) startAudioEvent(events.audio[r.index]!, time, r.offsetSec);
-    },
-    /** stopped: automated controls go back to where the mixer shows them */
-    restoreAutomation() { chaseAutomation(-1, Tone.now()); },
-    disposeSources() {
-      liveSources.splice(0).forEach((s) => { try { s.stop(); s.dispose(); } catch {} });
-    },
-  };
-}
 
 const VOLUME_MIN = -60, VOLUME_SPAN = 72;
 
 /** The control's own setting on automation's 0–1 scale; null when the thing it points at is gone. */
 export function settingAsAutomation(project: Project, target: { kind: string; mixerChannelId?: string; channelId?: string; effectId?: string; param?: string }): number | null {
   const m = project.mixer.channels.find((c) => c.id === target.mixerChannelId);
-  if (target.kind === "bpm") return (project.bpm - 20) / 380;
   if (target.kind === "channel-volume") { const c = project.channels.find((x) => x.id === target.channelId); return c ? (c.volumeDb - VOLUME_MIN) / VOLUME_SPAN : null; }
   if (!m) return null;
   if (target.kind === "mixer-volume") return (m.volumeDb - VOLUME_MIN) / VOLUME_SPAN;
@@ -434,12 +286,10 @@ export function applyAutomationValue(
   const ramp = Math.max(0.02, rampSec);
   if (target.kind === "mixer-volume" && target.mixerChannelId) {
     const nodes = graph.mixer.get(target.mixerChannelId);
-    if (nodes && !nodes.volume.mute) nodes.volume.volume.linearRampTo(VOLUME_MIN + norm * VOLUME_SPAN, ramp, time); // a ramp would un-mute it
+    nodes?.volume.volume.linearRampTo(VOLUME_MIN + norm * VOLUME_SPAN, ramp, time);
   } else if (target.kind === "mixer-pan" && target.mixerChannelId) {
     const nodes = graph.mixer.get(target.mixerChannelId);
     nodes?.panner.pan.linearRampTo(norm * 2 - 1, ramp, time);
-  } else if (target.kind === "bpm") {
-    Tone.getTransport().bpm.linearRampTo(20 + norm * 380, ramp, time);
   } else if (target.kind === "effect-param" && target.mixerChannelId && target.effectId && target.param) {
     const chan = project.mixer.channels.find((c) => c.id === target.mixerChannelId);
     const fxIndex = chan?.effects.findIndex((f) => f.id === target.effectId) ?? -1;

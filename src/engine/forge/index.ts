@@ -110,7 +110,7 @@ function createForge(given: Record<string, number>, standIn: (presetId: string) 
     },
     attack: (midi, time, vel) => send({ t: "on", frame: frame(time), id: nextId++, midi, vel, pan: 0 }),
     release: (midi, time) => send({ t: "off", frame: frame(time), midi }),
-    releaseAll: (time) => { if (offline) { if (time !== undefined) send({ t: "panic", frame: frame(time) }); return; } if (time === undefined || time <= ctx.currentTime + 0.06) node.port.postMessage({ releaseAll: 1 }); else setTimeout(() => node.port.postMessage({ releaseAll: 1 }), (time - ctx.currentTime) * 1000); },
+    releaseAll: (time, fade) => { if ((offline || fade !== undefined) && time !== undefined) { send({ t: "panic", frame: frame(time) }); return; } if (offline) return; if (time === undefined || time <= ctx.currentTime + 0.06) node.port.postMessage({ releaseAll: 1 }); else setTimeout(() => node.port.postMessage({ releaseAll: 1 }), (time - ctx.currentTime) * 1000); },
     bend: (semitones, time) => send({ t: "bend", frame: frame(time), x: Math.max(-bendRange, Math.min(bendRange, semitones)) }),
     mod: (x, time) => send({ t: "wheel", frame: frame(time), x }),
     pressure: (x, time) => send({ t: "press", frame: frame(time), x }),

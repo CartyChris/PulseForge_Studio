@@ -9,10 +9,23 @@ import { runDsp } from "./dsp-jobs";
 const KEEP = 3; // versions per sample: dragging a slider must not pile up copies of a song
 const copies = new WeakMap<AudioBuffer, Map<string, AudioBuffer>>();
 const pending = new WeakMap<AudioBuffer, Map<string, Promise<void>>>();
+/** versions something is playing or rendering from, and how many of those there are: these stay */
+const pinned = new WeakMap<AudioBuffer, Map<string, number>>();
 const keyOf = (stretch: number, semitones: number) => `${stretch}|${semitones}`;
 
 export function warpedBuffer(buffer: AudioBuffer, stretch: number, semitones: number): AudioBuffer | null {
   return copies.get(buffer)?.get(keyOf(stretch, semitones)) ?? null;
+}
+
+/** Drop the oldest versions nobody holds. */
+function tidy(buffer: AudioBuffer): void {
+  const map = copies.get(buffer), held = pinned.get(buffer);
+  for (const key of [...(map?.keys() ?? [])]) if (map!.size > KEEP && !held?.get(key)) map!.delete(key);
+}
+function pin(buffer: AudioBuffer, key: string, by: 1 | -1): void {
+  const held = pinned.get(buffer) ?? new Map<string, number>();
+  held.set(key, (held.get(key) ?? 0) + by);
+  pinned.set(buffer, held);
 }
 
 function makeCopy(buffer: AudioBuffer, stretch: number, semitones: number): Promise<void> {
@@ -28,19 +41,26 @@ function makeCopy(buffer: AudioBuffer, stretch: number, semitones: number): Prom
     data.forEach((d, c) => made.getChannelData(c).set(d));
     const map = copies.get(buffer) ?? new Map<string, AudioBuffer>();
     map.set(key, made);
-    while (map.size > KEEP) map.delete(map.keys().next().value!);
     copies.set(buffer, map);
+    tidy(buffer);
   }).finally(() => jobs.delete(key));
   jobs.set(key, job);
   return job;
 }
 
-/** Make every copy a list of events needs. A clip whose copy fails still plays, as grains. */
-export async function prepareWarps(events: EventList, resolve: (assetId: string) => AudioBuffer | null): Promise<void> {
-  const jobs: Promise<void>[] = [];
+/** Make every copy a list of events needs, and keep them all until `release`. A clip whose copy fails still plays, as grains. */
+export function prepareWarps(events: EventList, resolve: (assetId: string) => AudioBuffer | null): { ready: Promise<void>; release(): void } {
+  const jobs: Promise<void>[] = [], held: [AudioBuffer, string][] = [];
   for (const ev of events.audio) {
     const buffer = isGranular(ev) ? resolve(ev.assetId) : null;
-    if (buffer) jobs.push(makeCopy(buffer, ev.stretch, ev.pitchSemitones).catch(() => {}));
+    if (!buffer) continue;
+    const key = keyOf(ev.stretch, ev.pitchSemitones);
+    pin(buffer, key, 1);
+    held.push([buffer, key]);
+    jobs.push(makeCopy(buffer, ev.stretch, ev.pitchSemitones).catch(() => {}));
   }
-  await Promise.all(jobs);
+  return {
+    ready: Promise.all(jobs).then(() => {}),
+    release: () => { for (const [buffer, key] of held.splice(0)) { pin(buffer, key, -1); tidy(buffer); } },
+  };
 }

@@ -1,6 +1,7 @@
 /** Everything an automation clip can move, with names a person recognises and values in real units. */
 import { ClipSchema, newId, TrackSchema, type AutomationTarget, type Clip, type EffectInstance, type Project, type Track } from "../../shared/project";
 import { ticksPerBar } from "../../shared/time";
+import { tempoFromNorm } from "../../shared/tempo";
 import { EFFECT_DEFS, effectControls } from "../engine/effects";
 import { eqBand, hasGain, hasQ } from "../engine/fx/eq-math";
 
@@ -20,6 +21,7 @@ export function worthMoving(fx: EffectInstance, key: string): boolean {
 export function automationTargets(project: Project): TargetChoice[] {
   const out: TargetChoice[] = [];
   const add = (group: string, label: string, target: AutomationTarget) => out.push({ key: targetKey(target), group, label, target });
+  add("Song", "Tempo", { kind: "bpm" });
   for (const m of project.mixer.channels) {
     add(m.name, `${m.name} volume`, { kind: "mixer-volume", mixerChannelId: m.id });
     add(m.name, `${m.name} pan`, { kind: "mixer-pan", mixerChannelId: m.id });
@@ -33,14 +35,14 @@ export function automationTargets(project: Project): TargetChoice[] {
 
 export function targetLabel(project: Project, t: AutomationTarget): string {
   const key = targetKey(t);
-  return automationTargets(project).find((c) => c.key === key)?.label ?? (t.kind === "bpm" ? "Tempo" : "Removed control");
+  return automationTargets(project).find((c) => c.key === key)?.label ?? "Removed control";
 }
 
 /** A 0–1 automation value as the control shows it. */
 export function automationReadout(project: Project, t: AutomationTarget, v: number): string {
   if (t.kind === "mixer-volume" || t.kind === "channel-volume") return `${(-60 + v * 72).toFixed(1)} dB`;
   if (t.kind === "mixer-pan") { const p = Math.round((v * 2 - 1) * 100); return p === 0 ? "C" : p < 0 ? `${-p}L` : `${p}R`; }
-  if (t.kind === "bpm") return `${Math.round(20 + v * 380)} BPM`;
+  if (t.kind === "bpm") return `${Math.round(tempoFromNorm(v) * 10) / 10} BPM`;
   const fx = project.mixer.channels.find((m) => m.id === t.mixerChannelId)?.effects.find((f) => f.id === t.effectId);
   const d = fx && effectControls(fx.type).find((p) => p.key === t.param);
   if (!d) return v.toFixed(2);

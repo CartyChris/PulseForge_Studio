@@ -1,5 +1,6 @@
 /** Right inspector: context-sensitive properties for the current selection. */
 import { useStudio } from "../state/store";
+import { tempoToNorm } from "../../shared/tempo";
 import { automationReadout, automationTargets, targetKey, targetLabel } from "../state/automation-targets";
 import { automationValueAt, withPoint } from "../../shared/automation";
 import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
@@ -197,7 +198,11 @@ function AutomationEditor({ clipId }: { clipId: string }) {
         <select className="sel" style={{ flex: 1, minWidth: 0 }} value={value} aria-label="What this automation controls"
           onChange={(e) => {
             const t = choices.find((c) => c.key === e.target.value);
-            if (t) patch({ automationTarget: t.target, name: `Auto: ${t.label}` });
+            if (t) patch({
+              automationTarget: t.target, name: `Auto: ${t.label}`,
+              // a half-way point would be 210 BPM: the tempo starts from the song's own
+              ...(t.target.kind === "bpm" ? { automationPoints: clip.automationPoints.map((p) => ({ ...p, value: tempoToNorm(project.bpm) })) } : {}),
+            });
           }}>
           {!choices.some((c) => c.key === value) && <option value={value}>{targetLabel(project, clip.automationTarget)}</option>}
           {[...new Set(choices.map((c) => c.group))].map((g) => (
@@ -209,7 +214,7 @@ function AutomationEditor({ clipId }: { clipId: string }) {
       {clip.automationPoints.map((pt, i) => (
         <div className="knob-row" key={i}>
           <label>Beat {(pt.tick / 96 + 1).toFixed(2).replace(/\.?0+$/, "")}</label>
-          <input type="range" min={0} max={1} step={0.01} value={pt.value} aria-label={`Point ${i + 1} value`}
+          <input type="range" min={0} max={1} step={clip.automationTarget!.kind === "bpm" ? 0.5 / 380 : 0.01} value={pt.value} aria-label={`Point ${i + 1} value`}
             onChange={(e) => patch({ automationPoints: clip.automationPoints.map((x, j) => (j === i ? { ...x, value: Number(e.target.value) } : x)) })} />
           <span className="val">{automationReadout(project, clip.automationTarget!, pt.value)}</span>
           <button className="mini-btn" aria-label={`Remove point ${i + 1}`} disabled={clip.automationPoints.length < 2}

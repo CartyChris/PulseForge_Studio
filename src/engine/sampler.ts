@@ -7,6 +7,7 @@ import * as Tone from "tone";
 import type { InstrumentInstance, ParamDesc } from "./instruments";
 import { VoiceBank, isOfflineContext, type NoteOpts, type SampleHit } from "./voice";
 import { bufferResolverRef } from "./graph";
+import { StereoPan } from "./stereo-pan";
 
 export { isOfflineContext };
 
@@ -86,7 +87,7 @@ const END_FADE = 0.004;
 
 export class SamplerInstrument implements InstrumentInstance {
   output: Tone.Gain;
-  private panner: Tone.Panner;
+  private panner: StereoPan;
   private bank: VoiceBank;
   private params: SamplerParams;
   /** what plays the key zones' samples: the one this graph was built with (live or a render) */
@@ -99,7 +100,7 @@ export class SamplerInstrument implements InstrumentInstance {
     const p = (this.params = { ...DEFAULT_SAMPLER_PARAMS, ...params });
     const looping = () => p.loop && !p.oneShot;
     this.output = new Tone.Gain(Tone.dbToGain(p.gainDb));
-    this.panner = new Tone.Panner(p.pan);
+    this.panner = new StereoPan(p.pan);
     this.bank = new VoiceBank(Tone.getContext(), {
       voices: () => p.polyphony, mono: () => p.mono, glide: () => (p.pitchTrack ? p.portamento : 0), glideAlways: true, linear: true,
       env: () => p, oneShot: () => p.oneShot,
@@ -165,12 +166,14 @@ export class SamplerInstrument implements InstrumentInstance {
   trigger(time: number, velocity: number, opts?: { pitch?: number; pan?: number }): void {
     const root = this.params.rootNote, pitch = opts?.pitch ?? 0;
     this.forced = root;
-    this.bank.play(root + pitch, (this.buffer?.duration ?? 1) / Math.pow(2, pitch / 12), time, this.loudness(velocity), { pan: opts?.pan });
+    // the sample ends by itself: the voice stays open a little longer, so a very short one is still heard when a busy page hands it over late
+    const spare = this.params.loop && !this.params.oneShot ? 0 : 0.1;
+    this.bank.play(root + pitch, (this.buffer?.duration ?? 1) / Math.pow(2, pitch / 12) + spare, time, this.loudness(velocity), { pan: opts?.pan });
     this.forced = null;
   }
 
   connect(dest: Tone.ToneAudioNode | AudioNode): void { this.output.connect(dest as any); }
-  releaseAll(time?: number): void { this.bank.allOff(time); }
+  releaseAll(time?: number, fade?: number): void { this.bank.allOff(time, fade); }
   bend(semitones: number, time?: number): void { this.bank.bend(semitones, time); }
   mod(amount: number, time?: number): void { this.bank.mod(amount, time); }
 

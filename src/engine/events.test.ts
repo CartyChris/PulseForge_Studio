@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createEmptyProject, newId, MASTER_ID, type Project } from "../../shared/project";
-import { buildEventList } from "./events";
+import { buildEventList, lands, setEvents } from "./events";
 
 function demoProject(): Project {
   const p = createEmptyProject("demo", 120);
@@ -133,5 +133,65 @@ describe("rack channel solo", () => {
     const pat = buildEventList(q, { patternId: "pat1" });
     expect(pat.drums.length).toBeGreaterThan(0);
     expect(pat.notes.length).toBe(0);
+  });
+});
+
+describe("what steps and notes can do", () => {
+  const with1 = (steps: object[], notes: object[], more: object = {}, clip: object = {}): Project => {
+    const p = demoProject();
+    const s = (x: object) => ({ index: 0, velocity: 1, probability: 1, micro: 0, ...x }), n = (x: object, i: number) => ({ id: `n${i}`, pitch: 60, startTick: 0, lengthTicks: 96, velocity: 1, pan: 0, probability: 1, ...x });
+    p.patterns[0] = { ...p.patterns[0]!, steps: { ch_kick: steps.map(s) as never }, notes: { ch_bass: notes.map(n) as never }, ...more };
+    p.clips[0] = { ...p.clips[0]!, ...clip };
+    return p;
+  };
+  it("a roll's hits share one roll of the dice, carry pitch and pan, and don't pile up at the clip's end", () => {
+    const hits = buildEventList(with1([{ index: 15, ratchet: 4, pitch: -3, pan: 0.5, probability: 0.5 }], [], { swing: 1 }, { lengthTicks: 384 })).drums;
+    expect(hits.map((h) => h.tick)).toEqual([372, 378]);
+    expect(new Set(hits.map((h) => h.chance)).size).toBe(1);
+    expect(hits[0]).toMatchObject({ pitch: -3, pan: 0.5, durTicks: 6 });
+  });
+  it("'2 of 4' plays on that pass of a clip; on its own the pattern keeps the condition for the player", () => {
+    const p = with1([{ every: [2, 4] }], [], {}, { lengthTicks: 384 * 8 });
+    expect(buildEventList(p).drums.map((d) => d.tick)).toEqual([384, 384 * 5]);
+    const loop = buildEventList(p, { patternId: "pat1" });
+    expect(loop.endTick).toBe(384); // still one pass long: positions stay inside the pattern
+    expect([0, 1, 2, 3, 4, 5].filter((pass) => lands(loop.drums[0]!, pass))).toEqual([1, 5]);
+  });
+  it("a short row loops its steps and its notes, and parks what lies past its end", () => {
+    const p = with1([{ index: 0 }, { index: 7 }], [{ startTick: 24 }, { startTick: 200 }], { channelLengths: { ch_kick: 6, ch_bass: 6 } }, { lengthTicks: 384 });
+    const ev = buildEventList(p);
+    expect(ev.drums.map((d) => d.tick)).toEqual([0, 144, 288]);
+    expect(ev.notes.map((n) => n.tick)).toEqual([24, 168, 312]);
+  });
+  it("muted notes stay out; a slide moves the notes it starts under and makes no sound", () => {
+    const p = with1([], [{ lengthTicks: 192 }, { pitch: 64, lengthTicks: 192 }, { pitch: 70, startTick: 96, lengthTicks: 48, slide: true }, { pitch: 72, startTick: 96, lengthTicks: 48, slide: true }, { pitch: 50, startTick: 288, lengthTicks: 48, slide: true }, { pitch: 80, muted: true }], {}, { lengthTicks: 384 });
+    const ev = buildEventList(p).notes;
+    expect(ev.map((n) => [n.pitch, n.slides?.map((s) => [s.atTick, s.durTicks, s.pitch])])).toEqual([[60, [[96, 48, 70]]], [64, [[96, 48, 72]]]]);
+  });
+  it("chances fall the same way every time, differently each time round, about as often as they say", () => {
+    const p = with1(Array.from({ length: 16 }, (_, index) => ({ index, probability: 0.3 })), [], {}, { lengthTicks: 384 * 40 });
+    const once = buildEventList(p).drums.filter((d) => lands(d)).map((d) => d.tick);
+    expect(buildEventList(p).drums.filter((d) => lands(d)).map((d) => d.tick)).toEqual(once);
+    expect(buildEventList(p).drums.filter((d) => lands(d, 1)).map((d) => d.tick)).not.toEqual(once);
+    expect(once.length / 640).toBeGreaterThan(0.24);
+    expect(once.length / 640).toBeLessThan(0.36);
+  });
+  it("an audio clip under a tempo change lasts as long as its bars do", () => {
+    const p = with1([], []);
+    p.assets = [{ id: "a", name: "a", durationSec: 60, sampleRate: 44100, channels: 2, source: "import", blobKey: "k", originalBlobKey: null, licenseNote: "", tags: [], favorite: false, bpmEstimate: null, keyEstimate: null, aiMeta: null }];
+    p.clips = [{ ...p.clips[0]!, id: "x", kind: "audio", assetId: "a", patternId: undefined, startTick: 0, lengthTicks: 384 }, { ...p.clips[0]!, id: "y", kind: "automation", patternId: undefined, automationTarget: { kind: "bpm" }, automationPoints: [{ tick: 0, value: (60 - 20) / 380, curve: 0 }] }];
+    expect(buildEventList(p).audio[0]!.durSec).toBeCloseTo(4);
+    expect(buildEventList(p).automation).toEqual([]);
+  });
+  it("a pattern started by hand: every time round is handed out once, however the time is cut up", () => {
+    const p = with1([{ index: 0 }, { index: 15, every: [2, 2] }], []);
+    const clip = { trackId: "t1", patternId: "pat1", startTick: 100, endTick: null as number | null };
+    const ticks = (from: number, to: number, joining = false) => setEvents(p, clip, from, to, joining).drums.map((d) => d.tick);
+    const all = ticks(0, 4000);
+    expect(all.slice(0, 4)).toEqual([100, 484, 484 + 360, 868]);
+    expect([...ticks(0, 500), ...ticks(500, 2300), ...ticks(2300, 4000)]).toEqual(all);
+    expect(ticks(500, 600, true)[0]).toBe(484); // joined part-way: the time round under way too
+    clip.endTick = 484 + 300;
+    expect(ticks(0, 4000)).toEqual([100, 484]);
   });
 });

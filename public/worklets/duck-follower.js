@@ -6,7 +6,7 @@ class PFDuckFollower extends AudioWorkletProcessor {
       { name: "release", defaultValue: 0.12, minValue: 0.005, maxValue: 2, automationRate: "k-rate" },
     ];
   }
-  constructor() { super(); this.env = 0; }
+  constructor() { super(); this.env = 0; this.alive = true; this.port.onmessage = () => { this.alive = false; }; }
   process(inputs, outputs, p) {
     const key = inputs[0], out = outputs[0][0];
     const up = 1 - Math.exp(-1 / (sampleRate * p.attack[0])), down = 1 - Math.exp(-1 / (sampleRate * p.release[0]));
@@ -16,7 +16,7 @@ class PFDuckFollower extends AudioWorkletProcessor {
       this.env += (x - this.env) * (x > this.env ? up : down);
       out[i] = Math.min(1, this.env * 1.6); // a kick peaks near 0.6–0.9: full depth at a normal level
     }
-    return true;
+    return this.alive; // a processor that says true forever is never let go
   }
 }
 registerProcessor("pf-duck", PFDuckFollower);

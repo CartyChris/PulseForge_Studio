@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createEmptyProject, type Channel, type Pattern, type Project, type Step } from "../../shared/project";
 import { parseMidi, writeMidi } from "../midi";
 import { songToMidi } from "./song-midi";
+import { buildEventList, lands } from "../engine/events";
 
 const s = (index: number, more: Partial<Step> = {}): Step => ({ index, velocity: 0.8, probability: 1, micro: 0, ...more });
 function song(steps: Record<string, Step[]>, more: Partial<Pattern> = {}, group?: number): Project {
@@ -53,5 +54,21 @@ describe("MIDI export of what steps can do", () => {
     p.clips = [{ id: "c", trackId: "t", kind: "pattern", patternId: "p", startTick: 384, lengthTicks: 768, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] }];
     expect(songToMidi(p)).toHaveLength(1);
     expect(starts(p)).toEqual([768]);
+  });
+  it("writes the notes playback has: muted ones out, a slide tied over, a chance landing the same", () => {
+    const p = song({});
+    p.channels = [{ id: "syn", name: "Lead", color: "#fff", instrument: { type: "synth", synthId: "pluck", presetId: "pluck", params: {} }, volumeDb: 0, pan: 0, muted: false, soloed: false, mixerChannelId: null }];
+    const n = (id: string, pitch: number, startTick: number, more: object = {}) => ({ id, pitch, startTick, lengthTicks: 96, velocity: 1, pan: 0, probability: 1, ...more });
+    p.patterns[0]!.notes = { syn: [n("a", 60, 0), n("b", 67, 48, { slide: true, lengthTicks: 24 }), n("c", 72, 192, { muted: true }), ...Array.from({ length: 12 }, (_, i) => n(`m${i}`, 80 + i, 288, { probability: 0.5 }))] };
+    const notes = songToMidi(p)[0]!.notes;
+    expect(notes.slice(0, 2).map((x) => [x.pitch, x.startTick, x.lengthTicks])).toEqual([[60, 0, 48], [67, 48, 48]]);
+    expect(notes.some((x) => x.pitch === 72)).toBe(false);
+    expect(notes.slice(2).map((x) => x.pitch)).toEqual(buildEventList(p, { patternId: "p" }).notes.filter((e) => e.pitch >= 80 && lands(e)).map((e) => e.pitch));
+  });
+  it("puts tempo changes in the file, and reads back the tempo it starts with", () => {
+    const track = songToMidi(song({ kick: [s(0)] })), tempo = { bpm: 120, changes: [{ tick: 384, sec: 2, bpm: 60 }] };
+    const file = writeMidi(track, tempo), bytes = [...new Uint8Array(file)];
+    expect(bytes.filter((b, i) => b === 0xff && bytes[i + 1] === 0x51)).toHaveLength(2);
+    expect(parseMidi(file).bpm).toBe(120);
   });
 });

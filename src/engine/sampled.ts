@@ -277,7 +277,7 @@ export function createSampledEngines(fallback: FallbackFactory): SynthEngine[] {
         attack: (midi, time, velocity) => (fallbackInst ? fallbackInst.attack(midi, time, vel(velocity)) : bank.hold(midi, time, vel(velocity))),
         release: (midi, time) => { bank.lift(midi, time); fallbackInst?.release(midi, time); },
         connect: (dest) => { out.connect(dest as any); },
-        releaseAll: (t) => { bank.allOff(t); fallbackInst?.releaseAll(t); },
+        releaseAll: (t, fade) => { bank.allOff(t, fade); fallbackInst?.releaseAll(t, fade); },
         bend: (semis, t) => { bank.bend(semis, t); fallbackInst?.bend(semis, t); },
         mod: (amount, t) => { bank.mod(amount, t); fallbackInst?.mod(amount, t); },
         set: (next) => {

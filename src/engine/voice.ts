@@ -501,8 +501,8 @@ export class VoiceBank {
       if (mine) this.replan(b, Math.max(time, b.start + 0.001));
     }
   }
-  allOff(time?: number): void {
-    for (const b of this.bodies) this.kill(b, time ?? this.now, 0.015);
+  allOff(time?: number, fade = 0.015): void {
+    for (const b of this.bodies) this.kill(b, time ?? this.now, fade);
   }
 
   private begin(n: Held): void {

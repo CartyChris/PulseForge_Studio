@@ -13,7 +13,8 @@
  *  - pagePlayMode:      which play mode a page implies (Song page plays the song)
  */
 import type { Project } from "../../shared/project";
-import { TICKS_PER_STEP, ticksPerBar, ticksToSeconds } from "../../shared/time";
+import { TICKS_PER_STEP, ticksPerBar } from "../../shared/time";
+import { secAt, secBetween, type Tempo } from "../../shared/tempo";
 import { sourceRate, type AudioEvent, type EventList } from "./events";
 
 export type PlayMode = "pattern" | "song";
@@ -62,11 +63,11 @@ export function startTickFor(plan: LoopPlan, tick: number): number {
 
 export interface AudioResume { index: number; offsetSec: number }
 /** Audio clips that started before `atTick` and are still sounding there, with how far in to resume. */
-export function audioInProgress(audio: readonly AudioEvent[], atTick: number, bpm: number): AudioResume[] {
-  const at = ticksToSeconds(atTick, bpm);
+export function audioInProgress(audio: readonly AudioEvent[], atTick: number, tempo: Tempo): AudioResume[] {
+  const at = secAt(tempo, atTick);
   const out: AudioResume[] = [];
   audio.forEach((ev, index) => {
-    const start = ticksToSeconds(ev.tick, bpm);
+    const start = secAt(tempo, ev.tick);
     if (start < at && start + ev.durSec > at) out.push({ index, offsetSec: at - start });
   });
   return out;
@@ -74,17 +75,16 @@ export function audioInProgress(audio: readonly AudioEvent[], atTick: number, bp
 
 /** The events heard between two ticks, moved to start at 0: nothing from past the end, audio clips
  * already sounding at the start picked up part-way in, and automation starting from its last value. */
-export function regionEvents(events: EventList, fromTick: number, toTick: number, bpm: number): EventList {
+export function regionEvents(events: EventList, fromTick: number, toTick: number, tempo: Tempo): EventList {
   const cut = <T extends { tick: number }>(arr: readonly T[]) =>
     arr.filter((e) => e.tick >= fromTick && e.tick < toTick).map((e) => ({ ...e, tick: e.tick - fromTick }));
-  const lenSec = ticksToSeconds(toTick - fromTick, bpm);
-  const started = audioInProgress(events.audio, fromTick, bpm).map(({ index, offsetSec }) => {
+    const started = audioInProgress(events.audio, fromTick, tempo).map(({ index, offsetSec }) => {
     const ev = events.audio[index]!;
     const rate = sourceRate(ev);
     return { ...ev, tick: 0, offsetSec: ev.offsetSec + offsetSec * rate, durSec: ev.durSec - offsetSec, fadeInSec: Math.max(0, ev.fadeInSec - offsetSec) };
   });
   const audio = [...started, ...cut(events.audio)].map((ev) => {
-    const room = lenSec - ticksToSeconds(ev.tick, bpm);
+    const room = secBetween(tempo, fromTick + ev.tick, toTick);
     return ev.durSec > room ? { ...ev, durSec: room, fadeOutSec: 0.005 } : ev;
   });
   const lastBefore = new Map<string, EventList["automation"][number]>();

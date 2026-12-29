@@ -3,7 +3,7 @@
  * encoding in a worker (encode.ts); MIDI export; portable project archives. Files leave through the host adapter.
  */
 import type { Project } from "../../shared/project";
-import { ticksToSeconds } from "../../shared/time";
+import { secBetween, tempoOf } from "../../shared/tempo";
 import type { AudioTags, CoverArt } from "../../shared/audio-tags";
 import type { Dither } from "../../shared/dither";
 import type { Loudness } from "../../shared/loudness";
@@ -81,13 +81,13 @@ export async function exportAudio(project: Project, s: ExportSettings, hooks: Ex
   if (!(to > from)) throw new Error(s.what === "song" || s.what === "stems" ? "Nothing to export yet: put something in the song first" : "Set a loop region on the song's ruler first");
   say("Loading sounds");
   await ensureProjectAssetsLoaded(project);
-  const key = `${project.key} ${project.scale}`, seconds = ticksToSeconds(to - from, project.bpm), region = s.what !== "song" && s.what !== "stems";
+  const tempo = tempoOf(project), key = `${project.key} ${project.scale}`, seconds = secBetween(tempo, from, to), region = s.what !== "song" && s.what !== "stems";
   const tags: AudioTags = { title: s.title || project.name, artist: s.artist, bpm: project.bpm, key, cover: s.cover };
   const range = { sampleRate: s.sampleRate, tailSec: s.tailSec, ...(region ? { fromTick: from, toTick: to } : {}) };
   const beats = ((to - from) / 96) * (project.timeSignature.den / 4);
   const markers = [...project.markers.map((m) => ({ name: m.name, tick: m.tick })), ...project.sections.map((m) => ({ name: m.name, tick: m.startTick }))]
     .filter((m) => m.tick >= from && m.tick < to).sort((a, b) => a.tick - b.tick)
-    .map((m) => ({ name: m.name, sample: Math.round(ticksToSeconds(m.tick - from, project.bpm) * s.sampleRate) }));
+    .map((m) => ({ name: m.name, sample: Math.round(secBetween(tempo, from, m.tick) * s.sampleRate) }));
 
   const files: ExportedFile[] = [], out: ExportSummary[] = [];
   const encode = async (data: Float32Array[], part: string | undefined, where: string, more: Partial<EncodeJob> = {}) => {
@@ -140,7 +140,7 @@ export async function exportAudio(project: Project, s: ExportSettings, hooks: Ex
 export async function exportMidi(project: Project, patternId?: string | null, name = project.name): Promise<string> {
   const tracks = songToMidi(project, patternId);
   if (!tracks.length) throw new Error("Nothing to export yet: add some steps or notes first");
-  await getHost().exportFiles([{ name: `${name}.mid`, mime: "audio/midi", data: writeMidi(tracks, project.bpm, project.timeSignature) }]);
+  await getHost().exportFiles([{ name: `${name}.mid`, mime: "audio/midi", data: writeMidi(tracks, project.clips.some((c) => c.kind === "pattern") ? tempoOf(project) : project.bpm, project.timeSignature) }]);
   return `${name}.mid`;
 }
 

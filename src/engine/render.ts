@@ -1,13 +1,13 @@
 /**
- * Offline rendering — the same graph + scheduling code as live playback, run inside
- * Tone.Offline. Produces Float32 channel data, encoded to WAV by shared/wav.ts.
+ * Offline rendering — the same graph + scheduling code as live playback, run in an
+ * offline context. Produces Float32 channel data, encoded to WAV by shared/wav.ts.
  */
 import * as Tone from "tone";
 import type { Project } from "../../shared/project";
-import { PPQ, ticksToSeconds } from "../../shared/time";
-import { buildEventList, type EventList } from "./events";
-import { mulberry32 } from "./dsp";
-import { buildGraph, scheduleEvents, bufferResolverRef, type BufferResolver } from "./graph";
+import { bpmAt, secBetween, tempoFrom, tempoOf } from "../../shared/tempo";
+import { buildEventList, type EventList, type Maybe } from "./events";
+import { buildGraph, bufferResolverRef, soundsIn, type BufferResolver } from "./graph";
+import { playThrough } from "./scheduler";
 import { regionEvents } from "./playback-plan";
 import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
@@ -15,7 +15,6 @@ import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
 import { loadOtt, usesOtt } from "./fx/ott";
 import { measureLatency } from "./fx/latency";
-import { syncEffects } from "./fx/slot";
 import { loadForge, usesForge } from "./forge";
 
 export interface RenderOptions {
@@ -31,20 +30,16 @@ export interface RenderOptions {
   onlySources?: Set<string> | null;
 }
 
-/** Roll the dice for "maybe" hits once, then pick a stem's parts: the mix and every stem agree on which hits land. */
+/** A stem's part of the song. Channels left out that share a choke group with one that plays stay as silent hits: they still cut it. */
 export function eventsToRender(project: Project, only?: Set<string> | null): EventList {
   const all = buildEventList(project);
-  const rng = mulberry32(987654);
-  const lands = (e: { probability: number }) => e.probability >= 1 || rng() <= e.probability;
-  const sure = <T extends { probability: number; channelId: string }>(list: T[]): T[] =>
-    list.filter(lands).filter((e) => !only || only.has(e.channelId)).map((e) => (e.probability >= 1 ? e : { ...e, probability: 1 }));
+  if (!only) return all;
+  const cutting = new Set(project.channels.filter((c) => only.has(c.id) && c.chokeGroup).map((c) => c.chokeGroup));
+  const cuts = new Set(project.channels.filter((c) => !only.has(c.id) && c.chokeGroup && cutting.has(c.chokeGroup)).map((c) => c.id));
+  const part = <T extends Maybe & { channelId: string }>(list: T[]): T[] =>
+    list.flatMap((e) => (only.has(e.channelId) ? [e] : cuts.has(e.channelId) ? [{ ...e, silent: true }] : []));
   const trackOf = new Map(project.clips.map((c) => [c.id, c.trackId]));
-  return {
-    ...all,
-    drums: sure(all.drums),
-    notes: sure(all.notes),
-    audio: only ? all.audio.filter((e) => only.has(trackOf.get(e.clipId) ?? "")) : all.audio,
-  };
+  return { ...all, drums: part(all.drums), notes: part(all.notes), audio: all.audio.filter((e) => only.has(trackOf.get(e.clipId) ?? "")) };
 }
 
 export interface RenderResult {
@@ -64,10 +59,12 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
   cancelFlags.set(renderId, false);
   const sampleRate = opts.sampleRate ?? 44100;
   const tail = opts.tailSec ?? 2;
-  const events = eventsToRender(project, opts.onlySources);
+  const whole = eventsToRender(project, opts.onlySources);
   const from = opts.fromTick ?? 0;
-  const to = opts.toTick ?? events.endTick;
-  const durationSec = Math.max(0.5, ticksToSeconds(Math.max(1, to - from), project.bpm) + tail);
+  const to = opts.toTick ?? whole.endTick;
+  const tempo = tempoOf(project);
+  const durationSec = Math.max(0.5, secBetween(tempo, from, Math.max(from + 1, to)) + tail);
+  const events = from > 0 || opts.toTick !== undefined ? regionEvents(whole, from, to, tempo) : whole;
 
   // stem isolation: solo requested channels in a project copy
   let renderedProject = project;
@@ -88,30 +85,43 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
   // every export / region render goes through here: sampled sets must be decoded BEFORE the offline
   // graph is built, or those notes would be silent in the file
   await ensureSampledInstrumentsLoaded(renderedProject);
-  await prepareWarps(events, resolveBuffer);
-  await measureLatency(sampleRate);
-  const ducks = renderedProject.mixer.channels.some((c) => c.sidechainFromId && c.sidechainAttack !== undefined);
+  const warps = prepareWarps(events, resolveBuffer);
+  await Promise.all([warps.ready, measureLatency(sampleRate)]);
 
-  const buffer = await Tone.Offline(
-    async () => {
-      const transport = Tone.getTransport();
-      transport.PPQ = PPQ;
-      transport.bpm.value = renderedProject.bpm;
-      transport.timeSignature = [renderedProject.timeSignature.num, renderedProject.timeSignature.den];
-      bufferResolverRef.current = resolveBuffer;
-      if (ducks) await loadDuckFollower();
-      if (usesOtt(renderedProject)) await loadOtt();
-      if (usesForge(renderedProject)) await loadForge();
-      const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
-      const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
-      scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });
-      syncEffects(graph.mixer, renderedProject, from, 0);
-      transport.start(0);
-    },
-    durationSec,
-    2,
-    sampleRate,
-  );
+  // The browser's own offline context, not Tone's wrapper around it, and no transport to tick through the song:
+  // the events already know their times. That is a good part of what a render used to take.
+  const raw = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+  const context = new Tone.OfflineContext(raw as never);
+  /** the render's context is the current one only while something is built, never across a wait: the studio may be playing */
+  const here = <T>(fn: () => T): T => {
+    const live = Tone.getContext(), resolver = bufferResolverRef.current;
+    Tone.setContext(context);
+    bufferResolverRef.current = resolveBuffer;
+    try { return fn(); } finally { Tone.setContext(live); bufferResolverRef.current = resolver; }
+  };
+  let buffer: AudioBuffer;
+  try {
+    await here(() => Promise.all([
+      renderedProject.mixer.channels.some((c) => c.sidechainFromId && c.sidechainAttack !== undefined) && loadDuckFollower(),
+      usesOtt(renderedProject) && loadOtt(),
+      usesForge(renderedProject) && loadForge(),
+    ]));
+    if (cancelFlags.get(renderId)) return null;
+    const play = here(() => {
+      Tone.getTransport().bpm.value = bpmAt(tempo, from);
+      const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false, soundsIn(renderedProject, events));
+      return playThrough(events, graph, resolveBuffer, { project: () => renderedProject, tempo: tempoFrom(tempo, from) }, from);
+    });
+    while (!here(() => play(25))) { // a breath now and then: the page keeps drawing, and a cancel gets through
+      await new Promise((r) => setTimeout(r));
+      if (cancelFlags.get(renderId)) return null;
+    }
+    // effects that need a worklet of Tone's (bit crusher) are built once it has loaded
+    await (context as unknown as { workletsAreReady(): Promise<void> }).workletsAreReady();
+    buffer = await raw.startRendering();
+  } finally {
+    warps.release();
+  }
 
   if (cancelFlags.get(renderId)) return null;
 
