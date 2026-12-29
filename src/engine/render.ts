@@ -13,6 +13,7 @@ import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
+import { loadForge, usesForge } from "./forge";
 
 export interface RenderOptions {
   sampleRate?: number;
@@ -95,6 +96,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       transport.timeSignature = [renderedProject.timeSignature.num, renderedProject.timeSignature.den];
       bufferResolverRef.current = resolveBuffer;
       if (ducks) await loadDuckFollower();
+      if (usesForge(renderedProject)) await loadForge();
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
       const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
       scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });

@@ -5,6 +5,8 @@
 import * as Tone from "tone";
 import { midiToName } from "../../shared/time";
 import { createSampledEngines, SAMPLE_MANIFEST, SAMPLED_ENGINE_PREFIX, sampledEngineId } from "./sampled";
+import { forgeEngine } from "./forge";
+import { FORGE_PRESETS } from "./forge/presets";
 
 export interface InstrumentInstance {
   triggerAttackRelease(midi: number, durSec: number, time: number, velocity: number): void;
@@ -647,6 +649,8 @@ SYNTH_ENGINES.push(
   }),
 );
 
+SYNTH_ENGINES.push(forgeEngine((presetId) => { const p = getPreset(presetId); return createInstrument(p.engineId, p.params); }));
+
 export function getEngine(id: string): SynthEngine {
   return SYNTH_ENGINES.find((e) => e.id === id) ?? SYNTH_ENGINES[0]!;
 }
@@ -787,6 +791,7 @@ export const INSTRUMENT_PRESETS: InstrumentPreset[] = [
   { id: "strings-ensemble-soft", name: "Strings Ensemble Soft Swell", category: "Strings", engineId: "sampled-strings-ensemble", params: { attack: 0.35, release: 1.4, brightness: 6500, velocity: 0.5 } },
   { id: "brass-section-swell", name: "Brass Section Swell", category: "Brass", engineId: "sampled-brass-section", params: { attack: 0.18, release: 0.9, brightness: 9000 } },
   { id: "harp-soft", name: "Harp Soft", category: "Strings", engineId: "sampled-harp", params: { brightness: 5000, velocity: 0.6, release: 2 } },
+  ...FORGE_PRESETS,
 ];
 
 export function getPreset(presetId: string): InstrumentPreset {
