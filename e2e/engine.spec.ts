@@ -238,13 +238,19 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
     p1.bpm = 240;
     await live.open(p1, "pattern");
     await eng.play(0);
-    out.levels = [];
-    out.maxTick = 0;
-    for (let pass = 0; pass < 8; pass++) {
-      while (eng.loopPass < pass) await wait(4);
-      await live.until(160); out.levels.push(live.level(0.05));
-      await live.until(330); out.levels.push(live.level(0.05)); out.maxTick = Math.max(out.maxTick, eng.positionTicks);
+    // listen all the time and go by the audio clock, so a stalled test machine can't put a reading in the wrong place
+    out.loud = { right: 0, wrong: 0 }; out.quiet = { right: 0, wrong: 0 }; out.maxTick = 0; out.wrongAt = [];
+    for (let sec = 0; sec < 8; ) {
+      await wait(15);
+      sec = eng.audioTime - eng.startedAt.time;
+      out.maxTick = Math.max(out.maxTick, eng.positionTicks);
+      const level = live.level(0.01), at = sec - 0.005, half = (at % 1) * 2;
+      if (at < 0.1 || half % 1 < 0.12 || half % 1 > 0.9) continue; // too near a change
+      const due = Math.floor(at) % 2 === 1 && half < 1, ok = due ? level > -30 : level < -60;
+      out[due ? "loud" : "quiet"][ok ? "right" : "wrong"]++;
+      if (!ok) out.wrongAt.push(+at.toFixed(2));
     }
+    out.passes = eng.loopPass;
     eng.stop();
     // song mode, from the middle of a clip: its click at 1 s must come one step before the drum hit written there
     const p2 = withAudio(song({ channels: [sampler("c", "down", {}, { volumeDb: -3 })], steps: { c: [step(9)] } }), "late", null, 3);
@@ -285,10 +291,8 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
   });
   report(FILE, "live", r);
   expect(r.oneInit).toBe(true);
-  const early = r.levels.filter((_: number, i: number) => i % 2 === 0), late = r.levels.filter((_: number, i: number) => i % 2 === 1);
-  for (const quiet of [...late, ...early.filter((_: number, pass: number) => pass % 2 === 0)]) expect(quiet, `${r.levels}`).toBeLessThan(-60);
-  // on its own passes it is heard; a stall of the test machine may make one look late
-  expect(early.filter((v: number, pass: number) => pass % 2 === 1 && v > -30).length, `${r.levels}`).toBeGreaterThanOrEqual(3);
+  for (const part of [r.loud, r.quiet]) { expect(part.right, JSON.stringify(r)).toBeGreaterThan(15); expect(part.wrong, JSON.stringify(r)).toBeLessThan(part.right * 0.15); }
+  expect(r.passes).toBeGreaterThanOrEqual(7);
   expect(r.maxTick).toBeLessThan(384);
   expect(Math.abs(r.gapMs - 126), JSON.stringify(r.peaks)).toBeLessThan(1); // a step is 125 ms, and the sampler takes 1 ms to open
   expect(r.held).toBeGreaterThan(-30);
