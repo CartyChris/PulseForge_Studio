@@ -37,7 +37,7 @@ export class LivePlayer {
     if (!inst) return this.hit(channelId, velocity, midi);
     this.noteOff(channelId, midi);
     try {
-      if (inst.attack && inst.release) {
+      if (typeof inst.attack === "function" && typeof inst.release === "function") {
         inst.attack(midi, t, velocity);
         const on = this.held.get(channelId) ?? new Set();
         this.held.set(channelId, on.add(midi));

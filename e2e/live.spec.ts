@@ -17,7 +17,7 @@ async function setUp(page: Page, tab: string): Promise<void> {
     w.part = () => { const p = w.__pulseforge.useStudio.getState().project.patterns[0]; return { notes: (p.notes.syn ?? []).map((n: any) => ({ ...n })).sort((a: any, b: any) => a.startTick - b.startTick || a.pitch - b.pitch), steps: p.steps }; };
   });
   await openStudio(page);
-  await page.click(".topbar .logo");
+  await page.keyboard.press("Shift"); // wakes the audio engine, presses nothing
   await page.evaluate(async () => {
     const pf = (window as any).__pulseforge, st = pf.useStudio.getState(), p = st.project;
     await pf.engine.init();

@@ -109,8 +109,9 @@ function startNote(channelId: string, pitch: number, velocity: number, late: num
   if (heldOn && heldOn !== channelId) releaseEverything();
   heldOn = channelId;
   if (held.press(pitch)) endNote(pitch, late);
+  const at = { startSec: engine.audioTime - late, tick: patternTick(late) }; // before starting the sound, which takes a moment
   engine.noteOn(channelId, pitch, velocity);
-  open.set(pitch, { channelId, drum: false, pitch, velocity, startSec: engine.audioTime - late, endSec: 0, tick: patternTick(late) });
+  open.set(pitch, { channelId, drum: false, pitch, velocity, endSec: 0, ...at });
   set({ sounding: held.sounding });
   if (stepping()) enterStep(channelId, pitch, velocity);
 }
