@@ -180,6 +180,25 @@ test("no note hangs: two controllers on one key, the pedal and stop, another son
   }
 });
 
+test("the gate lets sound on one side through at full level, and shuts on quiet", async ({ page }) => {
+  await openStudio(page);
+  const r = await page.evaluate(async () => {
+    const { Tone, EFFECT_DEFS } = (window as any).__pulseforge;
+    const through = async (amp: number, side: number) => {
+      const out = await Tone.Offline(() => {
+        const gate = EFFECT_DEFS.gate.create({ threshold: -40, smoothing: 0.05 }), osc = new Tone.Oscillator(440, "sine"), level = new Tone.Gain(amp), sides = new Tone.Merge(2);
+        osc.connect(level); level.connect(sides, 0, side); sides.connect(gate.input); gate.output.toDestination(); osc.start(0);
+      }, 1, 2, 44100);
+      return Math.max(...out.getChannelData(side).slice(22050).map(Math.abs)) / amp;
+    };
+    return { left: await through(0.4, 0), right: await through(0.4, 1), quiet: await through(0.002, 0) };
+  });
+  report(FILE, "gate", r);
+  expect(r.left).toBeCloseTo(1, 1);
+  expect(r.right).toBeCloseTo(1, 1);
+  expect(r.quiet).toBeLessThan(0.01);
+});
+
 /** live audio nodes, after the garbage is gone */
 async function nodes(page: Page): Promise<number> {
   const cdp = await page.context().newCDPSession(page);
