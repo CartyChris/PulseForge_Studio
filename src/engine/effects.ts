@@ -5,6 +5,7 @@
 import * as Tone from "tone";
 import type { EffectType } from "../../shared/project";
 import type { ParamDesc } from "./instruments";
+import { FX_DEFS } from "./fx/defs";
 
 export interface EffectNode {
   input: Tone.ToneAudioNode;
@@ -460,6 +461,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       return simple(n, { shift: (x, v) => (x.frequency.value = v), wet: (x, v) => (x.wet.value = v) });
     },
   },
+  ...FX_DEFS,
 };
 
 export function createEffect(type: EffectType, params: Record<string, number>): EffectNode {
