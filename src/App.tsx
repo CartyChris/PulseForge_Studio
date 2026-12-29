@@ -248,13 +248,14 @@ export function App() {
     return () => { document.removeEventListener("visibilitychange", flush); window.removeEventListener("pagehide", hide); window.removeEventListener("beforeunload", warn); };
   }, []);
 
-  // audio context needs a user gesture — arm on first interaction
+  // audio context needs a user gesture — arm on first interaction. On a phone Safari counts the finger lifting, not
+  // landing, so keep asking until it runs: someone who only taps drum pads never does anything else.
   useEffect(() => {
     if (started) return;
     const arm = async () => { await engine.init(); setStarted(true); };
-    window.addEventListener("pointerdown", arm, { once: true });
-    window.addEventListener("keydown", arm, { once: true });
-    return () => { window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); };
+    const gestures = ["pointerdown", "pointerup", "click", "keydown"];
+    for (const g of gestures) window.addEventListener(g, arm);
+    return () => { for (const g of gestures) window.removeEventListener(g, arm); };
   }, [started]);
 
   // The play mode follows the page at every level, so Play does what the page suggests: the Song

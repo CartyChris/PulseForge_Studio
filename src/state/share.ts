@@ -1,6 +1,7 @@
 /** "Share as link", and what happens when someone opens such a link. The song lives in the address; nothing is uploaded. */
 import { create } from "zustand";
 import { decodeSong, encodeSong, type SharedSong } from "../../shared/share-codec";
+import { oldMarks } from "../../shared/old-sound";
 import type { AudioAsset, Project } from "../../shared/project";
 import { isClaudeArtifactHost } from "../ai/claude-host";
 import { factorySampleAsset } from "../audio/assets";
@@ -50,13 +51,13 @@ export function tame(p: Project): Project {
   const inRange = (params: Record<string, number>, descs: ParamDesc[]) => { const defs = new Map(descs.map((d) => [d.key, d])); return Object.fromEntries(Object.entries(params).flatMap(([k, v]) => { const d = defs.get(k); return d ? [[k, Math.min(d.max, Math.max(d.min, v))]] : []; })); };
   return {
     ...p,
-    channels: p.channels.map((c) => (c.instrument.type === "synth" ? { ...c, instrument: { ...c.instrument, params: inRange(c.instrument.params, getEngine(c.instrument.synthId).params) } } : c)),
+    channels: p.channels.map((c) => (c.instrument.type === "synth" ? { ...c, instrument: { ...c.instrument, params: { ...inRange(c.instrument.params, getEngine(c.instrument.synthId).params), ...oldMarks(c.instrument.params) } } } : c)),
     clips: p.clips.map((c) => (c.automationPoints.length ? { ...c, automationPoints: c.automationPoints.map((a) => ({ ...a, value: Math.min(1, Math.max(0, a.value)) })) } : c)),
     mixer: { channels: withoutLoops(p.mixer.channels).map((c) => ({
       ...c,
       effects: c.effects.map((e) => {
         const def = EFFECT_DEFS[e.type] as EffectDef | undefined;
-        return { ...e, params: def ? inRange(e.params, def.params) : {} };
+        return { ...e, params: def ? { ...inRange(e.params, def.params), ...oldMarks(e.params) } : {} };
       }),
     })) },
   };

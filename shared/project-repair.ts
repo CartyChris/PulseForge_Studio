@@ -20,7 +20,7 @@ export function repairProject(raw: unknown): { project: Project; repaired: boole
   for (const k of ["createdAt", "modifiedAt"]) if (typeof song[k] !== "string") song[k] = new Date(0).toISOString();
   for (let round = 0; round < 12; round++) {
     const res = ProjectSchema.safeParse(song);
-    if (res.success) return { project: res.data, repaired: true };
+    if (res.success) return { project: migrateProject(res.data), repaired: true }; // an old song keeps its old sound, damaged or not
     /** the list entries that have to go: the nearest one around each thing that can't be put right */
     const out = new Map<string, Path>();
     for (const { path, code, type, origin, expected, minimum, maximum } of res.error.issues as unknown as Issue[]) {
