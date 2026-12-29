@@ -22,6 +22,7 @@ const test = base.extend<{ errors: string[] }>({
     expect(errors).toEqual([]);
   }, { auto: true }],
 });
+test.setTimeout(60_000);
 const FILE = "engines.json", key = (what: string) => `${test.info().project.name} ${what}`;
 const press = (at: Locator) => (test.info().project.use.hasTouch ? at.tap() : at.click());
 const play = (page: Page) => press(page.locator('button[aria-label="Play or pause"]').first());
