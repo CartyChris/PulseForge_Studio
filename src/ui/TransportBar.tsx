@@ -10,6 +10,8 @@ import { ShowAt, LevelSwitch, AiSwitch } from "./shell/Level";
 import { LcdSpectrum, LcdBeats } from "./viz/LiveVisuals";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
+import { EngineInfo } from "./master/Performance";
+import { MonitorChip } from "./master/MonitorChip";
 
 const SQUEEZE_STEPS = 12;
 
@@ -54,11 +56,6 @@ function MasterMeter() {
       <div className="fill" style={{ width: `${meterPct}%` }} />
     </div>
   );
-}
-
-function EngineInfo() {
-  const status = useEngineStatus();
-  return <span className="mono engine-info">{status.running ? `${(status.sampleRate / 1000).toFixed(1)}k · ${status.outputLatencyMs}ms` : "engine idle"}</span>;
 }
 
 export function TransportBar() {
@@ -239,6 +236,7 @@ export function TransportBar() {
       <LevelSwitch compact />
       <button className="tbtn" title="Save (⌘S)" aria-label="Save" onClick={() => save(true)}><Icon name="save" size={15} /></button>
       <SettingsButton />
+      <MonitorChip />
     </div>
   );
 }

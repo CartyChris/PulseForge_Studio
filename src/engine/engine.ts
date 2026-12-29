@@ -13,6 +13,9 @@ import { SamplerInstrument } from "./sampler";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
 import { setAudioSession } from "./audio-session";
+import { applyLatency } from "./latency";
+import { masterMeter } from "./master-meter";
+import { monitor } from "./monitor";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
 export interface EngineStatus {
@@ -66,12 +69,12 @@ class AudioEngine {
   async init(): Promise<void> {
     if (this._initialized) return;
     setAudioSession("playback");
+    applyLatency();
     await Tone.start();
     const transport = Tone.getTransport();
     transport.PPQ = PPQ;
-    Tone.getContext().lookAhead = 0.05;
     this.masterTap = new Tone.Gain(1);
-    this.masterTap.connect(Tone.getDestination() as any);
+    monitor.connect(this.masterTap); // → speakers, by way of the A/B switch and listening checks
     // AudioWorklet master meter (peak/RMS/clip) — real-time analysis off the UI thread.
     // Must go through Tone's context API: its rawContext is a standardized-audio-context
     // wrapper that the native AudioWorkletNode constructor rejects.
@@ -94,6 +97,7 @@ class AudioEngine {
       console.warn("[pulseforge] master meter worklet unavailable:", err);
       this.meterNode = null; // meter worklet is enhancement-only
     }
+    await masterMeter.attach(this.masterTap);
     await loadDuckFollower();
     this._initialized = true;
     // a call, the lock screen or another app can stop the sound while "playing" stays on: bring it
@@ -247,7 +251,7 @@ class AudioEngine {
     this.eventSig = this.currentEventSig();
     if (this.project.metronome && this.masterTap) {
       const bars = Math.max(8, Math.ceil(events.endTick / ticksPerBar(this.project.timeSignature)) + 4);
-      this.metronomeIds = scheduleMetronome(this.project, this.masterTap, bars);
+      this.metronomeIds = scheduleMetronome(this.project, (monitor.clicks ?? this.masterTap) as Tone.ToneAudioNode, bars);
     }
     // song mode with no loop region: finish at the end of the arrangement instead of running on in silence
     if (this.plan.stopAtTick !== null) {

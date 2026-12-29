@@ -18,6 +18,10 @@ import { applyPulseTune } from "./ui/PulseTune";
 import { EFFECT_DEFS } from "./engine/effects";
 import { INSTRUMENT_PRESETS } from "./engine/instruments";
 import { DRUM_KITS } from "./engine/kits";
+import { masterMeter, LoudnessMeter } from "./engine/master-meter";
+import { monitor, useMonitor } from "./engine/monitor";
+import { useReference, chooseReference, referencePosition } from "./engine/reference";
+import { drawStats } from "./ui/master/draw";
 import * as notetools from "../shared/notetools";
 import * as patterntools from "../shared/patterntools";
 
@@ -35,6 +39,7 @@ import * as patterntools from "../shared/patterntools";
   applyPulseTune,
   EFFECT_DEFS, INSTRUMENT_PRESETS, DRUM_KITS,
   notetools, patterntools,
+  master: { masterMeter, LoudnessMeter, monitor, useMonitor, useReference, chooseReference, referencePosition, drawStats },
   parseWavHeader, decodeWavSamples, peakLevel,
   saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES,
 };

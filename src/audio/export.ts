@@ -11,6 +11,7 @@ import { getHost } from "../host/adapter";
 import { writeMidi } from "../midi";
 import { planStems } from "./stems";
 import { songToMidi } from "./song-midi";
+import { withoutReference } from "../engine/reference-data";
 import { exportPortableProject } from "../storage/projects";
 import type { BitDepth } from "../../shared/wav";
 import { encodeWav, foldTail, peakLevel } from "../../shared/wav";
@@ -89,7 +90,7 @@ export async function exportMidi(project: Project, patternId?: string | null): P
 }
 
 export async function exportPortable(project: Project): Promise<void> {
-  const blob = await exportPortableProject(project);
+  const blob = await exportPortableProject(withoutReference(project));
   await getHost().exportFiles([{ name: `${project.name}.pfproj`, mime: "application/zip", data: blob }]);
 }
 

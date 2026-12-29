@@ -82,7 +82,7 @@ export function Onboarding() {
 }
 
 const SHORTCUTS: Array<[string, string]> = [
-  ["Space", "Play / Pause"], ["Esc", "Cancel / close"], ["⌘Z / ⌘⇧Z", "Undo / Redo"], ["⌘S / ⌘⇧S", "Save / Save As"],
+  ["Space", "Play / Pause"], ["X", "Your song / reference track"], ["Esc", "Cancel / close"], ["⌘Z / ⌘⇧Z", "Undo / Redo"], ["⌘S / ⌘⇧S", "Save / Save As"],
   ["⌘K", "Command palette (search every action)"], ["⌥1 … ⌥9", "Jump to section"], ["1 … 8", "Play drum pads (Beat page)"],
   ["R", "Record"], ["M", "Metronome"], ["⌘A", "Select all"], ["⌘D", "Duplicate"], ["⌘C / ⌘V", "Copy, paste at the playhead"], ["Delete", "Delete selection"],
   ["P / B", "Pencil / Select tool"], ["S", "Split (Song)"], ["+ / −", "Zoom"], ["← → ↑ ↓", "Nudge / transpose"], ["⇧↑ / ⇧↓", "Octave (Melody)"],
