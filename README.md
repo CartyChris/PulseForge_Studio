@@ -22,10 +22,19 @@ Or ignore the robots entirely and build every hit yourself. Either way, everythi
 
 | | |
 |---|---|
-| <img src="docs/screenshots/02-beat.jpg" alt="Beat page: MPC-style pads and a colour-coded step sequencer"> | **🥁 Beat:** MPC-style pads (keys 1–8), live **Rec** with **Note Repeat**, a step sequencer lit in each instrument's colour, and a **68-groove library** (boom bap, Dilla swing, drill, Memphis, dembow, amapiano and more). **🎲 Beat Brain** rolls a brand-new beat in 8 styles (160 takes, keeps the best groove, in Rust/WebAssembly). 25 drum kits, one-click genre grooves, swing, humanize, Euclidean rhythms. |
+| <img src="docs/screenshots/02-beat.jpg" alt="Beat page: MPC-style pads and a colour-coded step sequencer"> | **🥁 Beat:** MPC-style pads (keys 1–8), live **Rec** with **Note Repeat**, a step sequencer lit in each instrument's colour, and a **68-groove library** (boom bap, Dilla swing, drill, Memphis, dembow, amapiano and more). Every step can **roll** (up to 8 hits), change **pitch** and **pan**, or play only **some of the time round**; draw any of it in the graph under the grid. Rows can have **their own length**, and an open hat is **cut** by the closed one. **🎲 Beat Brain** rolls a brand-new beat in 8 styles (160 takes, keeps the best groove, in Rust/WebAssembly). 29 drum kits, one-click genre grooves, swing, humanize, Euclidean rhythms. |
 | **🔪 Sample · chopped & screwed:** import anything (or make a royalty-free starter loop), then **Screw it**, chop, stutter, backspin, tape-stop, slowed + reverb. Give it an **SP-1200 / MPC60 / SP-404 / cassette** character, **fit it to your tempo and key**, and **chop it to 8 or 16 pads** with flips. | <img src="docs/screenshots/08-sample.jpg" alt="Sample page: chop & screw tools above a waveform"> |
-| <img src="docs/screenshots/03-song.jpg" alt="Song page: arrangement with sections"> | **🎼 Melody & Song:** a piano roll with **48 chord progressions** spelled in your key, 118 instrument presets (real sampled piano and orchestra, FM, supersaws, 808s), and an arrangement view with **song blueprints** that grow one loop into intro → verse → hook → outro. **🎲 Melody / Bassline** write a motif-and-answer line in your key. Drag across the Song ruler to loop any bars, click a section to loop it, press **L** to turn the loop off and hear past it. |
-| **🎚️ Mix:** Quick-Mix sliders for beginners, a full mixer for everyone else. 26 effects, sends, buses, sidechain ducking, a mastering chain and a measured **Auto-mix**. Export WAV, stems or MIDI. | <img src="docs/screenshots/04-mix.jpg" alt="Mixer with channel strips and LED meters"> |
+| <img src="docs/screenshots/03-song.jpg" alt="Song page: arrangement with sections"> | **🎼 Melody & Song:** a piano roll with paint, knife, mute and **slide** tools, **Stay in key**, and **48 chord progressions** spelled in your key; 189 instrument presets (**Forge**, a wavetable synth of the studio's own with 71 of them, real sampled piano and orchestra, FM, supersaws, 808s); and an arrangement view with **song blueprints** that grow one loop into intro → verse → hook → outro. **🎲 Melody / Bassline** write a motif-and-answer line in your key. Drag across the Song ruler to loop any bars, click a section to loop it, press **L** to turn the loop off and hear past it. |
+| **🎚️ Mix:** Quick-Mix sliders for beginners, a full mixer for everyone else. 31 effects (an EQ you draw, OTT, a volume shaper, mid/side, a clipper), tempo-synced delays, sends, buses, sidechain ducking, and a **Master panel** with real loudness meters, a reference track and a **Mix check** in plain words. Export WAV, FLAC, MP3, stems or MIDI at the loudness you pick. | <img src="docs/screenshots/04-mix.jpg" alt="Mixer with channel strips and LED meters"> |
+
+### 🎹 Play it, don't just click it
+
+- **MIDI keyboards, pads and knobs** (Chrome, Edge, Firefox and the Mac app): play any sound, record into
+  **Melody**, enter notes step by step, and tie knobs to mixer faders and instrument sliders.
+- **Typing keyboard** in every browser: press **N**, then A W S E D… are the keys.
+- **Capture:** played something good without recording? It turns into notes afterwards.
+- **Forge**, on the Instrument page: 24 waves to drag and morph, two filters, three envelopes, three LFOs, 12 links
+  you make by dragging, four macros, and **Surprise me**.
 
 ### 🌈 A visualizer that actually listens to *your* song
 
@@ -69,7 +78,13 @@ Five themes, any accent colour, glass or solid surfaces, reduced motion.
   Check it any time in **Settings → Your data**.
 - **Export everything:** **Back up everything** downloads every project and its audio as one `.pfbackup` file
   that restores in any browser or the Mac app (and never overwrites newer work). Single projects export as
-  `.pfproj`; songs as **WAV**, **stems** or **MIDI**.
+  `.pfproj`; songs as **WAV**, **FLAC**, **MP3**, **stems** or **MIDI**.
+- **Version history:** every song keeps its earlier states by itself (all of the last hour, then one an hour for
+  a day, one a day for a month). Name or star one and it stays. Restoring keeps what you had, too.
+- **A backup a day** into a folder you pick once, in Chrome, Edge and the Mac app.
+- **Share a song as a link:** the notes, sounds and mix are inside the link itself, so nothing is uploaded. Whoever
+  opens it can listen first, then gets a copy of their own. Your own recordings and samples can't travel in a link;
+  send a `.pfproj` for those.
 - **Install it:** in Chrome or Edge, use *Install PulseForge Studio* from the browser menu to get it in its own window.
 - **Bring your own key:** on the hosted site, any API keys you add stay in your browser and travel only with your own requests.
 
@@ -158,7 +173,8 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 3. Not quite right? Type *"faster"*, *"darker"*, *"more swing"*, *"no melody"* or *"another version"*.
 4. Open **Beat** to tap pads (keys 1–8) and edit the drum steps, **Melody** for the piano roll,
    **Song** for the arrangement, **Mix** for levels.
-5. **Project ▾ → Export…** renders a WAV (16/24/32-bit, 44.1–96 kHz, optional stems).
+5. **Project ▾ → Export…** renders WAV or FLAC (16 or 24-bit, WAV also 32-bit float, 44.1–96 kHz) and MP3 (up to
+   320 kbps), at a loudness target: Streaming -14, Apple Music -16, Beat store -11, Club -9 LUFS, your own, or as mixed.
 
 ## Commands
 
@@ -171,18 +187,18 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 | `npm run desktop:dev` | Run the Electron shell against a fresh build, unpackaged |
 | `npm run lint` | ESLint over the sources |
 | `npm run typecheck` | Strict TypeScript on frontend + backend |
-| `npm run test` | Vitest unit + integration suites (343 tests) |
-| `npm run test:e2e` | Playwright end-to-end suite (real audio engine) |
+| `npm run test` | Vitest unit + integration suites (@@UNIT@@ tests) |
+| `npm run test:e2e` | Playwright end-to-end suite (@@E2E@@ tests in a real browser, with the sound measured) |
 | `npm run verify` | lint + typecheck + test + build + e2e, in order |
 
 ## What's inside
 
-- **Drums**: 22 kits (808, 909, boom bap, trap, drill, house, techno, afrobeats, reggaeton, phonk,
+- **Drums**: 29 kits (808, 909, boom bap, trap, drill, house, techno, afrobeats, reggaeton, phonk,
   jersey club, drum & bass, dancehall, lo-fi, R&B, pop, 80s, dubstep, world percussion…), each with
   30 roles: kicks, snares, claps, snaps, hats, percussion, congas, bongos, clave, cowbell, vox "hey",
-  risers and reverse cymbals. Plus 76 factory one-shots (FX, stabs, orchestra hits, vinyl textures).
-- **Instruments**: 118 presets over 31 engines: subtractive/FM/supersaw/organ/string/brass synths, 808
-  and sub basses, plus real sampled grand piano (Salamander, CC BY 3.0) and orchestra (VSCO 2 CE,
+  risers and reverse cymbals. Plus 100 factory one-shots (FX, stabs, orchestra hits, vinyl textures).
+- **Instruments**: 189 presets over 32 engines: **Forge** (wavetables, 71 sounds), subtractive/FM/supersaw/organ/string/brass
+  synths, 808 and sub basses, plus real sampled grand piano (Salamander, CC BY 3.0) and orchestra (VSCO 2 CE,
   CC0): strings, pizzicato, harp, woodwinds, brass, mallets, guitars.
 - **AI Producer**: one sentence → planned, composed, arranged, mixed track; revisions in plain
   English; optional AI producer review with safe, undoable mixer fixes. Uses the first AI that
@@ -210,8 +226,15 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
   (1/4 to 1/32, triplets); chop pads appear next to the drum pads.
 - **Free sampling resources**: curated legal sources (Freesound, Philharmonia Orchestra, Wikimedia Commons,
   ccMixter, Openverse, VSCO 2…) with each site's terms, plus a plain-English "sampling legally" guide.
-- **Mixer**: 26 effect types, sends, buses, sidechain ducking, master chain with drive → limiter
-  and a safety clipper (exports can't clip), Quick Mix sliders and a measured Auto-mix.
+- **Mixer**: 31 effect types, each with a dry/wet mix, drag to reorder, copy and paste, and 21 ready chains or your own
+  saved ones; delays and modulation in note lengths that follow the tempo, also a tempo that changes along the way;
+  A/B for two whole mixes; sends, buses, sidechain ducking, master chain with drive → limiter and a safety clipper,
+  Quick Mix sliders and a measured Auto-mix. Stereo stays stereo from the sound to the file.
+- **Master panel**: loudness (LUFS) now, over 3 seconds and for the whole song, true peak, stereo field, tone,
+  a reference track at matched loudness (**X** switches), listening checks (phone, small speaker, club sub, mono), and a Mix check
+  with fixes you can undo.
+- **Export**: WAV, FLAC and MP3 in one go, title, artist and cover art in the file, one file per part in a zip, a
+  loop that repeats without a gap, and MIDI. The window tells you the loudness and peak of what it wrote.
 - **Recording studio**: input selection, metering, monitoring with feedback warnings, count-in,
   punch in/out, loop recording, take lanes with comping, latency calibration, vocal chain presets.
 - **Audio editor**: trim, split, slice (equal/transient), normalize, fades, reverse, pitch, stretch,
@@ -236,9 +259,61 @@ the backend runs as one serverless function.
 
 ## Keyboard shortcuts
 
-Space play/pause · ⌘Z undo · ⌘⇧Z redo · ⌘S save · R record tab · M metronome ·
-⌘A select all · ⌘D duplicate · Delete remove · P pencil · B select tool ·
-⌘K command palette · +/− zoom · arrows nudge (⇧↑/⇧↓ octave) · Esc cancel.
+Press `?` in the studio for this list. On Windows and Linux, ⌘ is Ctrl and ⌥ is Alt.
+
+| Where | Keys | What it does |
+|---|---|---|
+| **Everywhere** | Space | Play / pause |
+|  | Home | Back to the start |
+|  | ← / → | Move the playhead by a beat |
+|  | L | Loop region on / off |
+|  | M | Metronome |
+|  | R | Record (on Melody with a keyboard on: record notes) |
+|  | N | Typing keyboard on / off |
+|  | X | Your song / the reference track |
+|  | ⌘Z / ⌘⇧Z | Undo / redo |
+|  | ⌘S | Save now |
+|  | ⌘K | Search every action |
+|  | ⌥1 … ⌥9 | Jump to a section |
+|  | Esc | Close what is open on top, or let go of the selection |
+|  | ? | This help |
+| **Typing keyboard on** | A W S E D … ; | Play notes, or pads on a drum |
+|  | Z / X | Octave down / up |
+|  | C / V | Softer / louder |
+| **Beat** | 1 … 8 | Play the pads |
+|  | ← → ↑ ↓ | Move through the grid (Tab to it first) |
+|  | Enter | Step on / off |
+|  | + / − | Louder / softer step |
+|  | ⇧ arrows | Select steps |
+|  | ⌥← / ⌥→ | Nudge the timing of selected steps |
+|  | ⌘C / ⌘X / ⌘V | Copy, cut, paste steps |
+|  | Delete | Clear the selected steps |
+| **Melody** | P / B | Pencil / select |
+|  | D · K · X · S | Paint · knife · mute · slide |
+|  | Q / ⇧Q | Quantize / with settings |
+|  | G | Glue touching notes |
+|  | F / ⇧F | Fit the pattern / the selection |
+|  | + / − | Zoom |
+|  | ← → ↑ ↓ | Move the selected notes |
+|  | ⇧↑ / ⇧↓ | Selected notes an octave up / down |
+|  | ⌘A | Select all notes |
+|  | ⌘D | Duplicate |
+|  | ⌘C / ⌘V | Copy notes, paste at the playhead |
+|  | Delete | Delete the selected notes |
+|  | Enter on the grid | Add or pick up a note; arrows move, ⇧← ⇧→ resize |
+|  | . / ⌫ | Rest / step back, while step input is on |
+| **Song** | B / S | Select / split tool |
+|  | + / − | Zoom |
+|  | ← / → | Nudge the selected clips |
+|  | ⌘A | Select all clips |
+|  | ⌘D | Duplicate |
+|  | ⌘C / ⌘V | Copy clips, paste at the playhead |
+|  | Delete | Delete the selected clips |
+| **Sample** | + / − | Zoom |
+| **Visualizer** | ← / → | Previous / next scene |
+|  | F · H · A | Full screen · hide the controls · auto scenes |
+|  | 1 … 8 | Play the pads |
+
 Shortcuts never fire while you're typing in a text field.
 
 ## iPhone / iPad

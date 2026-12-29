@@ -51,8 +51,14 @@ for Auto scenes, **F** for full screen, and **Record** to save a video with soun
 ## 0e. Saving, backups and export
 Everything autosaves as you work (and the instant you switch away). On the web your projects live in **this
 browser on this device**: open **Settings → Your data** to see how much is stored, protect it from being cleared,
-and **Back up everything** to one `.pfbackup` file you can restore in any browser or the Mac app. Songs export
-as **WAV**, **stems** or **MIDI** from the project menu ▾. On Safari, keep a recent backup: it can clear site data
+and **Back up everything** to one `.pfbackup` file you can restore in any browser or the Mac app. In Chrome, Edge and
+the Mac app you can also pick a folder there for a backup a day. Songs export as **WAV**, **FLAC**, **MP3**, **stems**
+or **MIDI** from the project menu ▾.
+
+Want yesterday's take on the hook back? **Project ▾ → Version history** keeps earlier states of every song. Listen to
+one, restore it, or open it as a separate copy; what you had stays in the list.
+
+In the same menu, **Share as link** puts the whole song in a link: no upload, and your friend can listen before opening it. On Safari, keep a recent backup: it can clear site data
 after a week without a visit.
 
 ## 1. Create a project (by hand)
@@ -60,12 +66,16 @@ after a week without a visit.
 
 ## 2. Program a beat (Beat page)
 1. Open **Beat**. The top row is **drum pads**: click them, or press keys **1–8**, to hear sounds.
-2. Pick a **Kit** (22 kits), then open the **Groove Library** (68 named patterns by style) or pick a genre **Groove**.
+2. Pick a **Kit** (29 kits), then open the **Groove Library** (68 named patterns by style) or pick a genre **Groove**.
 3. Click step cells to turn them on/off:
    - Kick row: steps 1, 5, 9, 13 (four-on-the-floor).
    - Snare/Clap row: steps 5, 13 (the backbeat).
    - Hat row: every other step for an 8th-note groove.
-4. Right-click any lit step to adjust its **velocity**, **probability** and **micro-timing**.
+4. Right-click any lit step for its **velocity**, **chance**, **timing**, **pitch**, **pan**, a **roll** (up to 8 hits in
+   one step) or "only every other time round". Or pick one of these in the **graph** under the grid and drag across
+   it to draw them all.
+   - Try it: a hat on every other step, then **Roll** in the graph, and pull two of the bars up.
+   - Drag along a row to paint steps. Change a row's length (the number at its end) and it loops at its own pace.
 5. Drag **Swing** for groove. At Intermediate, each row also has **E** (Euclidean),
    **H** (Humanize), **V** (Variation) and **F** (Fill); Expert adds the rest.
 6. To play it in: turn on **Rec**, press **Space**, and tap the pads (keys 1–8); hits land in the pattern.
@@ -83,12 +93,22 @@ after a week without a visit.
    already have notes for that part).
 2. Click the grid to drop notes (pencil ✏ is the default tool). Drag to move, grab a note's
    right edge to lengthen, right-click to delete.
-3. Toolbar: **Quantize**, **Dup**, **+8va/-8va**; Intermediate adds ghost notes, humanize,
+3. **Stay in key** keeps every note you draw in the song's key, and the **+** chips along the top add chords that fit.
+   More tools: paint (**D**), knife (**K**), mute (**X**) and **slide** (**S**): a slide note bends the note already
+   sounding to its pitch, which is how 808s glide.
+4. Or play it: press **N** for the typing keyboard, or plug in a MIDI keyboard (Chrome, Edge, Firefox, the Mac app).
+   **R** records into the pattern. Forgot to record? **Capture** writes down what you just played.
+5. Toolbar: **Quantize**, **Dup**, **+8va/-8va**; Intermediate adds ghost notes, humanize,
    legato, arpeggiate, strum, harmonize; more behind **More tools**.
-4. **Chord progressions** (top of the page) writes a whole progression in your key: pick by mood or style.
+6. **Chord progressions** (top of the page) writes a whole progression in your key: pick by mood or style.
    Or pick a **Chord** before clicking to stamp single chords. Set **Key**/**Scale** to highlight
    in-key rows.
-5. The bottom lane shows **Velocity**; switch it to **Pan** from its dropdown.
+7. The bottom lane shows **Velocity**; switch it to **Pan** from its dropdown.
+
+### Make the sound your own: Forge
+Open **Instrument** and pick **Forge** (or press **+rack** on any Forge sound). Drag across the wave to change its
+colour, turn the four macros, or press **Surprise me** until something makes you nod. At Intermediate and Expert you
+can drag an LFO or envelope onto any knob to make it move by itself.
 
 ## 5. Arrange the song (Song page)
 0. Fastest: **Song blueprint** turns your loop into a full arrangement (Rap Song, Trap Banger, Club Edit, Chopped
@@ -104,8 +124,12 @@ after a week without a visit.
 1. **Quick Mix** sliders: Loudness, Drums, Bass, Music, Space. **Loudness** drives the master
    limiter, so it gets louder without clipping.
 2. **Auto-mix** renders a section, measures loudness and tone, and sets the levels (undoable).
-3. Below is the full mixer: per strip **volume**, **pan**, **M/S**, and **+ effect** (26 effect
-   types). Drag faders while the song plays to hear the balance change.
+3. Below is the full mixer: per strip **volume**, **pan**, **M/S**, and **+ effect** (31 effect
+   types). Drag faders while the song plays to hear the balance change. Start with a ready chain: **808 That Cuts
+   Through**, **Drum Bus Smack** or **Vocal Up Front**.
+4. The **Master panel** shows how loud the song really is (LUFS). Pick a **reference track** you love and press **X** to
+   switch between it and yours at the same loudness. **Check my mix** says what gets in the way, in plain words, and
+   each fix can be undone.
 
 ## 7. Record a vocal (Record page): optional
 1. Pick your input device and watch the input meter.
@@ -115,9 +139,11 @@ after a week without a visit.
 
 ## 8. Export your song
 1. **Project ▾ → Export…**
-2. Choose **Full song (WAV)**, a sample rate/bit depth (44.1 kHz/16-bit is fine), optionally
-   **Normalize**.
-3. Click **Export**. **Project ▾ → Save** (⌘S) keeps the project for later editing.
+2. Choose **Whole song** and as many files as you like: **WAV** for distributors, **MP3** for sending, **FLAC** for
+   keeping. Add a title, artist and cover picture if you want them in the file.
+3. Pick a **loudness**: **Streaming** (-14 LUFS) for Spotify and YouTube, **Beat store** or **Club** for louder, or **As
+   mixed**.
+4. Click **Export**. The window shows the loudness and highest peak of the file it made. **Project ▾ → Save** (⌘S) keeps the project for later editing.
 
 ---
 
@@ -163,6 +189,7 @@ Everything above works with zero AI. To connect your own:
   sets this up for genres that use it.
 - **Take comping**: record several takes and comp the best phrases (Record → take lanes).
 - **Sample packs**: import ZIPs/folders from the Resources page (Expert) or Sounds.
-- **Stem export**: export each mixer channel as its own WAV.
+- **Stem export**: one file per part, together in one zip if you like. They add up to your mix.
+- **A tempo that moves**: draw the tempo as an automation line on the Song page. Synced echoes and LFOs follow it.
 - **MIDI import/export**: bring melodies in from other software, or export yours.
 - **PulseTune**: pitch correction for vocals (Audio page).

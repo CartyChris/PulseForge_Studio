@@ -1,6 +1,6 @@
 /** Stereo through every effect, synced effects under a moving tempo, no worklets at all, and a page that didn't download. */
 import { test, expect, type Page } from "@playwright/test";
-import { goTo, openStudio, report } from "./helpers";
+import { openStudio, report } from "./helpers";
 
 const FILE = "polish.json";
 
@@ -56,10 +56,10 @@ test("every effect at its default settings lets the sides of a stereo sound thro
   });
   report(FILE, "sides", r);
   expect(r.dry).toBeGreaterThan(-30);
-  for (const [type, db] of Object.entries(r.out)) expect.soft(db, `${type}: what is left of the sides, in dB`).toBeGreaterThan(-15);
+  for (const [type, db] of Object.entries(r.out)) expect.soft(db, `${type}: what is left of the sides, in dB`).toBeGreaterThan(-8);
 });
 
-test("auto-pan: a centred sound swings as it always did, and both sides of a wide one stay different", async ({ page }) => {
+test("auto-pan: a centred sound swings all the way, at an even loudness", async ({ page }) => {
   await openStudio(page);
   await page.evaluate(install);
   const r = await page.evaluate(async () => {
@@ -130,7 +130,7 @@ test("a tempo that changes on the way takes synced delays, tremolos and synths w
   near(r.region, [1, 2]); // a stretch of the song starts at the tempo it has there
   near(r.forge, [0, 0.25, 4, 4.5]);
   near(r.pluck.slice(0, 2), [0, 0.25]);
-  expect(r.pluck.some((t) => Math.abs(t - 4.5) < 0.02), `${r.pluck}`).toBe(true);
+  expect(r.pluck.some((t: number) => Math.abs(t - 4.5) < 0.02), `${r.pluck}`).toBe(true);
   for (const [fast, slow] of [r.trem, r.wobble]) { expect(Math.abs(fast! - 4)).toBeLessThan(0.15); expect(Math.abs(slow! - 2)).toBeLessThan(0.1); }
   expect(Math.abs(r.live[0]! - 1), `${r.live}`).toBeLessThan(0.06);
   expect(Math.abs(r.live[1]! - 0.5), `${r.live}`).toBeLessThan(0.06);
@@ -138,7 +138,8 @@ test("a tempo that changes on the way takes synced delays, tremolos and synths w
 
 test("a browser without our worklets still plays and exports Forge, OTT and ducking", async ({ page }) => {
   const warned: string[] = [], broke: string[] = [];
-  page.on("pageerror", (e) => broke.push(e.message));
+  // Tone's audio library keeps a second promise of its own for each module and leaves it unhandled: that is the AbortError
+  page.on("pageerror", (e) => { if (e.message !== "AbortError") broke.push(e.message); });
   page.on("console", (m) => { if (/\[pulseforge\]/.test(m.text())) warned.push(m.text()); });
   await page.route(/\/worklets\/(forge-synth|ott|duck-follower)\.js/, (r) => r.abort());
   await openStudio(page);

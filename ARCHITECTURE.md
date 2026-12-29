@@ -39,20 +39,29 @@ shared/     schemas + pure logic used by BOTH frontend and backend
                    mutates a project
   composition.ts   versioned AI composition schema + validation
   wav.ts           WAV encode/decode + peak analysis (pure, node-testable)
+  tempo.ts         tempo map: ticks <-> seconds when the tempo is automated
+  loudness.ts      LUFS and true peak; limiter.ts, dither.ts, flac.ts, mp3.ts: export
+  share-codec.ts   a whole song in a link, and what is refused when one comes in
 src/
   engine/          Tone.js audio engine
     engine.ts      singleton: context, transport sync, PAT/SONG play modes,
                    metering worklet, asset buffers
     graph.ts       project → live audio graph (mixer strips, sends, ducking,
-                   instruments, drum players); event scheduling on transport
+                   instruments, drum players)
+    scheduler.ts   plays an event list on a graph: a few bars ahead (live) or
+                   all at once (export)
+    stereo-pan.ts  the pan knob of every strip and rack channel
     events.ts      project → flat tick-stamped event lists (shared by live
                    playback AND offline export — what you hear is what renders)
-    render.ts      Tone.Offline render → Float32 channels → WAV
-    instruments.ts 8 synth engines + 35+ presets
-    kits.ts        4 drum kits, 18 roles each, synthesized via dsp.ts
+    render.ts      offline render → Float32 channels (encoding: src/workers)
+    instruments.ts 32 engines, 189 presets; voice.ts: the voices most of them play
+    forge/         Forge, the wavetable synth (sound: public/worklets/forge-synth.js)
+    kits.ts        29 drum kits, 30 roles each, synthesized via dsp.ts
     dsp.ts         pure Float32 synthesis (kicks, snares, hats, risers…)
     sampler.ts     SamplerInstrument: ADSR, filter, loop, portamento, reverse
-    effects.ts     18 effect types + vocal chain presets (Tone nodes)
+    effects.ts     31 effect types + 21 chains; fx/: slots, tempo sync, the newer
+                   effects
+    master-meter.ts, monitor.ts, reference.ts, mix-check.ts: the Master panel
     recorder.ts    getUserMedia recording, takes, latency compensation
     analysis.ts    transient/BPM/key/silence detection (worker-backed)
   state/
@@ -63,12 +72,14 @@ src/
     db.ts          IndexedDB wrapper
     blobs.ts       OPFS blob store with IndexedDB fallback (probe-verified)
     projects.ts    save/load/recovery/templates/portable .pfproj (fflate)
+    versions.ts    version history (a database of its own); auto-backup.ts
   ui/              React views (TransportBar, ChannelRack, PianoRoll,
                    Playlist, Mixer, AudioEditor, Recording, AIAssistant,
                    SoundLab, ResourceHub, InstrumentEditor, Browser,
                    Inspector, CommandPalette, ProjectMenu)
   host/adapter.ts  HostPlatformAdapter interface + StandaloneHostAdapter
-  workers/         waveform/analysis web workers
+  workers/         waveform/analysis and export-encoding web workers
+  shortcuts.ts     every keyboard shortcut in one table
 server/
   index.ts         Fastify bootstrap (serves dist/ in production)
   routes.ts        all /api endpoints, Zod request/response validation
@@ -106,15 +117,41 @@ e2e/               Playwright suite (full-song lifecycle, audibility
 - **Secrets never reach the frontend.** The browser talks only to `/api`; provider
   keys live in env vars or a chmod-600 JSON store; logs pass through a redactor.
 
+- **Stereo all the way.** Browsers' and Tone's panners fold their input to mono unless told otherwise. `StereoPan`
+  (strips, rack channels) keeps two channels, with a make-up gain so centred sound has the level it always had;
+  `AutoPan` turns the two sides up and down in turn. A browser test plays a sides-only signal through every effect.
+- **A window of events, not the whole song.** Live, `scheduler.ts` puts four bars on the transport and adds the next
+  stretch halfway through, so pressing play is quick in a long song. An export hands the same groups of events to the
+  same code in one go, with a breath now and then so the page keeps drawing.
+- **One tempo map.** `shared/tempo.ts` turns tempo automation into short steps, so ticks and seconds convert exactly for
+  playback, exports, durations and MIDI files. At most once a beat, and at the last change, the scheduler tells effect
+  slots and instruments the tempo; synced delay times and speeds glide there on the audio clock.
+- **Effect slots.** Each effect sits in a slot (`fx/slot.ts`) that does bypass and dry/wet as short crossfades, keeps the
+  dry side as late as the wet one, turns note lengths into seconds, and passes on where the bar is. An effect that can't
+  start lets the sound through.
+- **Forge is one file.** `public/worklets/forge-synth.js` has no imports: the audio thread runs it, the panel draws waves
+  with it and the unit tests render it in Node. The page only sends notes and numbers, each with its exact audio frame.
+  Without AudioWorklet, a simpler synth plays instead (OTT and ducking have stand-ins too).
+- **Versions.** `storage/versions.ts` keeps earlier states of every song in a database apart from the projects:
+  compressed, identical states stored once, at most 80 MB, thinned with age. Audio is referenced, and those references
+  keep it from being cleaned up.
+- **Two exports of one song are the same to the ear, not to the bit.** Everything random is seeded and every event has its
+  exact time. But where three or more sounds meet in one Web Audio node, Chrome adds them up in no fixed order, and
+  floating-point sums depend on the order: differences between two renders measured -103 dB or less at the most, far
+  below what 16 bits can hold. One or two connections, or a chain of them, repeat exactly.
+- **Offline.** `scripts/sw.js` keeps every file of a build except the sampled instruments (kept when first played), so a
+  new worklet, worker or page is included by itself. `e2e/offline.spec.ts` opens the studio, plays Forge and exports
+  with no connection.
+
 ## Data flow: a note from click to sound
 
 1. PianoRoll pointer handler → `setNotes` → store `update()` (undo snapshot).
 2. Store calls `engine.applyProject(next)`; a structural signature decides whether
-   the graph rebuilds; if playing, a 150 ms debounced reschedule refreshes events.
+   the graph rebuilds; if playing, a 120 ms debounced reschedule refreshes events.
 3. `scheduleAll()` → `buildEventList(project, {patternId?})` → `scheduleEvents`
-   registers transport callbacks at `${tick}i`.
-4. Callback fires on the audio clock → instrument/drum player `triggerAttackRelease`
-   → channel gain/pan → mixer strip (effects → volume → pan → post) → sends/master
+   registers transport callbacks for the coming bars.
+4. Callback fires ahead of the audio clock → instrument/drum player `triggerAttackRelease`
+   → channel gain/pan → mixer strip (effect slots → duck → volume → pan → post) → sends/master
    → master tap → destination + AudioWorklet meter.
 
 ## Performance notes (targeting M4 Pro, but frugal everywhere)
