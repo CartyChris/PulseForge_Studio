@@ -102,7 +102,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     const { from, to } = exportRange(project, what);
     return ticksToSeconds(Math.max(0, to - from), project.bpm) + (what === "loop" ? 0 : tailSec);
   }, [project, what, midi, tailSec]);
-  const size = formats.reduce((n, f) => n + estimateSize(f, seconds, { sampleRate, bitDepth, mp3Kbps: mp3Kbps }), 0);
+  const size = formats.reduce((n, f) => n + estimateSize(f, seconds, { sampleRate, bitDepth, mp3Kbps }), 0);
   const example = fileName(pattern, project, stems ? "Drums" : what === "loop" ? "loop" : what === "region" ? "part" : undefined);
   const chosen = GOALS.find((g) => g.id === goal)!;
 
@@ -230,7 +230,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                 {r.clipped && <span className="ex-bad">CLIPPED</span>}
               </div>
             ))}
-            {master && (
+            {master && Number.isFinite(master.after.samplePeak) && (
               <table className="ex-loudness small">
                 <thead><tr><th scope="col">Loudness</th><th scope="col">Your mix</th><th scope="col">In the file</th></tr></thead>
                 <tbody>
@@ -240,6 +240,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                 </tbody>
               </table>
             )}
+            {master && !Number.isFinite(master.after.samplePeak) && <p className="ex-note bad">This file is silent. Check that nothing is muted and that there is something in the part you exported.</p>}
             {master && master.limitedDb > HEAVY_LIMITING_DB && <p className="ex-note">Getting this loud took up to {master.limitedDb.toFixed(1)} dB of limiting, so the hardest hits are flattened. For more punch, pick a quieter target, or turn down the loudest drum in the mix.</p>}
             {results.some((r) => r.clipped) && <p className="ex-note bad">Some peaks go over the top and were cut off. {stems ? "Turn those parts down, or use 32-bit float WAV." : "Pick a loudness target or turn the master down, then export again."}</p>}
           </div>

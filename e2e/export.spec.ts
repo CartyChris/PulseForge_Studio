@@ -28,7 +28,7 @@ async function song(page: Page): Promise<void> {
     const drums = p.channels.slice(0, 4);
     for (const [i, c] of drums.entries()) pattern.steps[c.id] = [0, 4, 8, 12].map((s) => ({ index: s + i, velocity: 0.9, probability: 1, micro: 0 }));
     const track = p.tracks[0];
-    p.clips = [{ id: "clip_exp", kind: "pattern", trackId: track.id, patternId: pattern.id, name: "A", startTick: 0, lengthTicks: tick }];
+    p.clips = [{ id: "clip_exp", kind: "pattern", trackId: track.id, patternId: pattern.id, name: "A", startTick: 0, lengthTicks: tick, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0 }];
     p.markers = [{ id: "mk_1", name: "Hook", tick: 384, color: "#ffffff" }];
     p.loop = { enabled: true, startTick: 0, endTick: tick };
     useStudio.getState().setProject({ ...p, name: "Night Drive", key: "F#", scale: "minor", bpm: 90 });

@@ -54,7 +54,7 @@ describe("file names", () => {
     expect(fileName("{name}_{bpm}bpm_{key}", p)).toBe("Night-Drive- 2_142.5bpm_F#min");
     expect(fileName("{name}_{bpm}bpm_{key}", p, "Kick")).toBe("Night-Drive- 2_142.5bpm_F#min_Kick");
     expect(fileName("{part} - {name}", p, "Kick")).toBe("Kick - Night-Drive- 2");
-    expect(fileName("../../x", p)).toBe("-..-x");
+    expect(fileName("../../x", p)).toBe("x");
     expect(fileName("  ", { ...p, name: "" })).toBe("142.5bpm_F#min");
   });
 });
