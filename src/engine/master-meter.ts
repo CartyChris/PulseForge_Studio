@@ -4,8 +4,7 @@
  * monitor checks. Pauses with the transport and starts over when the song plays from the top.
  */
 import * as Tone from "tone";
-// @ts-expect-error plain JS shared with the audio thread; typed right below
-import * as core from "../../public/worklets/loudness-processor.js";
+import "../../public/worklets/loudness-processor.js"; // plain JS shared with the audio thread; leaves its classes in pfLoudness
 
 export interface LoudnessReading {
   /** tenths of a second measured so far */
@@ -29,9 +28,11 @@ interface Meter {
   takeLevels(): { peak: number[]; rms: number[] };
   reset(): void;
 }
-export const LoudnessMeter = core.LoudnessMeter as new (rate: number) => Meter;
-export const TruePeak = core.TruePeak as new () => { step(x: number): number };
-export const LoadEstimator = core.LoadEstimator as new (rate: number, hardware: number) => { tick(ms: number, frame: number): boolean; load: number | null; dropouts: number };
+export const { LoudnessMeter, TruePeak, LoadEstimator } = (globalThis as unknown as { pfLoudness: {
+  LoudnessMeter: new (rate: number) => Meter;
+  TruePeak: new () => { step(x: number): number };
+  LoadEstimator: new (rate: number, hardware: number) => { tick(ms: number, frame: number): boolean; load: number | null; dropouts: number };
+} }).pfLoudness;
 
 /** Whole-file loudness, a second of audio at a time so the page stays responsive. */
 export async function measureLoudness(channels: readonly Float32Array[], rate: number, onProgress?: (share: number) => void): Promise<LoudnessReading> {

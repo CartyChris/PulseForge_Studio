@@ -1,6 +1,7 @@
 // PulseForge master loudness: ITU-R BS.1770-4 / EBU R128 measurement off the UI thread.
 // The classes are plain JS with no browser needs, so the app (reference tracks, mix check) and the unit
-// tests import this same file: src/engine/master-meter.ts gives them types.
+// tests load this same file: src/engine/master-meter.ts gives them types. No import/export here: Tone's audio
+// context wraps worklet files in a function, where those are syntax errors.
 
 const db = (power) => (power > 0 ? -0.691 + 10 * Math.log10(power) : -Infinity);
 
@@ -17,7 +18,7 @@ class Biquad {
 }
 
 /** The two K-weighting stages for any sample rate (the standard only prints 48 kHz numbers). */
-export function kWeighting(rate) {
+function kWeighting(rate) {
   let K = Math.tan((Math.PI * 1681.974450955533) / rate), Q = 0.7071752369554196;
   const Vh = 10 ** (3.999843853973347 / 20), Vb = Vh ** 0.4996667741545416;
   let a0 = 1 + K / Q + K * K;
@@ -66,7 +67,7 @@ const PHASES = [0.25, 0.5, 0.75].map((frac) => {
   }
   return h.map((v) => v / sum);
 });
-export class TruePeak {
+class TruePeak {
   constructor() { this.line = new Float64Array(TAPS * 2); this.at = 0; }
   reset() { this.line.fill(0); this.at = 0; }
   /** highest |value| up to and including this sample's neighbourhood */
@@ -87,7 +88,7 @@ export class TruePeak {
 }
 
 /** Momentary (0.4 s), short-term (3 s), gated integrated loudness, range, true peak, correlation, levels. */
-export class LoudnessMeter {
+class LoudnessMeter {
   constructor(rate) {
     this.rate = rate;
     this.k = [kWeighting(rate), kWeighting(rate)];
@@ -174,7 +175,7 @@ export class LoudnessMeter {
  * so the browser renders that much in a burst and then rests: the rests are found by their regular place, and
  * the remaining time between calls is work. Also counts the times sound fell behind the clock.
  */
-export class LoadEstimator {
+class LoadEstimator {
   constructor(rate, hardware) { this.rate = rate; this.hardware = hardware; this.dropouts = 0; this.reset(); }
   reset() { this.dts = []; this.last = null; this.lag = null; this.lowest = Infinity; this.load = null; }
   /** once per 128-frame quantum; ms = any wall clock, frame = the audio clock. Returns true when `load` is fresh. */
@@ -213,6 +214,7 @@ export class LoadEstimator {
 }
 
 if (typeof registerProcessor === "function") {
+  const SILENCE = new Float32Array(128);
   registerProcessor("pf-loudness", class extends AudioWorkletProcessor {
     constructor(options) {
       super();
@@ -248,5 +250,6 @@ if (typeof registerProcessor === "function") {
       return true;
     }
   });
+} else {
+  globalThis.pfLoudness = { LoudnessMeter, TruePeak, LoadEstimator };
 }
-const SILENCE = new Float32Array(128);

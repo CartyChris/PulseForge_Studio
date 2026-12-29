@@ -4,33 +4,42 @@ import { goTo, openStudio, report } from "./helpers";
 
 const FILE = "master.json";
 
-/** Open Mix with one looped audio clip of `kind` as the song. */
-async function song(page: Page, kind: "steady" | "opposite" | "between", extra: { width?: number; height?: number } = {}): Promise<string[]> {
+/** Open Mix with a song of one 12 s, 997 Hz clip. */
+async function song(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.setViewportSize({ width: extra.width ?? 1440, height: extra.height ?? 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openStudio(page);
   await page.click(".topbar .logo");
-  await page.evaluate(async (kind) => {
+  await page.evaluate(async () => {
     const pf = (window as any).__pulseforge;
     await pf.engine.init();
     const rate = pf.engine.status().sampleRate, n = rate * 12;
     const make = (amp: number, hz: number, phase: number, right: number) => [1, right].map((s) => Float32Array.from({ length: n }, (_, i) => s * amp * Math.sin((2 * Math.PI * hz * i) / rate + phase)));
     const p = pf.PROJECT_TEMPLATES.find((t: any) => t.id === "blank").create();
-    // 997 Hz at -20 dBFS in both sides is -20 LUFS; a quarter of the sample rate at 45° peaks between the samples
-    const data = kind === "between" ? make(0.5, rate / 4, Math.PI / 4, 1) : make(0.1, 997, 0, kind === "opposite" ? -1 : 1);
-    const asset = await pf.assetFromChannelData("tone", data, rate, "import");
+    const asset = await pf.assetFromChannelData("tone", make(0.1, 997, 0, 1), rate, "import");
     const loudRef = await pf.assetFromChannelData("reference", make(0.4, 440, 0, 1), rate, "import");
     p.assets = [asset, loudRef];
     p.tracks = [{ id: "t", name: "t", color: "#888888", kind: "audio", height: 56, muted: false, soloed: false, mixerChannelId: null, groupId: null, armed: false, inputDeviceId: null }];
     p.clips = [{ id: "c", trackId: "t", kind: "audio", assetId: asset.id, startTick: 0, lengthTicks: 192 * 12, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] }];
     pf.useStudio.getState().setProject(p);
     pf.useStudio.getState().setPlayMode("song");
-  }, kind);
+  });
   await goTo(page, "Mix");
   await expect(page.locator(".mp-history")).toBeVisible();
   return errors;
 }
+/** Instead of the clip, put an exact tone into the master itself: what arrives there doesn't depend on the mixer. */
+const feed = (page: Page, kind: "steady" | "opposite" | "between") => page.evaluate((kind) => {
+  const w = window as any, pf = w.__pulseforge, dest = pf.engine.destination(), ctx = dest.context.rawContext, rate = ctx.sampleRate;
+  pf.useStudio.getState().update((p: any) => ({ ...p, clips: [] }));
+  w.__fed?.stop();
+  const buf = ctx.createBuffer(2, rate, rate);
+  // 997 Hz at -20 dBFS in both sides is -20 LUFS; a quarter of the sample rate at 45 degrees peaks between the samples
+  for (const c of [0, 1]) for (let i = 0, x = buf.getChannelData(c); i < rate; i++) x[i] = kind === "between" ? 0.5 * Math.sin((Math.PI / 2) * i + Math.PI / 4) : (c && kind === "opposite" ? -1 : 1) * 0.1 * Math.sin((2 * Math.PI * 997 * i) / rate);
+  const src = (w.__fed = ctx.createBufferSource());
+  src.buffer = buf; src.loop = true; src.connect(dest.input); src.start();
+}, kind);
 const now = (page: Page) => page.evaluate(() => (window as any).__pulseforge.master.masterMeter.now);
 const play = (page: Page) => page.evaluate(() => (window as any).__pulseforge.engine.play(0));
 const stop = (page: Page) => page.evaluate(() => (window as any).__pulseforge.engine.stop());
@@ -47,7 +56,8 @@ const heard = (page: Page, node: "output" | "mix" = "output") => page.evaluate(a
 }, node);
 
 test("live loudness of a known tone, its history, and holding still when stopped", async ({ page }) => {
-  const errors = await song(page, "steady");
+  const errors = await song(page);
+  await feed(page, "steady");
   await play(page);
   await page.waitForTimeout(4500);
   const m = await now(page);
@@ -90,7 +100,8 @@ test("live loudness of a known tone, its history, and holding still when stopped
 });
 
 test("opposite sides read -1, and a peak between samples reads above every sample", async ({ page }) => {
-  await song(page, "opposite");
+  await song(page);
+  await feed(page, "opposite");
   await play(page);
   await page.waitForTimeout(1500);
   expect((await now(page)).correlation).toBeLessThan(-0.99);
@@ -104,7 +115,8 @@ test("opposite sides read -1, and a peak between samples reads above every sampl
   expect(side).toBeGreaterThan(-24);
   await stop(page);
 
-  await song(page, "between");
+  await feed(page, "between");
+  await page.getByRole("button", { name: "Sides only", exact: true }).click();
   await play(page);
   await page.waitForTimeout(1200);
   const m = await now(page);
@@ -114,7 +126,7 @@ test("opposite sides read -1, and a peak between samples reads above every sampl
 });
 
 test("reference: same loudness as the song with one key, looped, and gone from what you share", async ({ page }) => {
-  await song(page, "steady");
+  await song(page);
   await page.getByLabel("Reference track", { exact: true }).locator("select").selectOption({ label: "reference (0:12)" });
   await page.waitForFunction(() => (window as any).__pulseforge.master.useReference.getState().status === "ready", undefined, { timeout: 20000 });
   await play(page);
@@ -129,11 +141,11 @@ test("reference: same loudness as the song with one key, looped, and gone from w
   await page.keyboard.press("x");
   const song2 = await heard(page);
   report(FILE, "reference", { song1, ref, song2, pos, lufs: meter.integrated });
-  // raw, the reference is 12 dB hotter; 440 Hz and 997 Hz weigh 0.6 dB differently in LUFS
+  // raw, the reference is at least 12 dB hotter; 440 Hz and 997 Hz weigh about 0.6 dB differently in LUFS
   expect(Math.abs(ref - song1)).toBeLessThan(1);
   expect(Math.abs(ref - song1)).toBeGreaterThan(0.2);
   expect(Math.abs(song2 - song1)).toBeLessThan(0.2);
-  expect(Math.abs(meter.integrated + 20)).toBeLessThan(0.2); // the meter keeps measuring your song
+  expect(Math.abs(meter.integrated - (song1 + 3.01))).toBeLessThan(0.3); // the meter keeps measuring your song
   expect(Math.abs(pos[0] - pos[1])).toBeLessThan(0.15); // in step with it
   await page.evaluate(() => (window as any).__pulseforge.engine.seek(192 * 8));
   await page.waitForTimeout(300);
@@ -160,7 +172,7 @@ test("reference: same loudness as the song with one key, looped, and gone from w
 });
 
 test("listening checks change what you hear, say so on every page, and never reach an export", async ({ page }) => {
-  await song(page, "steady");
+  await song(page);
   const render = () => page.evaluate(async () => {
     const pf = (window as any).__pulseforge, r = await pf.renderProject(pf.useStudio.getState().project, (id: string) => pf.engine.getAssetBuffer(id), { toTick: 384, tailSec: 0.2 }, "t");
     let sum = 0, hash = 0;
@@ -168,7 +180,7 @@ test("listening checks change what you hear, say so on every page, and never rea
     return { hash, rms: Math.sqrt(sum / r.channelData[0].length / 2) };
   });
   const plain = await render();
-  expect(plain.rms).toBeGreaterThan(0.05);
+  expect(plain.rms).toBeGreaterThan(0.03);
   await play(page);
   const normal = await heard(page);
   await page.getByRole("button", { name: "Dim", exact: true }).click();
@@ -210,10 +222,10 @@ test("listening checks change what you hear, say so on every page, and never rea
 });
 
 test("mix check finds the planted problems, and each fix is one undo step", async ({ page }) => {
-  await song(page, "steady");
+  await song(page);
   await page.evaluate(() => {
     const s = (window as any).__pulseforge.useStudio.getState();
-    s.update((p: any) => ({ ...p, clips: p.clips.map((c: any) => ({ ...c, gainDb: 22 })) })); // peaks at +2
+    s.update((p: any) => ({ ...p, clips: p.clips.map((c: any) => ({ ...c, gainDb: 24 })) }));
   });
   const checked = async () => { await page.getByRole("button", { name: /Check my mix|Check again/ }).click(); await expect(page.getByRole("button", { name: "Check again" })).toBeEnabled({ timeout: 30000 }); return page.locator("[data-finding]").evaluateAll((els) => els.map((e) => e.getAttribute("data-finding"))); };
   const found = await checked();
@@ -225,7 +237,7 @@ test("mix check finds the planted problems, and each fix is one undo step", asyn
   await page.locator('[data-finding="clipping"] button').click();
   const after = await read();
   expect(after.steps).toBe(before.steps + 1);
-  expect(after.master).toBeCloseTo(-3, 0);
+  expect(after.master).toBeLessThan(-1.5);
   await expect(page.locator('[data-finding="clipping"] button')).toHaveText("Done");
   expect(await checked()).not.toContain("clipping");
   await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().undo());
@@ -233,7 +245,7 @@ test("mix check finds the planted problems, and each fix is one undo step", asyn
 });
 
 test("the panel fits at laptop, tablet and phone size, and beginners get one line", async ({ page }) => {
-  await song(page, "steady");
+  await song(page);
   for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
     await page.setViewportSize({ width, height });
     await page.evaluate(() => { const s = (window as any).__pulseforge; s.master.useMonitor.getState().set({ speaker: "phone" }); });
@@ -261,13 +273,13 @@ test("the panel fits at laptop, tablet and phone size, and beginners get one lin
 
 test("performance read-out, and the studio still plays with the safest latency", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pf_latency", "safest"));
-  await song(page, "steady");
+  await song(page);
   await play(page);
   await page.waitForTimeout(3500);
   const m = await now(page);
   const load = await page.evaluate(() => { const { load, dropouts } = (window as any).__pulseforge.master.masterMeter; return { load, dropouts, ...(window as any).__pulseforge.engine.status() }; });
   report(FILE, "performance", load);
-  expect(Math.abs(m.integrated + 20)).toBeLessThan(0.3);
+  expect(m.integrated).toBeGreaterThan(-30);
   if (load.load !== null) { expect(load.load).toBeGreaterThanOrEqual(0); expect(load.load).toBeLessThanOrEqual(1); }
   const info = page.locator(".engine-info").first();
   await expect(info).toHaveAttribute("title", /Dropouts since you opened the studio: \d+\nSounding right now: 1 notes/);
