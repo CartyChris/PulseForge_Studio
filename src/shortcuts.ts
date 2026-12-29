@@ -55,7 +55,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     s("↑ / ↓", "Mark the scene above / below", ["up", "down"]),
   ] },
   { name: "Song", pages: ["playlist"], list: [
-    s("B / S", "Select / split tool", ["b", "s"]), s("+ / −", "Zoom", ["+", "-"]), s("← / →", "Nudge the selected clips", ["selection:left", "selection:right"]),
+    s("B / S", "Select / split tool", ["b", "s"]), s("+ / −", "Zoom", ["+", "-"]), s(", / .", "Previous / next marker or section", [",", "."]), s("← / →", "Nudge the selected clips", ["selection:left", "selection:right"]),
     s("⌘A", "Select all clips", ["mod+a"]), s("⌘D", "Duplicate", ["mod+d"]), copyPaste("clips"), s("Delete", "Delete the selected clips", ["selection:delete"]),
   ] },
   { name: "Sample", pages: ["audio-editor"], list: [s("+ / −", "Zoom", ["+", "-"])] },

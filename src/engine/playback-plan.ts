@@ -81,11 +81,11 @@ export function regionEvents(events: EventList, fromTick: number, toTick: number
     const started = audioInProgress(events.audio, fromTick, tempo).map(({ index, offsetSec }) => {
     const ev = events.audio[index]!;
     const rate = sourceRate(ev);
-    return { ...ev, tick: 0, offsetSec: ev.offsetSec + offsetSec * rate, durSec: ev.durSec - offsetSec, fadeInSec: Math.max(0, ev.fadeInSec - offsetSec) };
+    return { ...ev, tick: 0, offsetSec: ev.offsetSec + offsetSec * rate, durSec: ev.durSec - offsetSec, piece: { atSec: (ev.piece?.atSec ?? 0) + offsetSec, clipSec: ev.piece?.clipSec ?? ev.durSec } };
   });
   const audio = [...started, ...cut(events.audio)].map((ev) => {
     const room = secBetween(tempo, fromTick + ev.tick, toTick);
-    return ev.durSec > room ? { ...ev, durSec: room, fadeOutSec: 0.005 } : ev;
+    return ev.durSec > room ? { ...ev, durSec: room, fadeOutSec: 0.005, ...(ev.piece ? { piece: { ...ev.piece, clipSec: ev.piece.atSec + room } } : {}) } : ev;
   });
   const lastBefore = new Map<string, EventList["automation"][number]>();
   for (const a of events.automation) if (a.tick < fromTick) lastBefore.set(JSON.stringify(a.target), { ...a, tick: 0, rampTicks: 0 });

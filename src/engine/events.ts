@@ -7,7 +7,7 @@ import type { Project, Clip, Note, Pattern, Step } from "../../shared/project";
 import { TICKS_PER_STEP, swungTick, ticksToSeconds } from "../../shared/time";
 import { automationMoves } from "../../shared/automation";
 import { playsOnPass, stepHits, trackLength } from "../../shared/stepplay";
-import { secBetween, tempoOf } from "../../shared/tempo";
+import { secAt, secBetween, tempoOf, tickAt } from "../../shared/tempo";
 
 /** What decides whether something is heard this time round. */
 export interface Maybe {
@@ -66,7 +66,18 @@ export interface AudioEvent {
   stretch: number;
   keepLength?: boolean;
   mixerChannelId: string | null;
+  /** part of a longer clip (a time round of a looped one, or joined half-way): the fades are the clip's, which is `clipSec` long, and this begins `atSec` into it */
+  piece?: { atSec: number; clipSec: number };
 }
+/** The fades as straight lines, from `skipSec` into the event for `durSec`: seconds from there, and how loud (0 to 1). */
+export function fadeShape(ev: Pick<AudioEvent, "durSec" | "fadeInSec" | "fadeOutSec" | "piece">, skipSec: number, durSec: number): [sec: number, level: number][] {
+  const from = (ev.piece?.atSec ?? 0) + skipSec, to = from + durSec, whole = ev.piece?.clipSec ?? ev.durSec, { fadeInSec: up, fadeOutSec: down } = ev;
+  const level = (t: number) => Math.max(0, Math.min(1, up > 0 ? t / up : 1, down > 0 ? (whole - t) / down : 1));
+  const turns = [up, whole - down, ...(up + down > whole ? [(up * whole) / (up + down)] : [])].filter((t) => t > from && t < to).sort((a, b) => a - b); // the last is where fades that overlap cross
+  return [from, ...turns, to].map((t) => [t - from, level(t)]);
+}
+/** A looped clip shorter than this a time round is left alone: that is a buzz, not a loop. */
+const MIN_LOOP_SEC = 0.05;
 /** Pitch without a speed change, or a speed change without pitch: played as short overlapping grains. */
 export const isGranular = (c: Pick<Clip, "stretch" | "keepLength" | "pitchSemitones">): boolean => c.stretch !== 1 || (!!c.keepLength && c.pitchSemitones !== 0);
 /** Seconds of the sample used up per second heard. */
@@ -233,9 +244,10 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
       const start = clip.startTick, end = start + clip.lengthTicks;
       const clipLenSec = secBetween(tempo, start, end);
       const rate = sourceRate(clip);
-      const offsetSec = ticksToSeconds(clip.offsetTicks, project.bpm) * rate; // a trim is kept in ticks at the project's own tempo
+      const trimSec = ticksToSeconds(clip.offsetTicks, project.bpm) * rate; // a trim is kept in ticks at the project's own tempo
+      const loops = clip.loopSource && asset.durationSec / rate >= MIN_LOOP_SEC, offsetSec = loops ? trimSec % asset.durationSec : trimSec;
       const maxDurSec = Math.max(0.01, (asset.durationSec - offsetSec) / rate);
-      out.audio.push({
+      const event: AudioEvent = {
         tick: clip.startTick,
         clipId: clip.id,
         assetId: clip.assetId,
@@ -249,7 +261,14 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
         stretch: clip.stretch,
         keepLength: clip.keepLength,
         mixerChannelId: track.mixerChannelId,
-      });
+      };
+      if (!loops || maxDurSec >= clipLenSec) { out.audio.push(event); continue; }
+      const startSec = secAt(tempo, start);
+      for (let atSec = 0; atSec < clipLenSec - 1e-4; ) {
+        const first = atSec === 0, durSec = Math.min(clipLenSec - atSec, first ? maxDurSec : asset.durationSec / rate);
+        out.audio.push({ ...event, tick: first ? start : tickAt(tempo, startSec + atSec), offsetSec: first ? offsetSec : 0, durSec, piece: { atSec, clipSec: clipLenSec } });
+        atSec += durSec;
+      }
     } else if (clip.kind === "automation" && clip.automationTarget && clip.automationTarget.kind !== "bpm") { // the tempo is in tempoOf()
       // a split or left-trimmed clip starts part-way along its curve
       for (const m of automationMoves(clip.automationPoints, clip.offsetTicks, clip.offsetTicks + clip.lengthTicks)) {

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
 import { AutomationLane } from "./AutomationLane";
+import { crossfade, FadeHandles, nextMark, overlapOf } from "./ClipFades";
 import { useStudio, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
@@ -32,6 +33,7 @@ export function Playlist() {
       if (e.metaKey || e.ctrlKey || e.altKey || keyIsTaken(document.activeElement as HTMLElement | null, e.key) || document.querySelector(".modal-backdrop")) return;
       const k = e.key.toLowerCase();
       if (k === "b" || k === "s") setTool(k === "s" ? "split" : "select");
+      if (k === "," || k === ".") { const to = nextMark(useStudio.getState().project, usePlayhead.getState().ticks, k === "." ? 1 : -1) ?? (k === "," ? 0 : null); if (to !== null) { engine.seek(to); usePlayhead.setState({ ticks: to }); } }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -436,7 +438,7 @@ export function Playlist() {
                       <span style={{ pointerEvents: "none" }}>
                         {c.kind === "automation" ? "⚡ " : c.kind === "audio" ? "〜 " : "▦ "}
                         {c.name ?? pat?.name ?? "clip"}
-                        {c.reversed ? " ⇤" : ""}{c.pitchSemitones ? ` ${c.pitchSemitones > 0 ? "+" : ""}${c.pitchSemitones}st` : ""}{c.stretch !== 1 ? ` ×${c.stretch.toFixed(2)}` : ""}
+                        {c.loopSource && c.kind === "audio" ? " ↻" : ""}{c.reversed ? " ⇤" : ""}{c.pitchSemitones ? ` ${c.pitchSemitones > 0 ? "+" : ""}${c.pitchSemitones}st` : ""}{c.stretch !== 1 ? ` ×${c.stretch.toFixed(2)}` : ""}
                       </span>
                       {c.kind === "automation" && c.automationTarget && (
                         <div style={{ position: "absolute", left: 0, top: 14, right: 0, bottom: 0 }}>
@@ -449,6 +451,7 @@ export function Playlist() {
                           {c.fadeOutTicks > 0 && <polygon points={`${100 - (c.fadeOutTicks / c.lengthTicks) * 100},0 100,0 100,100`} fill="rgba(0,0,0,0.35)" />}
                         </svg>
                       )}
+                      {c.kind === "audio" && selected && tool === "select" && <FadeHandles clip={c} pxPerTick={pxPerTick} snapTo={snapT} />}
                     </div>
                   );
                 }),
@@ -462,7 +465,7 @@ export function Playlist() {
       {/* clip context menu */}
       {menu && menuClip && (
         <Portal>
-        <div className="palette menu-pop" style={{ ...clampToWindow(menu.x, menu.y, 240, menuClip.kind === "audio" ? 376 : 280), width: 240 }}
+        <div className="palette menu-pop" style={{ ...clampToWindow(menu.x, menu.y, 240, menuClip.kind === "audio" ? 436 : 280), width: 240 }}
           onMouseLeave={() => setMenu(null)}>
           <div className="results" style={{ borderTop: "none" }}>
             {[
@@ -480,6 +483,8 @@ export function Playlist() {
               ["Fade out +1 beat", () => dispatch({ type: "setClipFades", clipId: menuClip.id, fadeOutTicks: Math.min(menuClip.lengthTicks, menuClip.fadeOutTicks + 96) })],
               ["Clear fades", () => dispatch({ type: "setClipFades", clipId: menuClip.id, fadeInTicks: 0, fadeOutTicks: 0 })],
               ...(menuClip.kind === "audio" ? [
+                [menuClip.loopSource ? "Stop looping the sound" : "Loop the sound to fill the clip", () => patchClip(menuClip.id, { loopSource: !menuClip.loopSource })],
+                ...(overlapOf(project, menuClip) ? [["Crossfade where it overlaps", () => update((p) => crossfade(p, menuClip))] as [string, () => void]] : []),
                 [menuClip.reversed ? "Un-reverse" : "Reverse", () => patchClip(menuClip.id, { reversed: !menuClip.reversed })],
                 ["Pitch +1 st", () => patchClip(menuClip.id, { pitchSemitones: clamp(menuClip.pitchSemitones + 1, -24, 24) })],
                 ["Pitch -1 st", () => patchClip(menuClip.id, { pitchSemitones: clamp(menuClip.pitchSemitones - 1, -24, 24) })],

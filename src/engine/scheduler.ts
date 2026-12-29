@@ -10,7 +10,7 @@ import { TICKS_PER_STEP } from "../../shared/time";
 import { bpmAt, secBetween, type TempoMap } from "../../shared/tempo";
 import { getKit } from "./kits";
 import { isOfflineContext, SamplerInstrument } from "./sampler";
-import { isGranular, lands, setEvents, sourceRate, type SetClip, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
+import { fadeShape, isGranular, lands, setEvents, sourceRate, type SetClip, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
 import { applyAutomationValue, getDrumBuffer, settingAsAutomation, type BufferResolver, type BuiltGraph } from "./graph";
 import { audioInProgress } from "./playback-plan";
 import { warpedBuffer } from "./warp";
@@ -150,18 +150,9 @@ class Performer {
     }
     source.connect(env);
     const remainDur = Math.max(0.01, ev.durSec - extraOffsetSec);
-    const g = env.gain;
-    const base = Tone.dbToGain(ev.gainDb);
-    if (ev.fadeInSec > 0 && extraOffsetSec < ev.fadeInSec) {
-      g.setValueAtTime(base * (extraOffsetSec / ev.fadeInSec), time);
-      g.linearRampToValueAtTime(base, time + (ev.fadeInSec - extraOffsetSec));
-    }
-    if (ev.fadeOutSec > 0) {
-      const foStart = time + remainDur - ev.fadeOutSec;
-      if (foStart > time) {
-        g.setValueAtTime(base, foStart);
-        g.linearRampToValueAtTime(0, time + remainDur);
-      }
+    if (ev.fadeInSec > 0 || ev.fadeOutSec > 0) {
+      const base = Tone.dbToGain(ev.gainDb);
+      fadeShape(ev, extraOffsetSec, remainDur).forEach(([sec, level], i) => { if (i) env.gain.linearRampToValueAtTime(base * level, time + sec); else env.gain.setValueAtTime(base * level, time); });
     }
     const at = offsetSec + extraOffsetSec * playbackRate;
     source.start(time, granular ? at / playbackRate : at, remainDur); // GrainPlayer counts its offset in output time

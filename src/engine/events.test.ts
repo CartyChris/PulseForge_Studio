@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createEmptyProject, newId, MASTER_ID, type Project } from "../../shared/project";
-import { buildEventList, lands, setEvents } from "./events";
+import { buildEventList, fadeShape, lands, setEvents } from "./events";
 
 function demoProject(): Project {
   const p = createEmptyProject("demo", 120);
@@ -193,5 +193,32 @@ describe("what steps and notes can do", () => {
     expect(ticks(500, 600, true)[0]).toBe(484); // joined part-way: the time round under way too
     clip.endTick = 484 + 300;
     expect(ticks(0, 4000)).toEqual([100, 484]);
+  });
+});
+
+describe("looped audio clips and their fades", () => {
+  const looped = (more: object) => {
+    const p = demoProject();
+    p.assets = [{ id: "a", name: "Break", durationSec: 0.75, sampleRate: 44100, channels: 1, source: "import", blobKey: "", originalBlobKey: null, licenseNote: "", tags: [], favorite: false, bpmEstimate: null, keyEstimate: null, aiMeta: null }];
+    p.clips = [{ ...p.clips[0]!, kind: "audio", patternId: undefined, assetId: "a", startTick: 192, lengthTicks: 384, loopSource: true, ...more }]; // 2 s at 1 s
+    return buildEventList(p).audio;
+  };
+  it("comes round until the clip ends, the last time cut short; without the switch it plays once", () => {
+    expect(looped({}).map((e) => [e.tick, e.offsetSec, e.durSec])).toEqual([[192, 0, 0.75], [336, 0, 0.75], [480, 0, 0.5]]);
+    expect(looped({ loopSource: false }).map((e) => e.durSec)).toEqual([0.75]);
+  });
+  it("a trimmed or split one starts part-way round, and pitch changes how long a round is", () => {
+    const e = looped({ offsetTicks: 192 }); // one second in = a quarter into the second time round
+    expect(e.map((x) => [+x.offsetSec.toFixed(4), +x.durSec.toFixed(4)])).toEqual([[0.25, 0.5], [0, 0.75], [0, 0.75]]);
+    expect(looped({ pitchSemitones: 12 })).toHaveLength(6); // 0.375 s a round
+  });
+  it("one fade runs over all the times round", () => {
+    const e = looped({ fadeInTicks: 192, fadeOutTicks: 96 }); // up over 1 s, down over the last half
+    expect(e.map((x) => fadeShape(x, 0, x.durSec).map(([t, l]) => [+t.toFixed(3), +l.toFixed(3)]))).toEqual([[[0, 0], [0.75, 0.75]], [[0, 0.75], [0.25, 1], [0.75, 1]], [[0, 1], [0.5, 0]]]);
+  });
+  it("joined in the middle of a fade, it goes on from there; fades that meet cross without a jump", () => {
+    const e = { durSec: 2, fadeInSec: 1, fadeOutSec: 1 };
+    expect(fadeShape(e, 1.5, 0.5)).toEqual([[0, 0.5], [0.5, 0]]);
+    expect(fadeShape({ ...e, fadeInSec: 2, fadeOutSec: 2 }, 0, 2)).toEqual([[0, 0], [1, 0.5], [2, 0]]);
   });
 });

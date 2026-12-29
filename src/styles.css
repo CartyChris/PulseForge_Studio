@@ -1449,3 +1449,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .lv-name { min-height: 44px; }
   .lv-foot .ms-btn, .lv-foot .lv-stop { min-width: 34px; height: 40px; }
 }
+
+/* ---------- Song page: fade handles on a selected audio clip (src/ui/ClipFades.tsx) ---------- */
+.pl-fade { position: absolute; top: 0; width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px solid var(--yellow); background: var(--bg1); cursor: ew-resize; touch-action: none; }
+.pl-fade::after { content: ""; position: absolute; inset: -6px; }
+.pl-fade:focus-visible { outline: 2px solid var(--ember); }
