@@ -183,8 +183,8 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
     const ch = mixerChannel(`${name}${suffix}`, PART_COLORS[role], "track", plan.volumeDb, routesToMusic ? musicBus.id : MASTER_ID);
     ch.pan = plan.pan;
     ch.effects = plan.effects.map((e) => makeEffect(e.type, e.params));
-    if (role === "kick" || role === "drums") ch.volumeDb = STRIP_DB[role];
-    else if (role !== "fx" && levels.parts[role]) ch.volumeDb = levels.parts[role]![1];
+    if (role === "kick" || role === "drums" || role === "fx") ch.volumeDb = STRIP_DB[role];
+    else if (levels.parts[role]) ch.volumeDb = levels.parts[role]![1];
     if (plan.reverbSendDb !== null) ch.sends.push({ toChannelId: reverb.id, levelDb: plan.reverbSendDb, preFader: false });
     if (plan.delaySendDb !== null) ch.sends.push({ toChannelId: delay.id, levelDb: plan.delaySendDb, preFader: false });
     inserts[role] = ch;

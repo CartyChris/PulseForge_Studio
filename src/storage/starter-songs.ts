@@ -19,6 +19,8 @@ export interface StarterSong {
   /** the two colours of its tile */
   cover: [string, string];
   spec: Partial<ProductionSpec>;
+  /** dB on a mixer strip, where this song's own sounds need it */
+  trim?: Partial<Record<"Bass" | "Chords" | "Melody" | "Counter", number>>;
 }
 
 /** A 2-bar tune: "degree@step:length", degrees counted from the key note (0), 7 = an octave up. */
@@ -46,6 +48,7 @@ export const STARTER_SONGS: StarterSong[] = [
   },
   {
     id: "electronic-128", name: "Glasshouse", description: "Festival house at 128 BPM: a bright lead, big builds and two drops", cover: ["#3ec6ff", "#4b2bd6"],
+    trim: { Bass: -1, Chords: -2 },
     spec: (() => {
       const drop = tune("4@0:3 4@3:3 7@6:4 6@10:2 4@12:4 2@16:3 4@19:3 5@22:4 4@26:2 3@28:4"), calm = tune("4@0:6 7@8:6 6@16:6 4@24:7");
       return { genre: "house", bpm: 128, key: "A", scale: "minor", seed: 1281, progression: ["VI", "VII", "i", "III"], motif: drop, instruments: { kit: "electronic", chords: "supersaw-chords", melody: "forge-lead-festival", counter: "forge-pad-aurora", bass: "forge-bass-pluck" }, styles: { chords: "pulse" },
@@ -54,6 +57,7 @@ export const STARTER_SONGS: StarterSong[] = [
   },
   {
     id: "uk-drill", name: "Grey Postcode", description: "UK drill at 142 BPM: skipping hats, 808s that dive and climb, dark strings", cover: ["#8b6cff", "#12142b"],
+    trim: { Bass: -1.5 },
     spec: (() => {
       const hook = tune("0@0:3 2@3:3 3@6:4 2@12:2 0@14:2 -1@16:4 2@20:3 1@24:6"), verse = tune("4@2:4 3@8:4 2@18:3 0@22:7");
       return { genre: "drill", bpm: 142, key: "G#", scale: "minor", seed: 1423, progression: ["i", "VI", "iv", "v"], motif: hook, instruments: { melody: "pizzicato" }, drums: { kick: "x.........x..x..|x..x......x.....", snare: "........x.......|........x.....o." },
@@ -78,6 +82,7 @@ export const STARTER_SONGS: StarterSong[] = [
   },
   {
     id: "drum-and-bass", name: "Overpass", description: "Drum & bass at 174 BPM: fast breaks, a wide reese and glassy pads", cover: ["#ff9f43", "#0d2a5e"],
+    trim: { Bass: -1.5 },
     spec: (() => {
       const drop = tune("7@0:3 6@3:3 4@6:6 2@14:2 4@16:3 6@19:3 2@22:8"), calm = tune("4@0:8 6@8:8 7@16:10");
       return { genre: "dnb", bpm: 174, key: "E", scale: "minor", seed: 1741, progression: ["VI", "VII", "i", "v"], motif: drop,
@@ -102,6 +107,7 @@ export const STARTER_SONGS: StarterSong[] = [
   },
   {
     id: "hyperpop", name: "Sugar Static", description: "Hyperpop at 160 BPM: a laser lead, blown-out 808s and sugar-rush chords", cover: ["#ff6fcf", "#3ee6d0"],
+    trim: { Bass: -2.5, Chords: -6, Melody: -1 },
     spec: (() => {
       const chorus = tune("4@0:2 4@2:2 5@4:3 4@7:1 2@8:3 0@12:2 2@14:2 4@16:2 4@18:2 6@20:3 7@24:6"), verse = tune("0@0:2 1@2:2 2@4:4 1@10:2 0@12:3 -1@16:2 0@18:2 1@20:6");
       return { genre: "pop", bpm: 160, key: "F#", scale: "major", seed: 1609, progression: ["IV", "V", "vi", "iii"], motif: chorus, instruments: { kit: "glitch-lab", bass: "forge-808-knock", chords: "forge-stab-rave", melody: "forge-lead-hyper", counter: "supersaw-chords" }, styles: { bass: "808", chords: "pluck" }, drums: { kick: "x.....x...x.....|x..x..x...x.....", "hat-closed": "x.x.x.xxx.x.x.x.|x.x.xxx.x.x.x.rr", clap: "........x.......", snare: "........x......." },
@@ -110,6 +116,7 @@ export const STARTER_SONGS: StarterSong[] = [
   },
   {
     id: "rnb-slow", name: "Slow Satin", description: "R&B at 72 BPM: soft ninth chords, finger snaps and a nylon guitar", cover: ["#c56cff", "#5a1638"],
+    trim: { Bass: -1.5 },
     spec: (() => {
       const hook = tune("4@0:4 5@5:2 4@7:3 2@11:4 1@16:4 2@21:2 4@23:3 0@27:5"), verse = tune("2@6:3 4@10:5 1@22:3 0@26:5");
       return { genre: "rnb", bpm: 72, key: "D#", scale: "major", seed: 722, progression: ["IV", "iii", "vi", "I"], motif: hook,
@@ -126,5 +133,6 @@ export const STARTER_SONGS: StarterSong[] = [
 /** Open one: the whole song, with a marker at each place worth jumping to. */
 export function openStarter(song: StarterSong): Project {
   const p = produced(song.name, song.spec);
-  return { ...p, markers: p.sections.filter((s) => /drop|hook|chorus|breakdown|bridge/i.test(s.name)).map((s) => ({ id: newId("mk"), name: s.name, tick: s.startTick, color: s.color })) };
+  const mixer = { channels: p.mixer.channels.map((c) => ({ ...c, volumeDb: c.volumeDb + (song.trim?.[c.name as "Bass"] ?? 0) })) };
+  return { ...p, mixer, markers: p.sections.filter((s) => /drop|hook|chorus|breakdown|bridge/i.test(s.name)).map((s) => ({ id: newId("mk"), name: s.name, tick: s.startTick, color: s.color })) };
 }

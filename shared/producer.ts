@@ -1193,7 +1193,7 @@ function mixPlanFor(spec: ResolvedSpec, sections: ProducedSection[]): MixPlan {
       { type: "compressor", params: { threshold: -14, ratio: 1.6, attack: 0.03, release: 0.2, knee: 12 } },
       // drive into the limiter: the auto-mix raises this (never the post-limiter fader) to reach loudness
       { type: "gain", params: { gain: 6 } },
-      { type: "limiter", params: { threshold: -1.5 } },
+      { type: "limiter", params: { threshold: -2 } },
     ],
     filterSweeps: sweeps,
   };

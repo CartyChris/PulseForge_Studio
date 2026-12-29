@@ -1,8 +1,7 @@
 import { defineConfig } from "@playwright/test";
-process.env.PF_SONGS = "all"; // TEMP
 
 export default defineConfig({
-  testDir: "e2e", testMatch: "songs*.spec.ts",
+  testDir: "e2e",
   timeout: 180_000,
   retries: 0,
   fullyParallel: !!process.env.CI, // lets --shard split long files; each shard still runs one test at a time

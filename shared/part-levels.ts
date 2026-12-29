@@ -44,15 +44,15 @@ function loudest(prod: Production, role: string, drumRole?: string): ProducedPar
 export interface Balance { snare: number; hats: number; open: number; perc: number; bass: number; chords: number; melody: number; counter: number }
 const BASE: Balance = { snare: -2, hats: -12, open: -14, perc: -13.5, bass: -2, chords: -9.5, melody: -5.5, counter: -12 };
 export const BALANCE: Record<GenreId, Balance> = {
-  trap: { ...BASE, bass: -1, chords: -11, hats: -11 },
-  drill: { ...BASE, bass: -1, chords: -11, hats: -11 },
+  trap: { ...BASE, bass: -1.5, chords: -11, hats: -11 },
+  drill: { ...BASE, bass: -2, chords: -11, hats: -11 },
   "boom-bap": { ...BASE, bass: -3, chords: -8, melody: -6 },
   lofi: { ...BASE, bass: -3, chords: -5, melody: -6, hats: -13, perc: -15, snare: -3 },
   rnb: { ...BASE, bass: -2.5, chords: -7, melody: -6 },
   pop: { ...BASE, bass: -3, chords: -8, melody: -4.5 },
   house: { ...BASE, bass: -2.5, chords: -8, melody: -6, open: -11, snare: -3 },
   techno: { ...BASE, bass: -2, chords: -10, melody: -7, hats: -11, open: -11, snare: -3 },
-  dnb: { ...BASE, bass: -1.5, chords: -9, melody: -6, snare: -1, hats: -11 },
+  dnb: { ...BASE, bass: -2.5, chords: -9, melody: -6, snare: -1, hats: -11 },
   dubstep: { ...BASE, bass: -1, chords: -10, melody: -5, snare: -1 },
   afrobeats: { ...BASE, bass: -2.5, chords: -8.5, perc: -12, snare: -3 },
   reggaeton: { ...BASE, bass: -2, melody: -5, snare: -2 },
@@ -65,7 +65,7 @@ export const BALANCE: Record<GenreId, Balance> = {
 /** The kick's own loudness before the master. */
 export const KICK_LUFS = -19;
 /** Faders of the two drum strips; what a sound needs beyond that is on its own rack channel. */
-export const STRIP_DB = { kick: 4, drums: 6 };
+export const STRIP_DB = { kick: 4, drums: 6, fx: 5 };
 /** What every instrument is brought to on its rack channel, so the effects of its mixer strip always get the same level. */
 const NOMINAL = -20;
 
@@ -90,23 +90,23 @@ const LOUDNESS: Record<GenreId, number> = {
  * and made up for here: [kick, snare, hats, open, perc, bass, chords, melody, counter, drive].
  */
 const STRIPS: Partial<Record<GenreId, readonly number[]>> = {
-  trap: [6.5, 9.5, 11, 8.5, 0, 2.5, 13, 4, 5.5, 3],
-  drill: [6.5, 8.5, 11, 0, 0, 3, 8, 2.5, 6.5, 3],
-  "boom-bap": [5, 8, 9.5, 14, 0, 1.5, 12.5, 4, 6, 3.5],
-  lofi: [6, 9.5, 10.5, 0, 9, 1.5, 7.5, 4.5, 5.5, 4],
-  rnb: [5.5, 9.5, 10, 0, 0, 3.5, 10, 2.5, 5, 4],
-  pop: [4.5, 8.5, 11, 0, 9.5, 5, 11, 4, 5.5, 4.5],
-  house: [5.5, 12, 11.5, 10.5, 9, 6, 5, 3.5, 6, 4],
-  techno: [5, 9.5, 7, 10.5, 0, 4, 7, 5.5, 7, 4],
-  dnb: [6.5, 9, 12, 12, 0, 4.5, 6, 4, 5.5, 4.5],
-  dubstep: [4.5, 9, 10.5, 9, 0, 0, 11.5, 5, 5, 2.5],
-  afrobeats: [5.5, 8.5, 0, 0, 4.5, 5.5, 11.5, 4.5, 4, 4.5],
-  reggaeton: [5.5, 8.5, 11, 0, 6.5, 4, 8.5, 4.5, 5, 4],
-  dancehall: [5.5, 8.5, 10.5, 0, 0, 4.5, 11.5, 5.5, 6, 4],
+  trap: [7, 9.5, 11, 8.5, 0, 2.5, 13, 4, 5.5, 1],
+  drill: [7, 8.5, 11, 0, 0, 3, 8, 2.5, 6.5, 1.5],
+  "boom-bap": [5, 8, 9.5, 14, 0, 1.5, 12.5, 4, 6, 2],
+  lofi: [6.5, 10, 10.5, 0, 9, 1.5, 7.5, 4.5, 5.5, 2],
+  rnb: [5.5, 10, 10, 0, 0, 3.5, 10, 2.5, 5, 2.5],
+  pop: [4.5, 9, 11, 0, 9.5, 5, 11, 4, 5.5, 3.5],
+  house: [5.5, 12.5, 11.5, 10.5, 9, 6, 5, 3.5, 6, 2.5],
+  techno: [5, 9.5, 7, 10.5, 0, 4, 7, 5.5, 7, 2.5],
+  dnb: [7, 9, 12, 12, 0, 4.5, 6, 4, 5.5, 2.5],
+  dubstep: [4.5, 9, 10.5, 9, 0, 0, 11.5, 5, 5, 2],
+  afrobeats: [5.5, 9, 0, 0, 4.5, 5.5, 11.5, 4.5, 4, 3],
+  reggaeton: [6, 9, 11, 0, 6.5, 4, 8.5, 4.5, 5, 2.5],
+  dancehall: [5.5, 9, 10.5, 0, 0, 4.5, 11.5, 5.5, 6, 2],
   phonk: [4, 8, 9, 8, 9, 0.5, 12, 3.5, 6.5, 2],
-  screwed: [6.5, 9.5, 10.5, 13.5, 0, 3, 12, 3, 3, 4],
-  "jersey-club": [5, 9.5, 12, 0, 8.5, 3.5, 6, 4, 6.5, 3.5],
-  synthwave: [4.5, 8, 9, 0, 0, 5.5, 8.5, 3, 5.5, 4],
+  screwed: [7, 10, 10.5, 13.5, 0, 3, 12, 3, 3, 2.5],
+  "jersey-club": [5, 10, 12, 0, 8.5, 3.5, 6, 4, 6.5, 1.5],
+  synthwave: [4.5, 8, 9, 0, 0, 5.5, 8.5, 3, 5.5, 2.5],
 };
 const ORDER = { kick: 0, snare: 1, hats: 2, open: 3, perc: 4, bass: 5, chords: 6, melody: 7, counter: 8 } as const, DRIVE = 9;
 

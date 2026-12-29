@@ -85,6 +85,12 @@ describe("instrument presets", () => {
     }
   });
 
+  it("the presets named after a square wave play one", () => {
+    for (const id of ["lead-square", "lead-retro"]) {
+      const p = INSTRUMENT_PRESETS.find((x) => x.id === id)!, osc = getEngine(p.engineId).params.find((d) => d.key === "osc")!;
+      expect(osc.choices![p.params.osc!], id).toBe("Square");
+    }
+  });
   it("all 15 contract preset ids exist", () => {
     const ids = new Set(INSTRUMENT_PRESETS.map((p) => p.id));
     for (const id of CONTRACT_IDS) expect(ids.has(id), `contract id "${id}" missing`).toBe(true);

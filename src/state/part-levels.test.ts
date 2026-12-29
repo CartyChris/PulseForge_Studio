@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BALANCE, balance, hitEnergy, KICK_LUFS, kindOf, loudnessTarget, noteEnergy } from "./part-levels";
-import { KIT_ENERGY, PRESET_ENERGY } from "./part-levels.generated";
-import { LoudnessMeter } from "./loudness";
-import { buildProduction, GENRE_IDS, ProductionSpecSchema } from "./producer";
-import { DRUM_KITS } from "../src/engine/kits";
-import { INSTRUMENT_PRESETS } from "../src/engine/instruments";
-import { resolvePreset } from "../src/state/production";
+import { BALANCE, balance, hitEnergy, KICK_LUFS, kindOf, loudnessTarget, noteEnergy } from "../../shared/part-levels";
+import { KIT_ENERGY, PRESET_ENERGY } from "../../shared/part-levels.generated";
+import { LoudnessMeter } from "../../shared/loudness";
+import { buildProduction, GENRE_IDS, ProductionSpecSchema } from "../../shared/producer";
+import { DRUM_KITS } from "../engine/kits";
+import { INSTRUMENT_PRESETS } from "../engine/instruments";
+import { resolvePreset } from "./production";
 
 const make = (genre: string, more: object = {}) => {
   const prod = buildProduction(ProductionSpecSchema.parse({ genre, seed: 7, ...more })), i = prod.spec.instruments;
