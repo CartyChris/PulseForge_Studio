@@ -1,7 +1,8 @@
 /** "Share as link", and the card shown when someone opens one. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exportPortable } from "../audio/export";
-import { formatSeconds, ticksToSeconds } from "../../shared/time";
+import { formatSeconds } from "../../shared/time";
+import { secAt, tempoOf } from "../../shared/tempo";
 import { songEndTick } from "../engine/playback-plan";
 import { openIncoming, songLink, useIncoming } from "../state/share";
 import { playPreview, stopPreview } from "../state/song-preview";
@@ -67,7 +68,7 @@ export function IncomingSong() {
     <Sheet title="Someone shared a song" icon="song" width={480} onClose={close}>
       <div className="vh-card">
         <b className="vh-song">{p.name}</b>
-        <span className="dim">{p.bpm} BPM · {p.key} {p.scale} · {end ? formatSeconds(ticksToSeconds(end, p.bpm)) : "a loop"} · {p.channels.length} instrument{p.channels.length === 1 ? "" : "s"}</span>
+        <span className="dim">{p.bpm} BPM · {p.key} {p.scale} · {end ? formatSeconds(secAt(tempoOf(p), end)) : "a loop"} · {p.channels.length} instrument{p.channels.length === 1 ? "" : "s"}</span>
       </div>
       {song.missing.length > 0 && <p className="small"><b>Not included</b> (the sender's own audio): {song.missing.join(", ")}</p>}
       <div className="row end wrap">

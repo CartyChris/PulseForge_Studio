@@ -9,6 +9,7 @@
  */
 import { engine } from "../engine/engine";
 import { useStudio } from "../state/store";
+import { lands } from "../engine/events";
 import { PPQ, ticksPerBar } from "../../shared/time";
 import { bandEnergies, logSpectrum, levels, Envelope, OnsetDetector, AutoGain, type Bands } from "./analysis";
 import { buildVizIndex, hitsBetween, paletteForKey, hexToRgb, type VizIndex, type VizHit, type VizPalette, type VizRole, type Rgb } from "./song";
@@ -172,6 +173,7 @@ class Feed {
     } else if (playing && !this.wasPlaying) {
       hits = idx.hits.filter((h) => Math.abs(h.tick - ticks) < 2); // starting exactly on a hit
     }
+    hits = hits.filter((h) => !h.maybe || lands(h.maybe, engine.loopPass)); // a hit that sits this pass out doesn't flash
     this.prevTicks = ticks;
     this.wasPlaying = playing;
     for (const h of hits) {

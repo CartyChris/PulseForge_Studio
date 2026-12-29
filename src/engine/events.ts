@@ -3,25 +3,54 @@
  * Consumed by both live playback (engine.ts) and offline export (render.ts), so the
  * exported WAV is scheduled by exactly the code you heard.
  */
-import type { Project, Clip, Pattern } from "../../shared/project";
+import type { Project, Clip, Note, Pattern, Step } from "../../shared/project";
 import { TICKS_PER_STEP, swungTick, ticksToSeconds } from "../../shared/time";
 import { automationMoves } from "../../shared/automation";
+import { playsOnPass, stepHits, trackLength } from "../../shared/stepplay";
+import { secBetween, tempoOf } from "../../shared/tempo";
 
-export interface NoteEvent {
+/** What decides whether something is heard this time round. */
+export interface Maybe {
+  probability: number;
+  /** names the roll of the dice: the same name always lands the same way (a roll's hits share one) */
+  chance?: string;
+  /** pattern mode: only on some passes of the loop */
+  every?: Step["every"];
+  /** a stem that leaves this channel out: it makes no sound, but still cuts its choke group */
+  silent?: boolean;
+}
+export interface SlideEvent extends Maybe { /** ticks after the note starts */ atTick: number; durTicks: number; pitch: number }
+export interface NoteEvent extends Maybe {
   tick: number;
   durTicks: number;
   channelId: string;
   pitch: number;
   velocity: number;
-  probability: number;
   pan: number;
+  slides?: SlideEvent[];
 }
-export interface DrumEvent {
+export interface DrumEvent extends Maybe {
   tick: number;
   channelId: string;
   velocity: number;
-  probability: number;
+  /** to the next hit of a roll, or one step */
+  durTicks?: number;
+  /** semitones from the channel's normal pitch */
+  pitch?: number;
+  pan?: number;
 }
+
+/** 0 to 1, always the same for the same name. */
+function dice(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), h | 1);
+  h ^= h + Math.imul(h ^ (h >>> 7), h | 61);
+  return ((h ^ (h >>> 14)) >>> 0) / 4294967296;
+}
+/** Is it heard the `pass`-th time the loop comes round? The first time is what an export and the MIDI file have. */
+export const lands = (e: Maybe, pass = 0): boolean =>
+  playsOnPass(e.every, pass) && (e.probability >= 1 || dice(`${e.chance ?? ""}@${pass}`) <= e.probability);
 export interface AudioEvent {
   tick: number;
   clipId: string;
@@ -68,41 +97,67 @@ function channelAudible(channel: Project["channels"][number], rackSolo: boolean)
   return !channel.muted && (!rackSolo || channel.soloed);
 }
 
-function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList) {
+/** A channel's notes in one pass of the pattern, a short row's repeats included. What lies past the row's end is parked. */
+function notesIn(pattern: Pattern, channelId: string, notes: Note[]): { note: Note; start: number }[] {
+  const loop = pattern.lengthSteps * TICKS_PER_STEP, own = trackLength(pattern, channelId) * TICKS_PER_STEP;
+  const out: { note: Note; start: number }[] = [];
+  for (const note of notes) if (!note.muted && note.startTick < own) for (let start = note.startTick; start < loop; start += own) out.push({ note, start });
+  return out;
+}
+
+/** Slide notes make no sound: they move the notes they start under. Several at once: lowest to lowest, and so on up. */
+function applySlides(notes: NoteEvent[], slides: NoteEvent[]): void {
+  slides.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch);
+  for (let i = 0; i < slides.length; ) {
+    let j = i;
+    while (j < slides.length && slides[j]!.tick === slides[i]!.tick) j++;
+    const now = slides.slice(i, j), tick = now[0]!.tick;
+    const under = notes.filter((n) => n.tick <= tick && tick < n.tick + n.durTicks).sort((a, b) => a.pitch - b.pitch);
+    under.forEach((n, k) => {
+      const s = now[Math.min(k, now.length - 1)]!;
+      (n.slides ??= []).push({ atTick: tick - n.tick, durTicks: s.durTicks, pitch: s.pitch, probability: s.probability, chance: s.chance });
+    });
+    i = j;
+  }
+}
+
+/** `anyPass`: one pass that stands for all of them, its "1 of 4" hits marked instead of left out (pattern mode loops it) */
+function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList, anyPass = false) {
   const rackSolo = project.channels.some((c) => c.soloed);
-  const clipStart = clip.startTick;
-  const clipEnd = clip.startTick + clip.lengthTicks;
+  const clipStart = clip.startTick, clipEnd = clip.startTick + clip.lengthTicks;
   const patternTicks = pattern.lengthSteps * TICKS_PER_STEP;
   const swing = pattern.swing || project.swing;
-  // pattern loops to fill the clip, starting at the loop the clip's offset falls in (split or
-  // left-trimmed clips can start many loops in)
-  const first = Math.max(0, Math.floor(clip.offsetTicks / patternTicks)) * patternTicks;
-  for (let base = first; base < clip.offsetTicks + clip.lengthTicks; base += patternTicks) {
-    for (const [channelId, steps] of Object.entries(pattern.steps)) {
-      const channel = project.channels.find((c) => c.id === channelId);
-      if (!channel || !channelAudible(channel, rackSolo)) continue;
-      for (const step of steps) {
-        if (step.index >= pattern.lengthSteps) continue;
+  for (const channel of project.channels) {
+    if (!channelAudible(channel, rackSolo)) continue;
+    const id = channel.id, steps = !!pattern.steps[id]?.length, drawn = pattern.notes[id]?.length ? notesIn(pattern, id, pattern.notes[id]!) : [];
+    if (!steps && !drawn.length) continue;
+    const notes: NoteEvent[] = [], slides: NoteEvent[] = [];
+    // pattern loops to fill the clip, starting at the loop the clip's offset falls in (split or
+    // left-trimmed clips can start many loops in)
+    for (let pass = Math.max(0, Math.floor(clip.offsetTicks / patternTicks)); pass * patternTicks < clip.offsetTicks + clip.lengthTicks; pass++) {
+      const base = clipStart + pass * patternTicks - clip.offsetTicks;
+      if (steps) for (const h of stepHits(pattern, id, anyPass ? null : pass, swing)) {
         // the hit belongs to the clip its grid slot is in; timing nudges (micro, swing) that would carry
         // it over the clip's edge are held at the edge, so a humanized downbeat is never dropped
-        const slot = base + step.index * TICKS_PER_STEP - clip.offsetTicks;
-        if (slot < 0 || slot >= clip.lengthTicks) continue;
-        const local = swungTick(step.index * TICKS_PER_STEP, swing) + step.micro;
-        const tick = Math.min(clipEnd - 1, Math.max(clipStart, clipStart + base + local - clip.offsetTicks));
-        out.drums.push({ tick, channelId, velocity: step.velocity, probability: step.probability });
+        const slot = base + h.step * TICKS_PER_STEP;
+        if (slot < clipStart || slot >= clipEnd) continue;
+        if (h.roll && (base + h.tick < clipStart || base + h.tick >= clipEnd)) continue; // the rest of a roll is not piled up there
+        out.drums.push({
+          tick: Math.min(clipEnd - 1, Math.max(clipStart, base + h.tick)), durTicks: h.lengthTicks, channelId: id, velocity: h.velocity,
+          probability: h.probability, chance: `${clip.id}|${id}|${pass}|${h.step}`, pitch: h.pitch, pan: h.pan, ...(h.every ? { every: h.every } : {}),
+        });
       }
-    }
-    for (const [channelId, notes] of Object.entries(pattern.notes)) {
-      const channel = project.channels.find((c) => c.id === channelId);
-      if (!channel || !channelAudible(channel, rackSolo)) continue;
-      for (const note of notes) {
-        const local = swungTick(note.startTick, swing);
-        const tick = clipStart + base + local - clip.offsetTicks;
+      for (const { note, start } of drawn) {
+        const tick = base + swungTick(start, swing);
         if (tick < clipStart || tick >= clipEnd) continue;
-        const durTicks = Math.min(note.lengthTicks, clipEnd - tick);
-        out.notes.push({ tick, durTicks, channelId, pitch: note.pitch, velocity: note.velocity, probability: note.probability, pan: note.pan });
+        (note.slide ? slides : notes).push({
+          tick, durTicks: Math.min(note.lengthTicks, clipEnd - tick), channelId: id, pitch: note.pitch, velocity: note.velocity,
+          probability: note.probability, chance: `${clip.id}|${note.id}|${pass}|${start}`, pan: note.pan,
+        });
       }
     }
+    if (slides.length) applySlides(notes, slides);
+    for (const n of notes) out.notes.push(n);
   }
 }
 
@@ -123,13 +178,13 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
       fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1,
       loopSource: false, automationPoints: [], name: pattern.name,
     };
-    patternEvents(project, pattern, virtualClip, out);
+    patternEvents(project, pattern, virtualClip, out, true);
     out.endTick = lengthTicks;
     out.notes.sort((a, b) => a.tick - b.tick);
     out.drums.sort((a, b) => a.tick - b.tick);
     return out;
   }
-  const solo = soloActiveTracks(project);
+  const solo = soloActiveTracks(project), tempo = tempoOf(project);
   for (const clip of project.clips) {
     const track = project.tracks.find((t) => t.id === clip.trackId);
     if (!track) continue;
@@ -142,10 +197,10 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
     } else if (clip.kind === "audio" && clip.assetId) {
       const asset = project.assets.find((a) => a.id === clip.assetId);
       if (!asset) continue;
-      const bpm = project.bpm;
-      const clipLenSec = ticksToSeconds(clip.lengthTicks, bpm);
+      const start = clip.startTick, end = start + clip.lengthTicks;
+      const clipLenSec = secBetween(tempo, start, end);
       const rate = sourceRate(clip);
-      const offsetSec = ticksToSeconds(clip.offsetTicks, bpm) * rate;
+      const offsetSec = ticksToSeconds(clip.offsetTicks, project.bpm) * rate; // a trim is kept in ticks at the project's own tempo
       const maxDurSec = Math.max(0.01, (asset.durationSec - offsetSec) / rate);
       out.audio.push({
         tick: clip.startTick,
@@ -154,15 +209,15 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
         offsetSec,
         durSec: Math.min(clipLenSec, maxDurSec),
         gainDb: clip.gainDb,
-        fadeInSec: ticksToSeconds(clip.fadeInTicks, bpm),
-        fadeOutSec: ticksToSeconds(clip.fadeOutTicks, bpm),
+        fadeInSec: secBetween(tempo, start, start + clip.fadeInTicks),
+        fadeOutSec: secBetween(tempo, end - clip.fadeOutTicks, end),
         reversed: clip.reversed,
         pitchSemitones: clip.pitchSemitones,
         stretch: clip.stretch,
         keepLength: clip.keepLength,
         mixerChannelId: track.mixerChannelId,
       });
-    } else if (clip.kind === "automation" && clip.automationTarget) {
+    } else if (clip.kind === "automation" && clip.automationTarget && clip.automationTarget.kind !== "bpm") { // the tempo is in tempoOf()
       // a split or left-trimmed clip starts part-way along its curve
       for (const m of automationMoves(clip.automationPoints, clip.offsetTicks, clip.offsetTicks + clip.lengthTicks)) {
         out.automation.push({ tick: clip.startTick + m.tick - clip.offsetTicks, rampTicks: m.rampTicks, value: m.value, target: clip.automationTarget });

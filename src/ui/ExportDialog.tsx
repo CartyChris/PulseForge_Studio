@@ -4,7 +4,7 @@ import { useStudio } from "../state/store";
 import { exportAudio, exportMidi, exportRange, type ExportSummary, type ExportWhat } from "../audio/export";
 import { estimateSize, type AudioFormat, type LoudnessGoal } from "../audio/encode";
 import { DEFAULT_PATTERN, fileName } from "../audio/file-name";
-import { ticksToSeconds } from "../../shared/time";
+import { secBetween, tempoOf } from "../../shared/tempo";
 import { HEAVY_LIMITING_DB } from "../../shared/limiter";
 import type { BitDepth } from "../../shared/wav";
 import type { CoverArt } from "../../shared/audio-tags";
@@ -100,7 +100,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   const seconds = useMemo(() => {
     if (midi) return 0;
     const { from, to } = exportRange(project, what);
-    return ticksToSeconds(Math.max(0, to - from), project.bpm) + (what === "loop" ? 0 : tailSec);
+    return secBetween(tempoOf(project), from, Math.max(from, to)) + (what === "loop" ? 0 : tailSec);
   }, [project, what, midi, tailSec]);
   const size = formats.reduce((n, f) => n + estimateSize(f, seconds, { sampleRate, bitDepth, mp3Kbps }), 0);
   const example = fileName(pattern, project, stems ? "Drums" : what === "loop" ? "loop" : what === "region" ? "part" : undefined);

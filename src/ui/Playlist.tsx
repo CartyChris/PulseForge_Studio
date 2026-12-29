@@ -7,7 +7,8 @@ import { useStudio, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
-import { ticksPerBar, snapTicks, clamp } from "../../shared/time";
+import { ticksPerBar, secondsToTicks, snapTicks, clamp } from "../../shared/time";
+import { secBetween, tempoOf } from "../../shared/tempo";
 import { engine } from "../engine/engine";
 import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
 
@@ -126,7 +127,8 @@ export function Playlist() {
       patchClip(drag.clipId, {
         startTick: Math.max(0, drag.orig.startTick + shift),
         lengthTicks: drag.orig.lengthTicks - shift,
-        offsetTicks: drag.orig.offsetTicks + shift,
+        // what stays must sound where it was: an audio trim is kept in ticks at the plain tempo
+        offsetTicks: Math.max(0, drag.orig.offsetTicks + (drag.orig.kind === "audio" ? secondsToTicks(secBetween(tempoOf(project), drag.orig.startTick, drag.orig.startTick + shift), project.bpm) : shift)),
       }, false);
     }
   };

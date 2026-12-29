@@ -7,6 +7,7 @@ import { newId, type EffectInstance, type EffectType } from "../../shared/projec
 import type { ParamDesc } from "./instruments";
 import { FX_DEFS } from "./fx/defs";
 import { at, glide } from "./fx/glide";
+import { Room } from "./fx/room";
 import { MAX_DELAY_SEC } from "./fx/notes";
 
 export interface EffectNode {
@@ -156,7 +157,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       { key: "wet", name: "Mix", min: 0, max: 1, default: 0.35 },
     ],
     create(p) {
-      const n = new Tone.Reverb({ decay: p.decay ?? 2.2, preDelay: p.preDelay ?? 0.02, wet: p.wet ?? 0.35 });
+      const n = new Room({ decay: p.decay ?? 2.2, preDelay: p.preDelay ?? 0.02, wet: p.wet ?? 0.35 });
       return simple(n, { decay: (x, v) => (x.decay = v), preDelay: (x, v) => (x.preDelay = v), wet: at((x) => x.wet) });
     },
   },

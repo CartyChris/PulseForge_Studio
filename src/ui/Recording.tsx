@@ -7,6 +7,7 @@ import { engine } from "../engine/engine";
 import { importAudioData, ensureAssetLoaded, assetFromChannelData } from "../audio/assets";
 import { normalizeBuffer } from "../engine/analysis";
 import { secondsToTicks, ticksPerBar } from "../../shared/time";
+import { bpmAt, secAt, tempoOf, tickAt } from "../../shared/tempo";
 import { newId } from "../../shared/project";
 import { EFFECT_CHAIN_PRESETS, presetEffects } from "../engine/effects";
 import { PulseTunePanel } from "./PulseTune";
@@ -149,10 +150,11 @@ export function Recording() {
 
       const track = vocalTrack();
       // latency compensation shifts the clip earlier; head-trim shifts it later
-      const compTicks = Math.round(secondsToTicks(recorder.latencyCompMs / 1000, project.bpm));
-      const trimTicks = Math.round(secondsToTicks(trimShiftSec, project.bpm));
+      const tempo = tempoOf(project), here = bpmAt(tempo, recordedAt);
+      const compTicks = Math.round(secondsToTicks(recorder.latencyCompMs / 1000, here));
+      const trimTicks = Math.round(secondsToTicks(trimShiftSec, here));
       const startTick = Math.max(0, recordedAt - compTicks + trimTicks);
-      const lengthTicks = Math.max(24, Math.round(secondsToTicks(useAsset.durationSec, project.bpm)));
+      const lengthTicks = Math.max(24, Math.round(tickAt(tempo, secAt(tempo, startTick) + useAsset.durationSec) - startTick));
       const lane = loopTakes ? project.takes.filter((t) => t.trackId === track.id).length : 0;
       if (micEnded) toast("The microphone stopped, so the take was saved up to there", "info");
       update((p) => ({

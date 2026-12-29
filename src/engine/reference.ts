@@ -5,7 +5,7 @@
 import * as Tone from "tone";
 import { create } from "zustand";
 import type { AudioAsset } from "../../shared/project";
-import { ticksToSeconds } from "../../shared/time";
+import { secAt, tempoOf } from "../../shared/tempo";
 import { ensureAssetLoaded, importAudioData } from "../audio/assets";
 import { useStudio } from "../state/store";
 import { engine } from "./engine";
@@ -62,7 +62,7 @@ function startAt(time: number, songTicks: number): void {
   if (!buffer || !monitor.reference) return;
   const { sync, alone } = useReference.getState(), [from, to] = part();
   const p = useStudio.getState().project;
-  const at = sync && !alone ? (readReference(p)?.startSec ?? 0) + ticksToSeconds(songTicks, p.bpm) : Math.max(freeAt, from);
+  const at = sync && !alone ? (readReference(p)?.startSec ?? 0) + secAt(engine.playMode === "song" ? tempoOf(p) : p.bpm, songTicks) : Math.max(freeAt, from);
   source = raw().createBufferSource();
   source.buffer = buffer;
   source.loop = true;

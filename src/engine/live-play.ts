@@ -7,6 +7,7 @@ import type { Project } from "../../shared/project";
 import { FACTORY_RATE, synthMetronomeTick } from "./dsp";
 import { getDrumBuffer, type BuiltGraph } from "./graph";
 import type { InstrumentInstance } from "./instruments";
+import { chokeOthers } from "./scheduler";
 import { getKit } from "./kits";
 import { bufferFromMono, SamplerInstrument } from "./sampler";
 
@@ -53,7 +54,8 @@ export class LivePlayer {
 
   /** a pad: a drum's whole sound, once; a sample for `durSec`, or all of it */
   hit(channelId: string, velocity: number, midi?: number, durSec?: number): number | null {
-    const t = this.now();
+    const t = this.now(), graph = this.graph(), project = this.project();
+    if (graph && project) chokeOthers(graph, project, channelId, t);
     const inst = this.instrument(channelId);
     if (inst instanceof SamplerInstrument) {
       if (durSec && midi !== undefined) inst.triggerAttackRelease(midi, durSec, t, velocity);

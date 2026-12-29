@@ -6,6 +6,7 @@ import * as Tone from "tone";
 import { createSampledEngines, SAMPLE_MANIFEST, SAMPLED_ENGINE_PREFIX, sampledEngineId } from "./sampled";
 import { VoiceBank, type NoteOpts, type VoiceSpec, type WaveName, type Adsr } from "./voice";
 import { pluckString } from "./pluck";
+import { Room } from "./fx/room";
 import { forgeEngine } from "./forge";
 import { FORGE_PRESETS } from "./forge/presets";
 
@@ -16,8 +17,8 @@ export interface InstrumentInstance {
   attack(midi: number, time: number, velocity: number): void;
   release(midi: number, time: number): void;
   connect(dest: Tone.ToneAudioNode | AudioNode): void;
-  /** silence everything with a quick fade */
-  releaseAll(time?: number): void;
+  /** silence everything with a quick fade (`fade` seconds, where the instrument can) */
+  releaseAll(time?: number, fade?: number): void;
   /** pitch wheel, in semitones, for the whole instrument */
   bend(semitones: number, time?: number): void;
   /** mod wheel, 0..1: vibrato */
@@ -68,7 +69,7 @@ function instrument(p: Params, banks: VoiceBank[], output: Tone.Gain, nodes: Any
     triggerAttackRelease: (midi, dur, time, vel, opts) => main!.play(midi, dur, time, vel, opts),
     attack: (midi, time, vel) => main!.hold(midi, time, vel),
     release: (midi, time) => main!.lift(midi, time),
-    releaseAll: (t) => { for (const b of banks) b.allOff(t); },
+    releaseAll: (t, fade) => { for (const b of banks) b.allOff(t, fade); },
     bend: (semis, t) => { for (const b of banks) b.bend(semis, t); },
     mod: (amount, t) => { for (const b of banks) b.mod(amount, t); },
     set: (next) => {
@@ -492,7 +493,7 @@ export const SYNTH_ENGINES: SynthEngine[] = [
       drift.chain(depth, sway);
       sway.connect(filter.detune);
       const chorus = new Tone.Chorus(0.6, 4, p.chorusDepth!).start();
-      const reverb = new Tone.Reverb({ decay: 4, wet: p.reverb! * 0.7 });
+      const reverb = new Room({ decay: 4, wet: p.reverb! * 0.7 });
       const out = new Tone.Gain(0.7);
       Tone.connect(bank.out, filter);
       filter.chain(chorus, reverb, out);

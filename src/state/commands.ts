@@ -7,7 +7,8 @@ import { startingSync, withEffectParam } from "../engine/fx/notes";
 import type { Project, Clip, Note } from "../../shared/project";
 import { newId, MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
-import { snapTicks, clamp, TICKS_PER_STEP } from "../../shared/time";
+import { snapTicks, clamp, secondsToTicks, TICKS_PER_STEP } from "../../shared/time";
+import { secAt, secBetween, tempoOf, tickAt } from "../../shared/tempo";
 import { parseGrid } from "../../shared/producer";
 import { linkNewHats } from "../../shared/choke";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
@@ -108,7 +109,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
     case "placeAudioClip": {
       const track = findOrThrow(p.tracks, cmd.trackId, "Track");
       const asset = findOrThrow(p.assets, cmd.assetId, "Asset");
-      const lengthTicks = cmd.lengthTicks ?? Math.max(TICKS_PER_STEP, Math.round((asset.durationSec / (60 / p.bpm)) * 96));
+      const lengthTicks = cmd.lengthTicks ?? Math.max(TICKS_PER_STEP, Math.round(tickAt(tempoOf(p), secAt(tempoOf(p), cmd.startTick) + asset.durationSec) - cmd.startTick));
       const clip: Clip = {
         id: newId("clip"), trackId: track.id, kind: "audio", assetId: asset.id,
         startTick: cmd.startTick, lengthTicks, muted: false, offsetTicks: 0,
@@ -140,7 +141,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
       const left: Clip = { ...clip, lengthTicks: leftLen, fadeOutTicks: 0 };
       const right: Clip = {
         ...clip, id: newId("clip"), startTick: cmd.atTick, lengthTicks: clip.lengthTicks - leftLen,
-        offsetTicks: clip.offsetTicks + leftLen, fadeInTicks: 0,
+        offsetTicks: clip.offsetTicks + (clip.kind === "audio" ? secondsToTicks(secBetween(tempoOf(p), clip.startTick, cmd.atTick), p.bpm) : leftLen), fadeInTicks: 0,
       };
       return { ...p, clips: p.clips.flatMap((c) => (c.id === clip.id ? [left, right] : [c])) };
     }

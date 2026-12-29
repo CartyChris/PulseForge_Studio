@@ -1,46 +1,23 @@
 /** The song as MIDI tracks: what you hear, one track per part, drums on the General MIDI drum map. */
-import type { Channel, Clip, Pattern, Project } from "../../shared/project";
+import type { Clip, Project } from "../../shared/project";
 import { PPQ, TICKS_PER_STEP } from "../../shared/time";
-import { passesInCycle, stepHits } from "../../shared/stepplay";
-import { buildEventList } from "../engine/events";
+import { passesInCycle } from "../../shared/stepplay";
+import { buildEventList, lands, type NoteEvent } from "../engine/events";
 import { getKit, getKitSound } from "../engine/kits";
 import { GM_DRUM, type MidiTrack } from "../midi";
 
-/** Same answer every time, so exporting twice gives the same file. */
-function dice(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 interface Hit { tick: number; lengthTicks: number; velocity: number; pitch: number }
 
-/** Every step hit of a channel in the clips that sound, on the song's timeline. A hit with a chance below
- *  100% is rolled once here: a MIDI file has no "maybe". */
-function channelHits(project: Project, clips: readonly Clip[], patterns: Map<string, Pattern>, ch: Channel, index: number): Hit[] {
-  const out: Hit[] = [];
-  const roll = dice(987654 + index);
-  for (const clip of clips) {
-    const pattern = patterns.get(clip.patternId!)!;
-    if (!pattern.steps[ch.id]?.length) continue;
-    const ticks = pattern.lengthSteps * TICKS_PER_STEP, end = clip.startTick + clip.lengthTicks;
-    for (let pass = Math.max(0, Math.floor(clip.offsetTicks / ticks)); pass * ticks < clip.offsetTicks + clip.lengthTicks; pass++) {
-      const base = pass * ticks - clip.offsetTicks;
-      const lands = new Map<number, boolean>(); // a roll plays whole or not at all
-      for (const h of stepHits(pattern, ch.id, pass, pattern.swing || project.swing)) {
-        const slot = base + h.step * TICKS_PER_STEP;
-        if (slot < 0 || slot >= clip.lengthTicks) continue;
-        if (!lands.has(h.step)) lands.set(h.step, h.probability >= 1 || roll() <= h.probability);
-        if (!lands.get(h.step)) continue;
-        out.push({ tick: Math.min(end - 1, Math.max(clip.startTick, clip.startTick + base + h.tick)), lengthTicks: h.lengthTicks, velocity: h.velocity, pitch: h.pitch });
-      }
-    }
+/** A slide has no place in a plain MIDI note: the note is tied over to the pitch it slides to. */
+function withSlides(e: NoteEvent): Hit[] {
+  const out: Hit[] = [{ tick: e.tick, lengthTicks: e.durTicks, velocity: e.velocity, pitch: e.pitch }];
+  for (const s of (e.slides ?? []).filter((x) => lands(x)).sort((a, b) => a.atTick - b.atTick)) {
+    const tick = e.tick + s.atTick, last = out[out.length - 1]!;
+    if (tick <= last.tick) { last.pitch = s.pitch; continue; }
+    last.lengthTicks = tick - last.tick;
+    out.push({ tick, lengthTicks: e.tick + e.durTicks - tick, velocity: e.velocity, pitch: s.pitch });
   }
-  return out.sort((a, b) => a.tick - b.tick);
+  return out;
 }
 
 /** The whole arrangement, or (nothing placed on the Song page yet) one pattern, for as many passes as its "1 of 4" steps need. */
@@ -53,12 +30,10 @@ export function songToMidi(project: Project, patternId?: string | null): MidiTra
     const clip: Clip = { id: "__pattern__", trackId: track.id, kind: "pattern", patternId: pattern.id, startTick: 0, lengthTicks: passesInCycle(pattern) * pattern.lengthSteps * TICKS_PER_STEP, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] };
     song = { ...project, tracks: [track], clips: [clip] };
   }
+  // the very events playback has, chances rolled the same way: the file is what you hear the first time through
   const events = buildEventList(song);
-  const patterns = new Map(song.patterns.map((p) => [p.id, p]));
-  const trackSolo = song.tracks.some((t) => t.soloed), rackSolo = song.channels.some((c) => c.soloed);
-  const playing = new Set(song.tracks.filter((t) => !t.muted && (!trackSolo || t.soloed)).map((t) => t.id));
-  const clips = song.clips.filter((c) => c.kind === "pattern" && !c.muted && playing.has(c.trackId) && patterns.has(c.patternId ?? ""));
-  const hits = new Map(song.channels.map((ch, i) => [ch.id, ch.muted || (rackSolo && !ch.soloed) ? [] : channelHits(song, clips, patterns, ch, i)]));
+  const hits = new Map(song.channels.map((c) => [c.id, [] as Hit[]]));
+  for (const e of events.drums) if (lands(e)) hits.get(e.channelId)!.push({ tick: e.tick, lengthTicks: e.durTicks ?? TICKS_PER_STEP, velocity: e.velocity, pitch: e.pitch ?? 0 });
   // a choked hat rings until the next hit of its group, at most a beat
   for (let group = 1; group <= 8; group++) {
     const all = song.channels.filter((c) => c.chokeGroup === group).flatMap((c) => hits.get(c.id)!).sort((a, b) => a.tick - b.tick);
@@ -82,9 +57,11 @@ export function songToMidi(project: Project, patternId?: string | null): MidiTra
     if (inst.type !== "drum-sound") { // a single drum only plays its steps
       const sounds = inst.type === "drum-kit" ? getKit(inst.kitId).sounds : null;
       for (const e of events.notes) {
-        if (e.channelId !== ch.id) continue;
-        const pitch = sounds ? GM_DRUM[sounds[((e.pitch % sounds.length) + sounds.length) % sounds.length]!.role] : e.pitch;
-        notes.push({ pitch, startTick: e.tick, lengthTicks: e.durTicks, velocity: e.velocity });
+        if (e.channelId !== ch.id || !lands(e)) continue;
+        for (const h of withSlides(e)) {
+          const pitch = sounds ? GM_DRUM[sounds[((h.pitch % sounds.length) + sounds.length) % sounds.length]!.role] : h.pitch;
+          notes.push({ pitch, startTick: h.tick, lengthTicks: h.lengthTicks, velocity: h.velocity });
+        }
       }
     }
     if (!notes.length) continue;

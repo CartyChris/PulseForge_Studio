@@ -6,7 +6,9 @@
 import * as Tone from "tone";
 import type { Project } from "../../shared/project";
 import { PPQ, ticksPerBar } from "../../shared/time";
-import { buildGraph, applyLiveParams, scheduleEvents, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
+import { bpmAt, tempoOf, type TempoMap } from "../../shared/tempo";
+import { buildGraph, applyLiveParams, scheduleMetronome, bufferResolverRef, type BuiltGraph } from "./graph";
+import { scheduleEvents, type Schedule } from "./scheduler";
 import { buildEventList } from "./events";
 import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
 import { SamplerInstrument } from "./sampler";
@@ -40,7 +42,10 @@ class AudioEngine {
   private graph: BuiltGraph | null = null;
   private project: Project | null = null;
   private buffers = new Map<string, AudioBuffer>();
-  private scheduled: ReturnType<typeof scheduleEvents> | null = null;
+  private scheduled: Schedule | null = null;
+  /** the finished clip copies the schedule plays from */
+  private warps: { release(): void } | null = null;
+  private starting: Promise<void> | null = null;
   private metronomeIds: number[] = [];
   private structuralSig = "";
   /** event signature the current schedule was built from (skip no-op reschedules) */
@@ -64,6 +69,8 @@ class AudioEngine {
   /** when (audio clock) and where the transport last started: with a count-in, that is still to come */
   startedAt = { time: 0, tick: 0 };
   playing = false;
+  /** how many times the loop has come round since play: "2 of 4" hits and chances go by it */
+  loopPass = 0;
   /** FL-style playback switch: "pattern" loops the rack's active pattern; "song" plays the playlist. */
   playMode: "pattern" | "song" = "pattern";
   activePatternId: string | null = null;
@@ -78,8 +85,14 @@ class AudioEngine {
     }
   }
 
-  async init(): Promise<void> {
-    if (this._initialized) return;
+  /** Safe to call from everywhere at once: the first call does the work, the others wait for it. */
+  init(): Promise<void> {
+    if (this._initialized) return Promise.resolve();
+    if (this.starting) void Tone.start(); // this call may be the tap the browser was waiting for
+    return (this.starting ??= this.boot().catch((err) => { this.starting = null; throw err; }));
+  }
+
+  private async boot(): Promise<void> {
     setAudioSession("playback");
     applyLatency();
     await Tone.start();
@@ -175,7 +188,8 @@ class AudioEngine {
     this.project = project;
     if (!this._initialized) return;
     const transport = Tone.getTransport();
-    if (transport.bpm.value !== project.bpm) transport.bpm.value = project.bpm;
+    // while an automated tempo runs, the schedule sets it: an edit must not throw it back
+    if (!(this.playing && this.tempo().changes.length) && transport.bpm.value !== project.bpm) transport.bpm.value = project.bpm;
     transport.timeSignature = [project.timeSignature.num, project.timeSignature.den];
     this.applyLoopSettings();
     bufferResolverRef.current = (id) => this.getAssetBuffer(id);
@@ -190,10 +204,16 @@ class AudioEngine {
       this.rebuildGraph();
     } else if (prev && prev !== project) {
       applyLiveParams(this.graph, prev, project);
-      if (this.playing && (prev.bpm !== project.bpm || prev.timeSignature !== project.timeSignature)) syncToTransport(this.graph.mixer, project);
+      if (this.playing && !this.tempo().changes.length && (prev.bpm !== project.bpm || prev.timeSignature !== project.timeSignature)) syncToTransport(this.graph.mixer, project);
     }
     // and only a change in what would be heard needs a reschedule
     if (this.playing && this.currentEventSig() !== this.eventSig) this.debouncedReschedule();
+  }
+
+  /** the tempo of what is playing: a pattern on its own has the song's plain BPM */
+  private tempo(): TempoMap {
+    const p = this.project;
+    return !p || this.playMode === "pattern" ? { bpm: p?.bpm ?? 120, changes: [] } : tempoOf(p);
   }
 
   private currentEventSig(): string {
@@ -229,7 +249,7 @@ class AudioEngine {
     this.rebuildCount++;
     if (wasScheduled && this.playing) {
       this.scheduleAll();
-      this.scheduled?.startAudioAt(Tone.getTransport().ticks);
+      this.pickUp();
     }
   }
 
@@ -240,18 +260,24 @@ class AudioEngine {
       if (!this.playing || this.currentEventSig() === this.eventSig) return;
       this.clearSchedule();
       this.scheduleAll();
-      // clips already playing were cut by clearSchedule: pick them up where they are
-      this.scheduled?.startAudioAt(Tone.getTransport().ticks);
+      this.pickUp(); // clips already playing were cut by clearSchedule
     }, 120);
+  }
+
+  /** Join a transport that is already running: everything in progress carries on from where it will be in a moment. */
+  private pickUp(): void {
+    const transport = Tone.getTransport(), at = Math.max(Tone.now(), this.startedAt.time);
+    this.scheduled?.start(at > this.startedAt.time ? transport.getTicksAtTime(at) : this.startedAt.tick, at);
   }
 
   private clearSchedule(): void {
     const transport = Tone.getTransport();
     if (this.scheduled) {
-      this.scheduled.ids.forEach((id) => transport.clear(id));
-      this.scheduled.disposeSources();
+      this.scheduled.dispose();
       this.scheduled = null;
     }
+    this.warps?.release();
+    this.warps = null;
     this.metronomeIds.forEach((id) => transport.clear(id));
     this.metronomeIds = [];
   }
@@ -262,8 +288,10 @@ class AudioEngine {
       ? (this.activePatternId ?? this.project.patterns[0]?.id)
       : undefined;
     const events = buildEventList(this.project, patternId ? { patternId } : undefined);
-    void prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start
-    this.scheduled = scheduleEvents(this.project, events, this.graph, (id) => this.getAssetBuffer(id));
+    this.warps = prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start
+    this.scheduled = scheduleEvents(events, this.graph, (id) => this.getAssetBuffer(id), {
+      project: () => this.project!, tempo: this.tempo(), pass: () => this.loopPass, loopEndTick: this.plan.loop ? this.plan.endTick : null,
+    });
     this.eventSig = this.currentEventSig();
     if (this.project.metronome && this.masterTap) {
       const bars = Math.max(8, Math.ceil(events.endTick / ticksPerBar(this.project.timeSignature)) + 4);
@@ -292,23 +320,23 @@ class AudioEngine {
     // a loop region you're not inside would snap you straight back into it: release it instead
     if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
     tick = startTickFor(this.plan, tick); // at/after the song's end → from the top; inside the pattern
+    const already = this.playing;
+    if (already) this.releaseAllVoices();
+    else this.loopPass = 0;
     transport.ticks = tick;
     this.clearSchedule();
     this.scheduleAll();
     this.playing = true;
     this.cancelCountIn?.();
     this.cancelCountIn = null;
+    if (already) return this.pickUp();
     if (countInBars > 0 && this.masterTap) {
-      const clicksAt = Tone.now() + 0.1;
-      this.startedAt = { time: clicksAt + countInSeconds(this.project, countInBars), tick };
-      this.cancelCountIn = countInClicks(this.project, this.masterTap, countInBars, clicksAt);
-      transport.start(this.startedAt.time, `${tick}i`);
-      this.scheduled?.startAudioAt(tick, this.startedAt.time);
-      return;
-    }
-    this.startedAt = { time: Tone.now(), tick };
-    transport.start();
-    this.scheduled?.startAudioAt(transport.ticks);
+      const clicksAt = Tone.now() + 0.1, counted = { ...this.project, bpm: bpmAt(this.tempo(), tick) };
+      this.startedAt = { time: clicksAt + countInSeconds(counted, countInBars), tick };
+      this.cancelCountIn = countInClicks(counted, this.masterTap, countInBars, clicksAt);
+    } else this.startedAt = { time: Tone.now(), tick };
+    transport.start(this.startedAt.time, `${tick}i`);
+    this.scheduled?.start(tick, this.startedAt.time);
   }
 
   get countingIn(): boolean {
@@ -335,7 +363,8 @@ class AudioEngine {
     if (this.loopListening) return;
     this.loopListening = true;
     Tone.getTransport().on("loop", (time: number) => {
-      if (this.playing) this.scheduled?.wrapAudio(time, this.plan.startTick);
+      this.loopPass++;
+      if (this.playing) this.scheduled?.wrap(time, this.plan.startTick);
     });
   }
 
@@ -343,7 +372,7 @@ class AudioEngine {
     if (this.countingIn) return this.stop(); // nothing has played yet: call it off
     Tone.getTransport().pause();
     this.playing = false;
-    this.scheduled?.disposeSources();
+    this.scheduled?.cut();
     if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.releaseAllVoices();
   }
@@ -356,6 +385,7 @@ class AudioEngine {
     transport.ticks = 0;
     this.playing = false;
     this.scheduled?.restoreAutomation();
+    if (this.project) transport.bpm.value = this.project.bpm;
     if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.clearSchedule();
     this.releaseAllVoices();
@@ -367,14 +397,14 @@ class AudioEngine {
     const wasPlaying = this.playing;
     if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
     if (wasPlaying) {
-      this.scheduled?.disposeSources();
+      this.scheduled?.cut();
       this.releaseAllVoices();
     }
     transport.ticks = Math.max(0, tick);
     if (wasPlaying) {
       this.clearSchedule();
       this.scheduleAll();
-      this.scheduled?.startAudioAt(transport.ticks);
+      this.pickUp();
     }
   }
 
@@ -458,7 +488,7 @@ class AudioEngine {
     if (!nodes) return;
     if (param === "volumeDb") nodes.volume.volume.value = value as number;
     else if (param === "pan") nodes.panner.pan.value = value as number;
-    else if (param === "mute") nodes.volume.mute = value as boolean;
+    else if (param === "mute") nodes.post.gain.value = value ? 0 : 1;
   }
 
   setEffectParam(mixerChannelId: string, effectId: string, param: string, value: number): void {
