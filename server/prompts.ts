@@ -39,7 +39,8 @@ Available commands (each an object with "type" plus fields):
 - {"type":"renameTrack","trackId":string,"name":string}
 - {"type":"createChannel","name":string,"instrument":{"type":"drum-sound","kitId":string,"soundId":string} or {"type":"synth","synthId":string,"presetId":string,"params":{}}}
 - {"type":"createPattern","name":string,"lengthSteps":int}
-- {"type":"setSteps","patternId":string,"channelId":string,"steps":[{"index":int,"velocity":0-1,"probability":0-1,"micro":-12..12}]}
+- {"type":"setSteps","patternId":string,"channelId":string,"steps":[{"index":int,"velocity":0-1,"probability":0-1,"micro":-12..12}]} — optional per step: "ratchet":1-8 (even roll inside the step), "pitch":-24..24 semitones, "pan":-1..1, "every":[2,4] (only the 2nd of every 4 passes)
+- {"type":"setChannelLength","patternId":string,"channelId":string,"lengthSteps":int|null} — a shorter row loops inside the pattern (polymeter) | {"type":"setChokeGroup","channelId":string,"group":1-8|null} — drums in one group cut each other off (open and closed hat)
 - {"type":"addNotes","patternId":string,"channelId":string,"replace":bool,"notes":[{"pitch":0-127,"startTick":int,"lengthTicks":int,"velocity":0-1,"pan":-1..1,"probability":0-1}]} (96 ticks per beat, 24 per 16th step)
 - {"type":"placePatternClip","trackId":string,"patternId":string,"startTick":int,"lengthTicks":int}
 - {"type":"placeAudioClip","trackId":string,"assetId":string,"startTick":int}

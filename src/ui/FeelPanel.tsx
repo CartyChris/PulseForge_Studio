@@ -4,6 +4,7 @@ import { useStudio } from "../state/store";
 import { allFeels, useFeels } from "../state/feels";
 import { applyFeel, applyFeelToNotes, feelFromSteps, type Feel } from "../../shared/feel";
 import { newId } from "../../shared/project";
+import { trackLength } from "../../shared/stepplay";
 import { Icon } from "./shell/Icons";
 
 export function FeelPanel({ onClose }: { onClose: () => void }) {
@@ -37,11 +38,11 @@ export function FeelPanel({ onClose }: { onClose: () => void }) {
   const saveMine = async () => {
     if (!channel) return toast("Select the channel whose feel you want to save", "error");
     const id = newId("feel");
-    if (!feelFromSteps(pattern.steps[channel.id] ?? [], pattern.lengthSteps, 0, "", id)) return toast(`${channel.name} has no steps to learn a feel from`, "error");
+    if (!feelFromSteps(pattern.steps[channel.id] ?? [], trackLength(pattern, channel.id), 0, "", id)) return toast(`${channel.name} has no steps to learn a feel from`, "error");
     const name = prompt("Name this feel", `${channel.name} feel`)?.trim();
     if (!name) return;
     try {
-      await save(feelFromSteps(pattern.steps[channel.id]!, pattern.lengthSteps, pattern.swing || project.swing, name, id)!);
+      await save(feelFromSteps(pattern.steps[channel.id]!, trackLength(pattern, channel.id), pattern.swing || project.swing, name, id)!);
       toast(`Feel "${name}" saved. It's there in every song.`, "success");
     } catch { toast("This browser wouldn't store the feel", "error"); }
   };

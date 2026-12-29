@@ -104,3 +104,29 @@ describe("command reducer", () => {
     expect(p.clips).toHaveLength(0);
   });
 });
+
+describe("step sequencer commands", () => {
+  it("steps keep rolls, pitch, pan and 'x of y', and refuse what no step can do", () => {
+    const p = base();
+    const plan = (step: object) => validateEditPlan({ version: 1, title: "t", commands: [{ type: "setSteps", patternId: p.patterns[0]!.id, channelId: p.channels[0]!.id, steps: [{ index: 0, ...step }] }] });
+    const out = applyCommands(p, plan({ ratchet: 3, pitch: -5, pan: 0.5, every: [2, 4] }).commands);
+    expect(out.patterns[0]!.steps[p.channels[0]!.id]![0]).toMatchObject({ ratchet: 3, pitch: -5, pan: 0.5, every: [2, 4] });
+    for (const bad of [{ ratchet: 9 }, { pitch: 40 }, { every: [1, 9] }]) expect(() => plan(bad)).toThrow(/Invalid/);
+  });
+  it("a row's own length is stored only while it is shorter than the pattern", () => {
+    const p = base();
+    const patternId = p.patterns[0]!.id, channelId = p.channels[0]!.id;
+    const at = (lengthSteps: number | null, from = p) => applyCommand(from, { type: "setChannelLength", patternId, channelId, lengthSteps });
+    expect(at(12).patterns[0]!.channelLengths).toEqual({ [channelId]: 12 });
+    expect(at(16, at(12)).patterns[0]!.channelLengths).toBeUndefined();
+    expect(at(null, at(12)).patterns[0]!.channelLengths).toBeUndefined();
+  });
+  it("an open hat added beside a closed one cuts with it; the choke group can be set and cleared", () => {
+    const hat = (kind: string) => ({ type: "createChannel" as const, name: kind, instrument: { type: "drum-sound" as const, kitId: "trap-808", soundId: `trap-808/hat-${kind}` } });
+    let p = applyCommands(base(), [hat("closed"), hat("open")]);
+    expect(p.channels.map((c) => c.chokeGroup)).toEqual([undefined, 1, 1]);
+    p = applyCommand(p, { type: "setChokeGroup", channelId: p.channels[2]!.id, group: null });
+    expect(p.channels[2]!.chokeGroup).toBeUndefined();
+    expect(applyCommand(p, hat("closed")).channels.map((c) => c.chokeGroup)).toEqual([undefined, 1, undefined, undefined]);
+  });
+});

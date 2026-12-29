@@ -20,6 +20,8 @@ import { recordTap, nextRepeatTick, REPEAT_RATES, type RepeatRate } from "../../
 import { GROOVES } from "../../../shared/grooves";
 import { unswing } from "../../../shared/live-record";
 import { lateness, playedTick, setBeatPads } from "../../state/live";
+import { trackLength } from "../../../shared/stepplay";
+import { linkNewHats } from "../../../shared/choke";
 
 const PAD_COLORS = ["#ff6a3d", "#ffc94d", "#3ec6ff", "#4fe39a", "#8b6cff", "#ff6fcf", "#5ee6d0", "#ff9f43"];
 
@@ -51,7 +53,7 @@ export function applyGroove(genre: GenreId): string {
       for (let off = 0; off < pattern.lengthSteps; off += 32) for (const h of hits) if (h.index + off < pattern.lengthSteps) tiled.push({ index: h.index + off, velocity: h.velocity, probability: h.probability, micro: h.micro });
       steps[ch.id] = tiled;
     }
-    return { ...p, channels, patterns: p.patterns.map((x) => (x.id === pattern.id ? { ...x, steps, swing: GENRES[genre].swing } : x)) };
+    return { ...p, channels: linkNewHats(p.channels, channels), patterns: p.patterns.map((x) => (x.id === pattern.id ? { ...x, steps, swing: GENRES[genre].swing } : x)) };
   });
   return `${GENRES[genre].name} groove written into “${pattern.name}” (undo with ⌘Z)`;
 }
@@ -92,7 +94,7 @@ export function BeatPage() {
   const pads = [...drumChannels, ...samplerPads].slice(0, 16);
 
   /** play a pad; while Rec is on and the song is playing, write the hit into the current pattern */
-  const tap = (ch: Channel, velocity = 0.95, late = 0, repeated = false): boolean => {
+  const tap = (ch: Channel, velocity = 0.95, late = 0, repeated = false, repeatTicks = 0): boolean => {
     const pitch = ch.instrument.type === "sampler" ? (ch.instrument.params.rootNote ?? 60) : 48; // samplers at their root (natural speed)
     if (repeated) void engine.auditionNote(ch.id, pitch, 0.4, velocity);
     else engine.hitPad(ch.id, velocity, pitch, 0.4);
@@ -104,8 +106,8 @@ export function BeatPage() {
       const pat = st.project.patterns.find((x) => x.id === st.selection.patternId) ?? st.project.patterns[0];
       if (!pat) return false;
       // your own hits go where you heard yourself play them; Note Repeat is already on the transport's clock
-      const at = Math.max(0, repeated ? engine.positionTicks : unswing(playedTick(late, pat.lengthSteps * 24) ?? 0, pat.swing || st.project.swing));
-      st.update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, steps: { ...x.steps, [ch.id]: recordTap(x.steps[ch.id] ?? [], at, x.lengthSteps, velocity, quantize) } } : x)) }), { undoable: false });
+      const at = Math.max(0, repeated ? engine.positionTicks % (pat.lengthSteps * 24) : unswing(playedTick(late, pat.lengthSteps * 24) ?? 0, pat.swing || st.project.swing));
+      st.update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, steps: { ...x.steps, [ch.id]: recordTap(x.steps[ch.id] ?? [], at, trackLength(x, ch.id), velocity, quantize, repeatTicks) } } : x)) }), { undoable: false });
       return true;
     }
     return false;
@@ -115,16 +117,16 @@ export function BeatPage() {
   const stopRepeat = () => { clearTimeout(repeatTimer.current.t); clearInterval(repeatTimer.current.i); repeatTimer.current = {}; };
   /** pad down: hit now, and with Note Repeat on keep hitting on the grid until released */
   const padDown = (ch: Channel, late = 0) => {
-    tap(ch, 0.95, late);
-    if (repeat === "off") return;
-    const rateTicks = REPEAT_RATES.find((r) => r.id === repeat)!.ticks;
+    const rateTicks = REPEAT_RATES.find((r) => r.id === repeat)?.ticks ?? 0;
+    tap(ch, 0.95, late, false, rateTicks);
+    if (!rateTicks) return;
     const msPerTick = 60000 / useStudio.getState().project.bpm / 96;
     const ph = usePlayhead.getState();
     const wait = ph.playing ? (nextRepeatTick(ph.ticks + 1, rateTicks) - ph.ticks) * msPerTick : rateTicks * msPerTick;
     stopRepeat();
     repeatTimer.current.t = setTimeout(() => {
-      tap(ch, 0.8, 0, true);
-      repeatTimer.current.i = setInterval(() => tap(ch, 0.8, 0, true), rateTicks * msPerTick);
+      tap(ch, 0.8, 0, true, rateTicks);
+      repeatTimer.current.i = setInterval(() => tap(ch, 0.8, 0, true, rateTicks), rateTicks * msPerTick);
     }, wait);
   };
   useEffect(() => stopRepeat, []);
@@ -158,7 +160,7 @@ export function BeatPage() {
     <div className="page-fill">
       <div className="page-bar">
         <h1><Icon name="pads" /> Beat</h1>
-        <span className="sub">Tap pads to hear sounds · tap steps to program · press and hold (right-click) a step for velocity & timing</span>
+        <span className="sub">Tap pads to hear sounds · tap or drag across steps to program · press and hold (right-click) a step for rolls, pitch, chance & timing</span>
         <div className="spacer" />
         <label className="small dim row">Kit
           <select className="sel" value={currentKit} onChange={(e) => toast(swapKit(e.target.value), "success")} aria-label="Drum kit">

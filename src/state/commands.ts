@@ -9,6 +9,7 @@ import { newId, MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
 import { snapTicks, clamp, TICKS_PER_STEP } from "../../shared/time";
 import { parseGrid } from "../../shared/producer";
+import { linkNewHats } from "../../shared/choke";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
 import { DRUM_KITS } from "../engine/kits";
 
@@ -54,7 +55,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
         id: newId("ch"), name: cmd.name, color: cmd.color ?? "#e8663c", instrument: cmd.instrument,
         volumeDb: 0, pan: 0, muted: false, soloed: false, mixerChannelId: null,
       };
-      return { ...p, channels: [...p.channels, channel] };
+      return { ...p, channels: linkNewHats(p.channels, [...p.channels, channel]) };
     }
     case "createPattern": {
       const pattern = { id: newId("pat"), name: cmd.name, color: cmd.color ?? "#4cc2ff", lengthSteps: cmd.lengthSteps, steps: {}, notes: {}, swing: 0 };
@@ -66,6 +67,18 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
       const updated = { ...pattern, steps: { ...pattern.steps, [cmd.channelId]: cmd.steps } };
       return { ...p, patterns: p.patterns.map((x) => (x.id === pattern.id ? updated : x)) };
     }
+    case "setChannelLength": {
+      const pattern = findOrThrow(p.patterns, cmd.patternId, "Pattern");
+      findOrThrow(p.channels, cmd.channelId, "Channel");
+      const { [cmd.channelId]: _old, ...others } = pattern.channelLengths ?? {};
+      const own = cmd.lengthSteps !== null && cmd.lengthSteps < pattern.lengthSteps;
+      const lengths = own ? { ...others, [cmd.channelId]: cmd.lengthSteps! } : others;
+      const updated = { ...pattern, channelLengths: Object.keys(lengths).length ? lengths : undefined };
+      return { ...p, patterns: p.patterns.map((x) => (x.id === pattern.id ? updated : x)) };
+    }
+    case "setChokeGroup":
+      findOrThrow(p.channels, cmd.channelId, "Channel");
+      return patchChannel(p, cmd.channelId, { chokeGroup: cmd.group ?? undefined });
     case "addNotes": {
       const pattern = findOrThrow(p.patterns, cmd.patternId, "Pattern");
       findOrThrow(p.channels, cmd.channelId, "Channel");

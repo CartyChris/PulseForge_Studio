@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { fillEnding, ghostNotes, shiftSteps, polyrhythm, accentEvery, thin, reverseSteps, ratchet, recordTap, nextRepeatTick, REPEAT_RATES } from "./patterntools";
+import { fillEnding, ghostNotes, shiftSteps, polyrhythm, accentEvery, thin, reverseSteps, ratchet, recordTap, nextRepeatTick, REPEAT_RATES, patchSteps, paintSteps, copySteps, pasteSteps, nudgeSteps, fillEvery, fillLastBeat, kitFill } from "./patterntools";
 import type { Step } from "./project";
+import { stepHits } from "./stepplay";
 
 const s = (index: number, velocity = 0.85): Step => ({ index, velocity, probability: 1, micro: 0 });
 
@@ -73,15 +74,13 @@ describe("pattern tools", () => {
     expect(reverseSteps(reverseSteps([s(2), s(5)], 16), 16).map((x) => x.index)).toEqual([2, 5]);
   });
 
-  it("ratchet replaces one step with descending-velocity sub-hits inside the slot", () => {
-    const out = ratchet([s(0), s(4, 1)], 4, 3, 24);
-    const hits = out.filter((x) => x.index === 4);
-    expect(hits).toHaveLength(3);
-    expect(hits[0]!.micro).toBe(0);
-    expect(hits[1]!.micro).toBeGreaterThan(hits[0]!.micro);
-    expect(hits[2]!.velocity).toBeLessThan(hits[0]!.velocity);
-    expect(out.filter((x) => x.index === 0)).toHaveLength(1); // other steps untouched
-    for (const h of hits) expect(Math.abs(h.micro)).toBeLessThanOrEqual(12); // within schema range
+  it("ratchet makes one step roll evenly, for every count (triples used to land at 0, 8, 12)", () => {
+    for (const n of [2, 3, 4, 6, 8]) {
+      const out = ratchet([s(0), s(4, 1)], 4, n);
+      expect(out).toEqual([s(0), { ...s(4, 1), ratchet: n }]);
+      const ticks = stepHits({ lengthSteps: 16, steps: { c: out } }, "c", 0, 0).filter((h) => h.step === 4).map((h) => h.tick);
+      expect(ticks).toEqual(Array.from({ length: n }, (_, k) => 96 + (k * 24) / n));
+    }
   });
 
   it("ratchet is a no-op for a missing step or count < 2", () => {
@@ -111,5 +110,76 @@ describe("live recording & note repeat", () => {
     expect(nextRepeatTick(25, 24)).toBe(48);
     expect(nextRepeatTick(33, 32)).toBe(64);
     expect(REPEAT_RATES.map((r) => r.ticks)).toEqual([96, 48, 32, 24, 16, 12]);
+  });
+});
+
+describe("editing a range of steps", () => {
+  const row = () => [s(0), s(3, 0.5), s(4), s(12)];
+  it("patches only the range, and a reset field leaves no trace", () => {
+    const out = patchSteps(row(), 3, 4, { pitch: 5, every: [2, 4] });
+    expect(out.map((x) => [x.index, x.pitch, x.every])).toEqual([[0, undefined, undefined], [3, 5, [2, 4]], [4, 5, [2, 4]], [12, undefined, undefined]]);
+    expect(patchSteps(out, 0, 15, { pitch: 0, every: null, ratchet: 1, pan: 0 })).toEqual(row());
+  });
+  it("a recorded roll moves together and becomes one rolling step when a roll is set", () => {
+    const two = [{ ...s(2), micro: -8 }, { ...s(2), micro: 8 }];
+    expect(patchSteps(two, 2, 2, { micro: -10 }).map((x) => x.micro)).toEqual([-10, 6]);
+    expect(patchSteps(two, 2, 2, { ratchet: 3 })).toHaveLength(1);
+  });
+  it("paints without replacing what is there, and erases", () => {
+    expect(paintSteps(row(), [2, 3, 4], true).map((x) => [x.index, x.velocity])).toEqual([[0, 0.85], [2, 0.85], [3, 0.5], [4, 0.85], [12, 0.85]]);
+    expect(paintSteps(row(), [3, 4, 5], false).map((x) => x.index)).toEqual([0, 12]);
+    const same = row();
+    expect(paintSteps(same, [0, 3], true)).toBe(same); // nothing changed: no edit, no undo step
+  });
+  it("copies, pastes over what is there, and never writes past the end", () => {
+    const clip = copySteps(row(), 3, 6);
+    expect(clip.map((x) => x.index)).toEqual([0, 1]);
+    expect(pasteSteps(row(), clip, 12, 4, 16).map((x) => [x.index, x.velocity])).toEqual([[0, 0.85], [3, 0.5], [4, 0.85], [12, 0.5], [13, 0.85]]);
+    expect(pasteSteps([], clip, 15, 4, 16).map((x) => x.index)).toEqual([15]);
+  });
+  it("nudges a selection, stops at the edges, and rolls a whole row round", () => {
+    expect(nudgeSteps(row(), 3, 4, 1, 16).map((x) => x.index)).toEqual([0, 4, 5, 12]);
+    expect(nudgeSteps(row(), 0, 4, -1, 16)).toEqual(row());
+    expect(nudgeSteps(row(), 0, 15, -1, 16).map((x) => x.index)).toEqual([2, 3, 11, 15]);
+  });
+  it("fills every N steps with an offset and keeps the hits already on that grid", () => {
+    expect(fillEvery(row(), 4, 0, 16).map((x) => x.index)).toEqual([0, 4, 8, 12]);
+    expect(fillEvery(row(), 8, 3, 16).map((x) => [x.index, x.velocity])).toEqual([[3, 0.5], [11, 0.85]]);
+  });
+  it("the last-beat fill rises, ends in a roll and leaves the rest alone", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const out = fillLastBeat(row(), 16, 4, seed * 7919);
+      expect(out.filter((x) => x.index < 12)).toEqual([s(0), s(3, 0.5), s(4)]);
+      const beat = out.filter((x) => x.index >= 12);
+      expect(beat.map((x) => x.index)).toEqual([12, 13, 14, 15]);
+      for (let k = 1; k < 4; k++) expect(beat[k]!.velocity).toBeGreaterThan(beat[k - 1]!.velocity);
+      expect([2, 3, 4]).toContain(beat[3]!.ratchet);
+    }
+  });
+  it("the kit fill clears the hats, builds the snare and leaves other rows out", () => {
+    const out = kitFill({ kick: [s(0), s(14)], snare: [s(4)], "hat-closed": [s(10), s(12), s(14)], cowbell: [s(1)] }, 16, 4, 5);
+    expect(out["hat-closed"]!.map((x) => x.index)).toEqual([10]);
+    expect(out.kick!.map((x) => x.index)).toEqual([0, 12]);
+    expect(out.snare!.map((x) => x.index)).toEqual([4, 12, 13, 14, 15]);
+    expect(out.cowbell).toBeUndefined();
+  });
+});
+
+describe("note repeat writes even hits", () => {
+  const played = (rate: number, jitter: number[]) => {
+    let row: Step[] = [];
+    for (let t = 0, k = 0; t < 16 * 24; t += rate, k++) row = recordTap(row, t + jitter[k % jitter.length]!, 16, 0.8, true, rate);
+    return stepHits({ lengthSteps: 16, steps: { c: row } }, "c", 0, 0).map((h) => h.tick);
+  };
+  it("every rate comes back exactly on its grid, however late the timers fire", () => {
+    for (const { ticks } of REPEAT_RATES) {
+      expect(played(ticks, [0, 3, 1, 4])).toEqual(Array.from({ length: (16 * 24) / ticks }, (_, k) => k * ticks));
+    }
+  });
+  it("a second pass over the same roll adds nothing", () => {
+    let row = recordTap([], 0, 16, 0.8, true, 12);
+    row = recordTap(row, 12, 16, 0.8, true, 12);
+    expect(row).toEqual([{ ...s(0, 0.8), ratchet: 2 }]);
+    expect(recordTap(recordTap(row, 384, 16, 0.6, true, 12), 396, 16, 0.6, true, 12)).toEqual(row);
   });
 });

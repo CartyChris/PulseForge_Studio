@@ -79,18 +79,96 @@ export function reverseSteps(steps: Step[], lengthSteps: number): Step[] {
     .sort((a, b) => a.index - b.index);
 }
 
-/** Roll/ratchet: replace one step with `count` faster hits using micro-timing offsets. */
-export function ratchet(steps: Step[], index: number, count = 3, ticksPerStep = 24): Step[] {
-  const target = steps.find((s) => s.index === index);
-  if (!target || count < 2) return steps;
-  const rest = steps.filter((s) => s.index !== index);
-  const sub = Math.floor(ticksPerStep / count);
-  const hits: Step[] = [];
-  for (let i = 0; i < count; i++) {
-    hits.push({ ...target, micro: clamp(i * sub, -12, 12), velocity: clamp(target.velocity * (1 - i * 0.12), 0.05, 1) });
-  }
-  // only the first keeps the exact step slot; later hits ride micro-timing within it
-  return [...rest, ...hits].sort((a, b) => a.index - b.index || a.micro - b.micro);
+/** Roll: make one step play `count` even hits inside its slot. Steps can hold 1-8. */
+export function ratchet(steps: Step[], index: number, count = 3): Step[] {
+  if (count < 2) return steps;
+  return patchSteps(steps, index, index, { ratchet: Math.min(8, Math.round(count)) });
+}
+
+// ── editing a range of steps (both ends included) ────────────────────────────────────────────
+export type StepPatch = Partial<Omit<Step, "index" | "every">> & { every?: Step["every"] | null };
+
+/** Drop the optional fields that say nothing, so an edited-and-reset step is the same as a fresh one. */
+function tidy(s: Step): Step {
+  const out = { ...s };
+  if (!out.ratchet || out.ratchet < 2) delete out.ratchet;
+  if (!out.pitch) delete out.pitch;
+  if (!out.pan) delete out.pan;
+  if (!out.every) delete out.every;
+  return out;
+}
+
+const inRange = (s: Step, from: number, to: number) => s.index >= from && s.index <= to;
+
+/** Change every step in the range. A recorded roll keeps several hits on one step: timing moves them
+ *  together, and setting a roll replaces them with one step that rolls. */
+export function patchSteps(steps: Step[], from: number, to: number, patch: StepPatch): Step[] {
+  const first = new Map<number, Step>();
+  for (const s of steps) if (!first.has(s.index)) first.set(s.index, s);
+  return steps
+    .filter((s) => patch.ratchet === undefined || !inRange(s, from, to) || first.get(s.index) === s)
+    .map((s) => {
+      if (!inRange(s, from, to)) return s;
+      const micro = patch.micro === undefined ? s.micro : clamp(s.micro + patch.micro - first.get(s.index)!.micro, -12, 12);
+      return tidy({ ...s, ...patch, micro, every: patch.every === undefined ? s.every : patch.every ?? undefined });
+    });
+}
+
+export const clearSteps = (steps: Step[], from: number, to: number): Step[] => steps.filter((s) => !inRange(s, from, to));
+
+/** Turn a run of steps on (keeping the ones already there) or off: one move of a paint stroke. */
+export function paintSteps(steps: Step[], indices: readonly number[], on: boolean): Step[] {
+  const want = new Set(indices);
+  if (!on) return steps.some((s) => want.has(s.index)) ? steps.filter((s) => !want.has(s.index)) : steps;
+  for (const s of steps) want.delete(s.index);
+  return want.size ? [...steps, ...[...want].map((i) => mkStep(i))].sort((a, b) => a.index - b.index) : steps;
+}
+
+/** Copied steps count from the start of the copied range. */
+export const copySteps = (steps: Step[], from: number, to: number): Step[] => steps.filter((s) => inRange(s, from, to)).map((s) => ({ ...s, index: s.index - from }));
+
+/** Paste over `width` steps starting at `at`: what was there is replaced, what would fall past the end is left off. */
+export function pasteSteps(steps: Step[], clip: Step[], at: number, width: number, lengthSteps: number): Step[] {
+  const added = clip.map((s) => ({ ...s, index: s.index + at })).filter((s) => s.index < lengthSteps);
+  return [...clearSteps(steps, at, at + width - 1), ...added].sort((a, b) => a.index - b.index);
+}
+
+/** Move the steps in a range by whole steps, over whatever is in the way. It stops at the pattern's edges; a whole row goes round. */
+export function nudgeSteps(steps: Step[], from: number, to: number, by: number, lengthSteps: number): Step[] {
+  if (from <= 0 && to >= lengthSteps - 1) return [...shiftSteps(steps.filter((s) => s.index < lengthSteps), by, lengthSteps), ...steps.filter((s) => s.index >= lengthSteps)];
+  if (from + by < 0 || to + by > lengthSteps - 1) return steps;
+  return pasteSteps(clearSteps(steps, from, to), copySteps(steps, from, to), from + by, to - from + 1, lengthSteps);
+}
+
+/** A hit every N steps. Hits already on that grid keep their velocity, roll and the rest. */
+export function fillEvery(steps: Step[], everyN: number, offset: number, lengthSteps: number): Step[] {
+  const at = polyrhythm(lengthSteps, everyN, offset).map((s) => s.index);
+  return paintSteps(steps.filter((s) => at.includes(s.index) || s.index >= lengthSteps), at, true);
+}
+
+/** A build on the last beat: every step, rising, with a roll at the end. The rest of the row is kept. */
+export function fillLastBeat(steps: Step[], lengthSteps: number, beatSteps = 4, seed = 1): Step[] {
+  const r = rng(seed);
+  const n = Math.min(beatSteps, lengthSteps), start = lengthSteps - n;
+  const build = Array.from({ length: n }, (_, k): Step => mkStep(start + k, Math.round((0.55 + 0.4 * ((k + 1) / n)) * 100) / 100));
+  build[n - 1]!.ratchet = 2 + Math.floor(r() * 2.99);
+  if (n > 2 && r() < 0.5) build[n - 2]!.ratchet = 2;
+  return pasteSteps(steps, build.map((s) => ({ ...s, index: s.index - start })), start, n, lengthSteps);
+}
+
+/** The whole kit's fill on the last beat: snare build, toms falling, a kick to land on, hats out of the way.
+ *  Returns the rows that change, by role; a role that sits the fill out is absent. */
+export function kitFill(rows: Partial<Record<string, Step[]>>, lengthSteps: number, beatSteps = 4, seed = 1): Partial<Record<string, Step[]>> {
+  const start = Math.max(0, lengthSteps - beatSteps), end = lengthSteps - 1;
+  const out: Partial<Record<string, Step[]>> = {};
+  const lead = ["snare", "clap", "rimshot", "perc"].find((r) => rows[r]);
+  if (lead) out[lead] = fillLastBeat(rows[lead]!, lengthSteps, beatSteps, seed);
+  if (rows.kick) out.kick = paintSteps(clearSteps(rows.kick, start, end), [start], true);
+  ["tom-high", "tom-mid", "tom-low"].forEach((r, k) => {
+    if (rows[r]) out[r] = paintSteps(clearSteps(rows[r]!, start, end), [Math.min(end, start + Math.floor(((k + 1) * beatSteps) / 4))], true);
+  });
+  for (const r of ["hat-closed", "hat-open", "ride", "shaker"]) if (rows[r]) out[r] = clearSteps(rows[r]!, start, end);
+  return out;
 }
 
 // ── live pad recording & note repeat ─────────────────────────────────────────────────────────
@@ -105,10 +183,24 @@ export type RepeatRate = (typeof REPEAT_RATES)[number]["id"];
  * Write a pad hit played live at `tick` (transport position) into a looping pattern.
  * quantize=true snaps to the nearest 16th; off keeps the feel as a micro-offset (±half a step).
  * A step that already has a hit keeps it (the louder velocity wins), so overdub passes never erase.
+ * `repeatTicks` = the hit comes from Note Repeat: it is written exactly on that grid. Two to a step
+ * becomes a roll, and a triplet that falls between steps keeps its place as timing.
  */
-export function recordTap(steps: Step[], tick: number, lengthSteps: number, velocity: number, quantize = true): Step[] {
+export function recordTap(steps: Step[], tick: number, lengthSteps: number, velocity: number, quantize = true, repeatTicks = 0): Step[] {
   const per = 24;
   const total = lengthSteps * per;
+  if (repeatTicks && repeatTicks % per !== 0) {
+    const t = (Math.round(tick / repeatTicks) * repeatTicks) % total;
+    const roll = per / repeatTicks;
+    const even = Number.isInteger(roll);
+    const at = even ? Math.floor(t / per) : Math.round(t / per);
+    const micro = t - at * per;
+    const v = clamp(velocity, 0.05, 1);
+    const same = steps.find((s) => s.index === at && (s.micro === micro || (s.ratchet ?? 1) > 1 || (even && micro === 0 && s.micro < per / roll)));
+    if (same) return steps.map((s) => (s === same ? { ...s, velocity: Math.max(s.velocity, v) } : s));
+    if (even && steps.some((s) => s.index === at)) return patchSteps(steps, at, at, { ratchet: roll, micro: 0 });
+    return [...steps, { index: at, velocity: v, probability: 1, micro }].sort((a, b) => a.index - b.index || a.micro - b.micro);
+  }
   const local = ((tick % total) + total) % total;
   const raw = Math.round(local / per);
   const index = raw % lengthSteps;
