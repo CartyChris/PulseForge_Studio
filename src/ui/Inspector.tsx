@@ -128,7 +128,7 @@ function SynthParams({ channelId }: { channelId: string }) {
           </div>
         );
       })}
-      <p className="faint small">Changes rebuild the instrument voice (brief rebuild on release).</p>
+      <p className="faint small">Changes are heard right away, even while a song plays.</p>
     </>
   );
 }

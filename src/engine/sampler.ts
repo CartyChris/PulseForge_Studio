@@ -1,10 +1,16 @@
 /**
- * Sampler instrument: plays an AudioBuffer across the keyboard with ADSR, filter,
- * loop points, polyphony/mono, portamento, reverse, velocity response.
+ * Sampler instrument: plays an AudioBuffer across the keyboard with ADSR, filter with its own envelope,
+ * LFO, loop points, key zones, polyphony/mono, portamento, reverse, velocity response.
  * Also used (with pitchTrack off) as the drum-channel player.
  */
 import * as Tone from "tone";
-import type { InstrumentInstance } from "./instruments";
+import type { InstrumentInstance, ParamDesc } from "./instruments";
+import { VoiceBank, isOfflineContext, type NoteOpts, type SampleHit } from "./voice";
+import { bufferResolverRef } from "./graph";
+
+export { isOfflineContext };
+
+export interface SampleZone { assetId: string; root: number; lo: number; hi: number }
 
 export interface SamplerParams {
   rootNote: number;
@@ -26,157 +32,172 @@ export interface SamplerParams {
   reverse: boolean;
   velocityAmount: number;
   pitchTrack: boolean;
-}
-
-/** True for Tone's offline (render/export) context. */
-export function isOfflineContext(ctx: Tone.BaseContext): boolean {
-  return ctx instanceof Tone.OfflineContext || (typeof OfflineAudioContext !== "undefined" && ctx.rawContext instanceof OfflineAudioContext);
+  oneShot: boolean;
+  filterQ: number;
+  filterEnv: number;
+  filterAttack: number;
+  filterDecay: number;
+  lfoRate: number;
+  lfoPitch: number;
+  lfoFilter: number;
+  zones: SampleZone[];
 }
 
 export const DEFAULT_SAMPLER_PARAMS: SamplerParams = {
   rootNote: 60, startNorm: 0, endNorm: 1, loop: false, loopStartNorm: 0, loopEndNorm: 1,
   attack: 0.002, decay: 0.1, sustain: 1, release: 0.1, filterHz: 20000, gainDb: 0, pan: 0,
   polyphony: 8, mono: false, portamento: 0, reverse: false, velocityAmount: 1, pitchTrack: true,
+  oneShot: false, filterQ: 1, filterEnv: 0, filterAttack: 0.002, filterDecay: 0.3, lfoRate: 5, lfoPitch: 0, lfoFilter: 0, zones: [],
 };
 
-interface Voice {
-  source: Tone.ToneBufferSource;
-  env: Tone.Gain;
-  startedAt: number;
-}
+const D = DEFAULT_SAMPLER_PARAMS;
+/** the sampler's controls for the Instrument page (0/1 = off/on) */
+export const SAMPLER_CONTROLS: ParamDesc[] = [
+  { key: "rootNote", name: "Root Note", min: 12, max: 108, default: D.rootNote, step: 1 },
+  { key: "startNorm", name: "Start", min: 0, max: 1, default: 0, step: 0.001 },
+  { key: "endNorm", name: "End", min: 0, max: 1, default: 1, step: 0.001 },
+  { key: "gainDb", name: "Gain (dB)", min: -48, max: 24, default: 0, step: 0.5 },
+  { key: "pan", name: "Pan", min: -1, max: 1, default: 0, step: 0.05 },
+  { key: "velocityAmount", name: "Velocity Sens.", min: 0, max: 1, default: 1, step: 0.01 },
+  { key: "loop", name: "Loop", min: 0, max: 1, default: 0, step: 1, choices: ["Off", "On"] },
+  { key: "loopStartNorm", name: "Loop Start", min: 0, max: 1, default: 0, step: 0.001 },
+  { key: "loopEndNorm", name: "Loop End", min: 0, max: 1, default: 1, step: 0.001 },
+  { key: "reverse", name: "Reverse", min: 0, max: 1, default: 0, step: 1, choices: ["Off", "On"] },
+  { key: "pitchTrack", name: "Follow Keys", min: 0, max: 1, default: 1, step: 1, choices: ["One pitch", "Pitch follows keys"] },
+  { key: "oneShot", name: "Play Mode", min: 0, max: 1, default: 0, step: 1, choices: ["Hold: stops with the note", "One-shot: plays to the end"] },
+  { key: "filterHz", name: "Filter Cutoff", min: 40, max: 20000, default: D.filterHz, step: 10 },
+  { key: "filterQ", name: "Resonance", min: 0, max: 24, default: D.filterQ, step: 0.1 },
+  { key: "filterEnv", name: "Filter Env Amt", min: 0, max: 8, default: 0, step: 0.05 },
+  { key: "filterAttack", name: "Filter Attack", min: 0.001, max: 4, default: D.filterAttack, step: 0.001 },
+  { key: "filterDecay", name: "Filter Decay", min: 0.01, max: 4, default: D.filterDecay, step: 0.01 },
+  { key: "attack", name: "Attack", min: 0.001, max: 4, default: D.attack, step: 0.001 },
+  { key: "decay", name: "Decay", min: 0.01, max: 4, default: D.decay, step: 0.01 },
+  { key: "sustain", name: "Sustain", min: 0, max: 1, default: 1, step: 0.01 },
+  { key: "release", name: "Release", min: 0.01, max: 4, default: D.release, step: 0.01 },
+  { key: "lfoRate", name: "LFO Rate", min: 0.05, max: 20, default: D.lfoRate, step: 0.05 },
+  { key: "lfoPitch", name: "LFO→Pitch", min: 0, max: 12, default: 0, step: 0.05 },
+  { key: "lfoFilter", name: "LFO→Filter", min: 0, max: 1, default: 0, step: 0.01 },
+  { key: "polyphony", name: "Voices", min: 1, max: 32, default: D.polyphony, step: 1 },
+  { key: "mono", name: "Mono", min: 0, max: 1, default: 0, step: 1, choices: ["Chords", "One note at a time"] },
+  { key: "portamento", name: "Glide", min: 0, max: 2, default: 0, step: 0.01 },
+];
+
+const END_FADE = 0.004;
 
 export class SamplerInstrument implements InstrumentInstance {
   output: Tone.Gain;
-  /** context captured at construction so voices created later (inside offline
-   * render callbacks) bind to the same context as the rest of the graph */
-  private ctx = Tone.getContext();
-  private filter: Tone.Filter;
   private panner: Tone.Panner;
-  private voices: Voice[] = [];
-  private lastPitch: number | null = null;
-  private reversedCache: AudioBuffer | null = null;
+  private bank: VoiceBank;
+  private params: SamplerParams;
+  /** what plays the key zones' samples: the one this graph was built with (live or a render) */
+  private resolve = bufferResolverRef.current;
+  /** prepared copies: reversed, cut to the slice, last few milliseconds faded so it never stops with a click */
+  private cuts = new Map<AudioBuffer, { key: string; cut: AudioBuffer }>();
+  private forced: number | null = null;
 
-  constructor(private buffer: AudioBuffer | null, private params: SamplerParams) {
-    this.output = new Tone.Gain(Tone.dbToGain(params.gainDb));
-    this.filter = new Tone.Filter(params.filterHz, "lowpass");
-    this.panner = new Tone.Panner(params.pan);
-    this.filter.connect(this.panner);
+  constructor(private buffer: AudioBuffer | null, params: SamplerParams) {
+    const p = (this.params = { ...DEFAULT_SAMPLER_PARAMS, ...params });
+    const looping = () => p.loop && !p.oneShot;
+    this.output = new Tone.Gain(Tone.dbToGain(p.gainDb));
+    this.panner = new Tone.Panner(p.pan);
+    this.bank = new VoiceBank(Tone.getContext(), {
+      voices: () => p.polyphony, mono: () => p.mono, glide: () => (p.pitchTrack ? p.portamento : 0), glideAlways: true, linear: true,
+      env: () => p, oneShot: () => p.oneShot,
+      filter: {
+        stages: 1, cutoff: () => p.filterHz, q: () => p.filterQ, octaves: () => p.filterEnv,
+        env: () => ({ attack: p.filterAttack, decay: p.filterDecay, sustain: 0, release: p.release }),
+        lfo: () => ({ rate: p.lfoRate, cents: p.lfoFilter * 2400 }),
+        needed: () => p.pitchTrack || p.filterHz < 19999 || p.filterEnv > 0 || p.lfoFilter > 0, // drum pads: leave it out
+      },
+      vibrato: () => ({ rate: p.lfoRate, semis: p.lfoPitch }),
+      sample: (midi): SampleHit | null => {
+        const zone = p.zones.find((z) => midi >= z.lo && midi <= z.hi && this.resolve?.(z.assetId));
+        const source = zone ? this.resolve!(zone.assetId) : this.buffer;
+        if (!source) return null;
+        const root = this.forced ?? (p.pitchTrack ? zone?.root ?? p.rootNote : midi);
+        const loop: [number, number] = [p.loopStartNorm * source.duration, Math.max(p.loopStartNorm * source.duration + 0.01, p.loopEndNorm * source.duration)];
+        return looping() ? { buffer: this.prepared(source, true), root, loop, at: p.startNorm * source.duration } : { buffer: this.prepared(source, false), root };
+      },
+    });
+    Tone.connect(this.bank.out, this.panner);
     this.panner.connect(this.output);
   }
 
-  private effectiveBuffer(): AudioBuffer | null {
-    if (!this.buffer) return null;
-    if (!this.params.reverse) return this.buffer;
-    if (!this.reversedCache) {
-      const rev = new AudioBuffer({ length: this.buffer.length, numberOfChannels: this.buffer.numberOfChannels, sampleRate: this.buffer.sampleRate });
-      for (let c = 0; c < this.buffer.numberOfChannels; c++) {
-        const src = this.buffer.getChannelData(c);
-        const dst = rev.getChannelData(c);
-        for (let i = 0; i < src.length; i++) dst[i] = src[src.length - 1 - i]!;
-      }
-      this.reversedCache = rev;
+  private endsQuietly(src: AudioBuffer): boolean {
+    for (let c = 0; c < src.numberOfChannels; c++) if (Math.abs(src.getChannelData(c)[src.length - 1]!) > 0.0005) return false;
+    return true;
+  }
+  private prepared(src: AudioBuffer, loops: boolean): AudioBuffer {
+    const { startNorm, endNorm, reverse } = this.params;
+    const from = loops ? 0 : Math.min(src.length - 1, Math.floor(startNorm * src.length));
+    const to = loops ? src.length : Math.min(src.length, Math.max(from + Math.ceil(src.sampleRate * 0.01), Math.ceil(endNorm * src.length)));
+    if (from === 0 && to === src.length && !reverse && (loops || this.endsQuietly(src))) return src;
+    const key = `${from} ${to} ${reverse} ${loops}`;
+    const had = this.cuts.get(src);
+    if (had?.key === key) return had.cut;
+    const len = to - from, fade = loops ? 0 : Math.min(len >> 2, Math.round(src.sampleRate * END_FADE));
+    const cut = new AudioBuffer({ length: len, numberOfChannels: src.numberOfChannels, sampleRate: src.sampleRate });
+    for (let c = 0; c < src.numberOfChannels; c++) {
+      const x = src.getChannelData(c), y = cut.getChannelData(c);
+      if (reverse) for (let i = 0; i < len; i++) y[i] = x[src.length - 1 - from - i]!;
+      else y.set(x.subarray(from, to));
+      for (let i = 0; i < fade; i++) y[len - 1 - i]! *= i / fade;
     }
-    return this.reversedCache;
+    this.cuts.set(src, { key, cut });
+    return cut;
   }
 
-  triggerAttackRelease(midi: number, durSec: number, time: number, velocity: number): void {
-    const buf = this.effectiveBuffer();
-    if (!buf) return;
-    const p = this.params;
-    const rate = p.pitchTrack ? Math.pow(2, (midi - p.rootNote) / 12) : 1;
-    const durTotal = buf.duration;
-    const startSec = p.startNorm * durTotal;
-    const endSec = Math.max(startSec + 0.01, p.endNorm * durTotal);
-
-    if (p.mono) this.voices.splice(0).forEach((v) => this.killVoice(v, time));
-    while (this.voices.length >= p.polyphony) this.killVoice(this.voices.shift()!, time);
-
-    const env = new Tone.Gain({ gain: 0, context: this.ctx });
-    env.connect(this.filter);
-    const source = new Tone.ToneBufferSource({ url: buf as any, playbackRate: rate, context: this.ctx });
-    if (p.loop) {
-      source.loop = true;
-      source.loopStart = p.loopStartNorm * durTotal;
-      source.loopEnd = Math.max(source.loopStart as number + 0.01, p.loopEndNorm * durTotal);
-    }
-    source.connect(env);
-
-    // portamento in mono mode: glide playbackRate from previous pitch
-    if (p.mono && p.portamento > 0 && this.lastPitch !== null && p.pitchTrack) {
-      const fromRate = Math.pow(2, (this.lastPitch - p.rootNote) / 12);
-      source.playbackRate.setValueAtTime(fromRate, time);
-      source.playbackRate.linearRampToValueAtTime(rate, time + p.portamento);
-    }
-    this.lastPitch = midi;
-
-    const vel = 1 - p.velocityAmount + velocity * p.velocityAmount;
-    const g = env.gain;
-    g.setValueAtTime(0, time);
-    g.linearRampToValueAtTime(vel, time + p.attack);
-    g.linearRampToValueAtTime(vel * p.sustain, time + p.attack + p.decay);
-    const holdEnd = time + Math.max(durSec, p.attack + 0.01);
-    g.setValueAtTime(vel * p.sustain, holdEnd);
-    g.linearRampToValueAtTime(0, holdEnd + p.release);
-
-    const playDur = p.loop ? durSec + p.release + 0.05 : Math.min((endSec - startSec) / rate, durSec + p.release + 0.05);
-    source.start(time, startSec, p.loop ? undefined : playDur);
-    if (p.loop) source.stop(time + playDur);
-
-    const voice: Voice = { source, env, startedAt: time };
-    this.voices.push(voice);
-    source.onended = () => {
-      const i = this.voices.indexOf(voice);
-      if (i >= 0) this.voices.splice(i, 1);
-      // Offline renders run every Tone callback in a pre-pass BEFORE rendering audio, so disposing
-      // here would disconnect the voice before it ever sounds (silent exports). The offline graph is
-      // thrown away after rendering anyway; only clean up live voices.
-      if (!isOfflineContext(this.ctx)) { try { source.dispose(); env.dispose(); } catch {} }
-    };
+  private loudness(velocity: number): number {
+    return 1 - this.params.velocityAmount + velocity * this.params.velocityAmount;
   }
 
-  /** Drum-style one-shot at natural pitch. */
-  trigger(time: number, velocity: number): void {
-    this.triggerAttackRelease(this.params.rootNote, this.buffer?.duration ?? 1, time, velocity);
+  triggerAttackRelease(midi: number, durSec: number, time: number, velocity: number, opts?: NoteOpts): void {
+    this.bank.play(midi, Math.max(durSec, this.params.attack + 0.01), time, this.loudness(velocity), this.params.pitchTrack ? opts : { ...opts, glides: [] });
+  }
+  attack(midi: number, time: number, velocity: number): void {
+    this.bank.hold(midi, time, this.loudness(velocity));
+  }
+  release(midi: number, time: number): void {
+    if (!this.params.oneShot) this.bank.lift(midi, time);
   }
 
-  private killVoice(v: Voice, time: number) {
-    try {
-      v.env.gain.cancelScheduledValues(time);
-      v.env.gain.setValueAtTime(v.env.gain.value, time);
-      v.env.gain.linearRampToValueAtTime(0, time + 0.01);
-      v.source.stop(time + 0.02);
-    } catch {}
+  /** Drum-style hit, whole sample, at its natural pitch or some semitones away. */
+  trigger(time: number, velocity: number, opts?: { pitch?: number; pan?: number }): void {
+    const root = this.params.rootNote, pitch = opts?.pitch ?? 0;
+    this.forced = root;
+    this.bank.play(root + pitch, (this.buffer?.duration ?? 1) / Math.pow(2, pitch / 12), time, this.loudness(velocity), { pan: opts?.pan });
+    this.forced = null;
   }
 
-  connect(dest: Tone.ToneAudioNode | AudioNode): void {
-    this.output.connect(dest as any);
-  }
+  connect(dest: Tone.ToneAudioNode | AudioNode): void { this.output.connect(dest as any); }
+  releaseAll(time?: number): void { this.bank.allOff(time); }
+  bend(semitones: number, time?: number): void { this.bank.bend(semitones, time); }
+  mod(amount: number, time?: number): void { this.bank.mod(amount, time); }
 
-  releaseAll(time?: number): void {
-    const t = time ?? Tone.now();
-    this.voices.splice(0).forEach((v) => this.killVoice(v, t));
-  }
-
-  set(params: Record<string, number>): void {
-    const p = this.params as unknown as Record<string, number | boolean>;
+  /** accepts numbers, on/off as true/false or 1/0, and zones */
+  set(params: Record<string, unknown>): void {
+    const p = this.params as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(params)) {
-      if (k in p) p[k] = typeof p[k] === "boolean" ? v > 0.5 : v;
+      if (k === "zones") p.zones = Array.isArray(v) ? v : [];
+      else if (!(k in p)) continue;
+      else if (typeof p[k] === "boolean") p[k] = Number(v) > 0.5;
+      else if (Number.isFinite(v)) p[k] = v;
     }
-    if ("reverse" in params) this.reversedCache = null;
-    this.filter.frequency.value = this.params.filterHz;
-    this.panner.pan.value = this.params.pan;
-    this.output.gain.value = Tone.dbToGain(this.params.gainDb);
+    this.bank.refresh();
+    if ("pan" in params) this.panner.pan.rampTo(this.params.pan, 0.03);
+    if ("gainDb" in params) this.output.gain.rampTo(Tone.dbToGain(this.params.gainDb), 0.03);
   }
 
   setBuffer(buffer: AudioBuffer | null): void {
     this.buffer = buffer;
-    this.reversedCache = null;
+    this.cuts.clear();
   }
 
   dispose(): void {
     this.releaseAll();
     setTimeout(() => {
-      try { this.filter.dispose(); this.panner.dispose(); this.output.dispose(); } catch {}
+      this.bank.dispose();
+      try { this.panner.dispose(); this.output.dispose(); } catch {}
     }, 100);
   }
 }

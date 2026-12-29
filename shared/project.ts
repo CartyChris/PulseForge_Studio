@@ -77,6 +77,24 @@ export const InstrumentRefSchema = z.discriminatedUnion("type", [
         reverse: z.boolean().default(false),
         velocityAmount: z.number().min(0).max(1).default(1),
         pitchTrack: z.boolean().default(true),
+        /** play to the slice's end whatever the note's length */
+        oneShot: z.boolean().optional(),
+        /** filter: resonance (dB), and an envelope that opens it by this many octaves */
+        filterQ: z.number().min(0).max(24).optional(),
+        filterEnv: z.number().min(0).max(8).optional(),
+        filterAttack: z.number().min(0).max(10).optional(),
+        filterDecay: z.number().min(0).max(10).optional(),
+        /** LFO: Hz, semitones of vibrato, 0-1 of filter wobble */
+        lfoRate: z.number().min(0.05).max(30).optional(),
+        lfoPitch: z.number().min(0).max(12).optional(),
+        lfoFilter: z.number().min(0).max(1).optional(),
+        /** more samples across the keyboard: each plays lo..hi, recorded at root */
+        zones: z.array(z.object({
+          assetId: z.string(),
+          root: z.number().int().min(0).max(127),
+          lo: z.number().int().min(0).max(127),
+          hi: z.number().int().min(0).max(127),
+        })).max(64).optional(),
       })
       .default({}),
   }),

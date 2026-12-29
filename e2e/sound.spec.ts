@@ -8,17 +8,7 @@ import { openStudio, report, unknownOffenders } from "./helpers";
 
 /** App bugs these tests found and that are still open, as "area/id" -> the bug. They are printed on every
  *  run; whoever fixes one removes its line, and from then on it is enforced. */
-const NOISE = "the synth's noise source starts with the instrument and never stops, so it hisses even with no note playing (src/engine/instruments.ts, noise.start())";
-const PLUCK = "soft picks excite the string for less than one 128-sample audio block on high notes, so it barely sounds or not at all (src/engine/instruments.ts, attackNoise)";
-export const KNOWN_ISSUES: Record<string, string> = {
-  // "subtractive" engine with noise > 0
-  "tail/sfx": NOISE, "tail/sfx-riser-synth": NOISE, "tail/flute-air": NOISE,
-  // "pad" engine with texture > 0 (cinematic and shimmer sit right at the limit, so they come and go)
-  "tail/choir-ahh": NOISE, "tail/pad-ambient": NOISE, "tail/sfx-underwater": NOISE, "tail/pad-dark-drone": NOISE,
-  "tail/pad-vapor": NOISE, "tail/pad-choir": NOISE, "tail/pad-cinematic": NOISE, "tail/pad-shimmer": NOISE,
-  // "string" engine: the harp is fully silent from A4 up; the nylon guitar's level changes from note to note
-  "plays/harp-plucked": PLUCK, "plays/nylon-guitar": PLUCK,
-};
+export const KNOWN_ISSUES: Record<string, string> = {};
 
 const FILE = "sound-metrics.json";
 const note = (area: string, offenders: string[]) => unknownOffenders(area, offenders, KNOWN_ISSUES);

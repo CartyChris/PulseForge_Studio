@@ -973,3 +973,23 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .statusbar > .brain-btn { display: inline-flex; max-width: 62vw; order: -1; }
 }
 .bk-sheet section:not(:has(.bk-row)):not(:has(p)) { display: none; } /* a group with nothing matching the search */
+
+/* ---- Instrument page: grouped controls, envelope drawing, held keyboard, key zones ---- */
+.snd-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+.snd-group { min-width: 0; }
+.snd-group .knob-row input[type="range"], .snd-group .knob-row .sel { flex: 1; min-width: 0; }
+.snd-group .knob-row .val { width: 60px; flex-shrink: 0; }
+.env-shape { display: block; width: 100%; max-width: 420px; margin: 0 auto 8px; border-radius: 10px; background: rgba(0,0,0,.22); }
+.env-line { fill: none; stroke: var(--ember); stroke-width: 2; stroke-linejoin: round; }
+.env-fill { fill: var(--ember-soft); }
+.env-dot { fill: var(--ember); cursor: grab; touch-action: none; }
+.env-dot:active { cursor: grabbing; }
+.hold-keys { position: relative; display: flex; height: 120px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hk { padding: 0 0 6px; border: 1px solid var(--line); border-radius: 0 0 6px 6px; cursor: pointer; font-size: 9px; display: flex; align-items: flex-end; justify-content: center; }
+.hk.white { flex: 1; min-width: 0; background: #dde4f2; color: #0a0d14; }
+.hk.black { position: absolute; top: 0; width: 4.6%; height: 62%; transform: translateX(-50%); background: #0a0d14; z-index: 2; }
+.hk.on { background: var(--ember); }
+.hk:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.zone-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.zone-row > .sel { flex: 1 1 160px; min-width: 0; }
+.zone-note { display: flex; flex-direction: column; gap: 2px; }

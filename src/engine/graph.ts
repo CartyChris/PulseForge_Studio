@@ -8,7 +8,7 @@ import type { Project, MixerChannel } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import { ticksToSeconds, TICKS_PER_STEP } from "../../shared/time";
 import { createEffect, type EffectNode, EFFECT_DEFS } from "./effects";
-import { createInstrument, type InstrumentInstance } from "./instruments";
+import { createInstrument, getEngine, type InstrumentInstance } from "./instruments";
 import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono, isOfflineContext } from "./sampler";
 import { getKit, getKitSound } from "./kits";
 import { FACTORY_RATE, mulberry32, synthMetronomeTick } from "./dsp";
@@ -194,6 +194,7 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
     if (ch.instrument.type === "synth" && was.instrument.type === "synth") {
       const changed: Record<string, number> = {};
       for (const [k, v] of Object.entries(ch.instrument.params)) if (was.instrument.params[k] !== v) changed[k] = v;
+      for (const d of getEngine(ch.instrument.synthId).params) if (d.key in was.instrument.params && !(d.key in ch.instrument.params)) changed[d.key] = d.default; // undone back to "never set"
       if (Object.keys(changed).length) graph.instruments.get(ch.id)?.set(changed);
     } else if (ch.instrument.type === "sampler" && was.instrument.type === "sampler") {
       // defaults fill the gaps, so undoing back to "never set" restores the default too

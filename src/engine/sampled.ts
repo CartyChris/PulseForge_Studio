@@ -5,10 +5,10 @@
  * The manifest (public/samples/manifest.json, produced by scripts/fetch-samples.mjs) is bundled
  * statically so engines register synchronously; the audio files are fetched lazily from
  * `${BASE_URL}samples/...` and decoded once, then shared by every instance — live AND offline:
- * Tone.Sampler accepts raw AudioBuffers, so an instrument built inside Tone.Offline reuses the
+ * AudioBuffers belong to no context, so an instrument built inside Tone.Offline reuses the
  * cache with no network. Export paths await `ensureSampledInstrumentsLoaded(project)` first.
  *
- * An instance created before its buffers are ready stays silent and swaps in a real sampler the
+ * An instance created before its buffers are ready stays silent and plays the samples from the
  * moment the set finishes loading (no graph rebuild, so other channels' FX tails are untouched).
  * If loading FAILS (offline web build, missing files), the instance falls back to a synthesized
  * voice so the track is never silent forever. Nothing here throws into the audio graph.
@@ -16,6 +16,7 @@
 import * as Tone from "tone";
 import manifestJson from "./sample-manifest.json"; // copy of public/samples/manifest.json (Vite dev refuses imports from public/)
 import type { InstrumentInstance, ParamDesc, SynthEngine } from "./instruments";
+import { VoiceBank } from "./voice";
 import type { Project } from "../../shared/project";
 
 export interface SampleFileInfo {
@@ -233,42 +234,34 @@ export function createSampledEngines(fallback: FallbackFactory): SynthEngine[] {
       const out = new Tone.Gain({ gain: Tone.dbToGain(params.volume), context: ctx });
       const filter = new Tone.Filter({ frequency: Math.min(params.brightness, ctx.sampleRate * 0.45), type: "lowpass", rolloff: -12, context: ctx });
       filter.connect(out);
-      let sampler: Tone.Sampler | null = null;
+      const loaded = () => getLoadedSampleBuffers(def.id);
+      const roots = Object.keys(def.notes).map((name) => ({ name, midi: noteNameToMidi(name) ?? 60 })).sort((x, y) => y.midi - x.midi);
+      const bank = new VoiceBank(ctx, {
+        voices: () => 32,
+        env: () => ({ attack: params.attack, decay: 0, sustain: 1, release: params.release }),
+        sample: (midi) => {
+          const near = roots.reduce((best, r) => (Math.abs(r.midi - midi) < Math.abs(best.midi - midi) ? r : best));
+          const buffer = loaded()?.[near.name];
+          return buffer ? { buffer, root: near.midi } : null;
+        },
+      });
+      Tone.connect(bank.out, filter);
       let fallbackInst: InstrumentInstance | null = null;
       let disposed = false;
-      let unsubscribe: (() => void) | null = null;
 
-      const build = (buffers: Record<string, AudioBuffer>) => {
-        if (disposed || sampler) return;
-        try {
-          sampler = new Tone.Sampler({ urls: buffers, attack: params.attack, release: params.release, curve: "exponential", context: ctx } as any);
-          sampler.connect(filter);
-        } catch (err) {
-          sampler = null;
-          console.warn(`[pulseforge] could not build sampler for "${def.id}":`, err);
-        }
-      };
       const useFallback = () => {
-        if (disposed || sampler || fallbackInst) return;
+        if (disposed || fallbackInst) return;
         try {
           fallbackInst = fallback(def.id);
           fallbackInst?.connect(filter);
         } catch { fallbackInst = null; }
       };
-
-      const ready = getLoadedSampleBuffers(def.id);
-      if (ready) build(ready);
-      else {
-        unsubscribe = onSampleSetChange((id, state) => {
-          if (id !== def.id) return;
-          if (state === "ready") {
-            const bufs = getLoadedSampleBuffers(def.id);
-            if (bufs) {
-              build(bufs);
-              if (sampler && fallbackInst) { try { fallbackInst.dispose(); } catch {} fallbackInst = null; }
-            }
-          } else if (state === "error") useFallback();
-        });
+      const unsubscribe = onSampleSetChange((id, state) => {
+        if (id !== def.id) return;
+        if (state === "ready") { fallbackInst?.dispose(); fallbackInst = null; }
+        else if (state === "error") useFallback();
+      });
+      if (!loaded()) {
         if (getSampleSetState(def.id) === "error") useFallback();
         void loadSampledInstrument(def.id);
       }
@@ -278,33 +271,25 @@ export function createSampledEngines(fallback: FallbackFactory): SynthEngine[] {
         return 1 - params.velocity + params.velocity * x;
       };
 
+      // while the samples load, the bank finds none and stays silent
       return {
-        triggerAttackRelease: (midi, dur, time, velocity) => {
-          if (sampler) {
-            try {
-              sampler.triggerAttackRelease(Tone.Frequency(midi, "midi").toFrequency(), Math.max(0.02, dur), time, vel(velocity));
-            } catch { /* identical-time collisions are non-fatal */ }
-          } else if (fallbackInst) {
-            fallbackInst.triggerAttackRelease(midi, dur, time, vel(velocity));
-          }
-          // else: still loading — stay silent rather than throw
-        },
-        connect: (dest) => out.connect(dest as any),
-        releaseAll: (t) => {
-          try { sampler?.releaseAll(t); } catch {}
-          fallbackInst?.releaseAll(t);
-        },
+        triggerAttackRelease: (midi, dur, time, velocity, opts) => (fallbackInst ? fallbackInst.triggerAttackRelease(midi, dur, time, vel(velocity), opts) : bank.play(midi, dur, time, vel(velocity), opts)),
+        attack: (midi, time, velocity) => (fallbackInst ? fallbackInst.attack(midi, time, vel(velocity)) : bank.hold(midi, time, vel(velocity))),
+        release: (midi, time) => { bank.lift(midi, time); fallbackInst?.release(midi, time); },
+        connect: (dest) => { out.connect(dest as any); },
+        releaseAll: (t) => { bank.allOff(t); fallbackInst?.releaseAll(t); },
+        bend: (semis, t) => { bank.bend(semis, t); fallbackInst?.bend(semis, t); },
+        mod: (amount, t) => { bank.mod(amount, t); fallbackInst?.mod(amount, t); },
         set: (next) => {
-          if (typeof next.attack === "number") { params.attack = next.attack; if (sampler) sampler.attack = next.attack; }
-          if (typeof next.release === "number") { params.release = next.release; if (sampler) sampler.release = next.release; }
-          if (typeof next.brightness === "number") { params.brightness = next.brightness; filter.frequency.value = Math.min(next.brightness, ctx.sampleRate * 0.45); }
-          if (typeof next.velocity === "number") params.velocity = next.velocity;
-          if (typeof next.volume === "number") { params.volume = next.volume; out.gain.value = Tone.dbToGain(next.volume); }
+          for (const k of Object.keys(params) as (keyof typeof params)[]) if (Number.isFinite(next[k])) params[k] = next[k]!;
+          bank.refresh();
+          if (next.brightness !== undefined) filter.frequency.rampTo(Math.min(params.brightness, ctx.sampleRate * 0.45), 0.03);
+          if (next.volume !== undefined) out.gain.rampTo(Tone.dbToGain(params.volume), 0.03);
         },
         dispose: () => {
           disposed = true;
-          unsubscribe?.();
-          try { sampler?.dispose(); } catch {}
+          unsubscribe();
+          bank.dispose();
           try { fallbackInst?.dispose(); } catch {}
           try { filter.dispose(); out.dispose(); } catch {}
         },
