@@ -105,7 +105,8 @@ test("no dead knobs: every control of every engine changes the sound while it pl
     let n = 0, moved = 0;
     // what has to be on for the others to matter
     const on: Record<string, number> = { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5, click: 0 };
-    for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-"))) {
+    // the Forge's worklet isn't loaded on this bench, so its stand-in would answer: forge.spec.ts measures the real one
+    for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-") && x.id !== "forge")) {
       let was: any = null, wasFor = "";
       for (const d of e.params) {
         if (d.key === "voices") continue; // a limit, not a sound

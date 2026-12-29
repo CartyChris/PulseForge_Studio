@@ -163,6 +163,28 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
   }
 }
 
+/** A clip that isn't in the song: `lengthTicks` of a pattern from `startTick`, `offsetTicks` into its loop. */
+const stretchOf = (pattern: Pattern, startTick: number, lengthTicks: number, offsetTicks: number): Clip => ({
+  id: "__pattern-mode__", kind: "pattern", trackId: "__rack__", patternId: pattern.id, startTick, lengthTicks, offsetTicks, muted: false, gainDb: 0,
+  fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [], name: pattern.name,
+});
+
+/** A pattern started by hand on a track: it loops from `startTick` until `endTick` (null = until it is stopped). */
+export interface SetClip { trackId: string; patternId: string; startTick: number; endTick: number | null }
+
+/** The notes and hits of a started pattern whose times round begin in [from, to), or are under way at `from` when `joining`. */
+export function setEvents(project: Project, clip: SetClip, from: number, to: number, joining = false): EventList {
+  const out: EventList = { notes: [], drums: [], audio: [], automation: [], endTick: 0 };
+  const pattern = project.patterns.find((p) => p.id === clip.patternId), track = project.tracks.find((t) => t.id === clip.trackId), solo = soloActiveTracks(project);
+  if (!pattern || track?.muted || (solo && !solo.has(clip.trackId))) return out;
+  const loop = pattern.lengthSteps * TICKS_PER_STEP, first = (from - clip.startTick) / loop;
+  for (let pass = Math.max(0, joining ? Math.floor(first) : Math.ceil(first)); ; pass++) {
+    const at = clip.startTick + pass * loop, length = Math.min(loop, (clip.endTick ?? Infinity) - at);
+    if (at >= to || length <= 0) return out;
+    patternEvents(project, pattern, stretchOf(pattern, at, length, pass * loop), out);
+  }
+}
+
 /**
  * Song mode (default): expand every playlist clip.
  * Pattern mode (`opts.patternId`): loop the rack's current pattern by itself —
@@ -174,13 +196,7 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
     const pattern = project.patterns.find((p) => p.id === opts.patternId);
     if (!pattern) return out;
     const lengthTicks = pattern.lengthSteps * TICKS_PER_STEP;
-    const virtualClip: Clip = {
-      id: "__pattern-mode__", kind: "pattern", trackId: "__rack__", patternId: pattern.id,
-      startTick: 0, lengthTicks, offsetTicks: 0, muted: false, gainDb: 0,
-      fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1,
-      loopSource: false, automationPoints: [], name: pattern.name,
-    };
-    patternEvents(project, pattern, virtualClip, out, true);
+    patternEvents(project, pattern, stretchOf(pattern, 0, lengthTicks, 0), out, true);
     out.endTick = lengthTicks;
     out.notes.sort((a, b) => a.tick - b.tick);
     out.drums.sort((a, b) => a.tick - b.tick);

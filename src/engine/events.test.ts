@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createEmptyProject, newId, MASTER_ID, type Project } from "../../shared/project";
-import { buildEventList, lands } from "./events";
+import { buildEventList, lands, setEvents } from "./events";
 
 function demoProject(): Project {
   const p = createEmptyProject("demo", 120);
@@ -182,5 +182,16 @@ describe("what steps and notes can do", () => {
     p.clips = [{ ...p.clips[0]!, id: "x", kind: "audio", assetId: "a", patternId: undefined, startTick: 0, lengthTicks: 384 }, { ...p.clips[0]!, id: "y", kind: "automation", patternId: undefined, automationTarget: { kind: "bpm" }, automationPoints: [{ tick: 0, value: (60 - 20) / 380, curve: 0 }] }];
     expect(buildEventList(p).audio[0]!.durSec).toBeCloseTo(4);
     expect(buildEventList(p).automation).toEqual([]);
+  });
+  it("a pattern started by hand: every time round is handed out once, however the time is cut up", () => {
+    const p = with1([{ index: 0 }, { index: 15, every: [2, 2] }], []);
+    const clip = { trackId: "t1", patternId: "pat1", startTick: 100, endTick: null as number | null };
+    const ticks = (from: number, to: number, joining = false) => setEvents(p, clip, from, to, joining).drums.map((d) => d.tick);
+    const all = ticks(0, 4000);
+    expect(all.slice(0, 4)).toEqual([100, 484, 484 + 360, 868]);
+    expect([...ticks(0, 500), ...ticks(500, 2300), ...ticks(2300, 4000)]).toEqual(all);
+    expect(ticks(500, 600, true)[0]).toBe(484); // joined part-way: the time round under way too
+    clip.endTick = 484 + 300;
+    expect(ticks(0, 4000)).toEqual([100, 484]);
   });
 });

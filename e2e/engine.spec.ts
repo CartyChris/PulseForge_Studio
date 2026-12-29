@@ -296,3 +296,35 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
   expect(r.tempoStopped).toBe(120);
   expect(r.volumeStopped).toBe(-10);
 });
+
+test("a pattern started on a track comes in on the next bar, another takes its place, and it stops on the bar", async ({ page }) => {
+  await lab(page);
+  const r = await page.evaluate(async () => {
+    const { pf, song, sampler, step, note, track, live, wait } = (window as any).__eng, eng = pf.engine;
+    const p = song({ channels: [sampler("low", "tone", { loop: true }), sampler("high", "tone", { loop: true })] });
+    p.bpm = 240; // a bar is a second
+    p.patterns = [{ ...p.patterns[0], id: "a", notes: { low: [note(57, 0, 384)] } }, { ...p.patterns[0], id: "b", notes: { high: [note(81, 0, 384)] } }];
+    p.tracks = [track("t", "pattern")];
+    p.clips = [];
+    await live.open(p, "song");
+    const hz = () => { const x = live.heard().slice(-4096); let n = 0; for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return Math.round((n * live.rate()) / 4096); };
+    const out: any = { first: await eng.launchPattern("t", "a") };
+    await live.until(300); out.a = hz();
+    out.second = await eng.launchPattern("t", "b");
+    await live.until(370); out.stillA = hz();
+    await live.until(600); out.b = hz();
+    await live.until(384 * 6 + 200); out.bLater = hz(); // past the stretch planned at the start
+    out.stopAt = eng.haltTrack("t");
+    await live.until(out.stopAt - 20); out.beforeStop = live.level(0.05);
+    await live.until(out.stopAt + 150); out.after = live.level(0.05);
+    out.playing = eng.playing;
+    eng.stop(); await wait(50);
+    out.launched = eng.launched.length;
+    return out;
+  });
+  report(FILE, "set", r);
+  expect(r).toMatchObject({ first: 0, second: 384, stopAt: 384 * 7, playing: true, launched: 0 });
+  for (const [got, want] of [[r.a, 220], [r.stillA, 220], [r.b, 882], [r.bLater, 882]]) expect(Math.abs(got! - want!), JSON.stringify(r)).toBeLessThan(20);
+  expect(r.beforeStop).toBeGreaterThan(-30);
+  expect(r.after).toBeLessThan(-70);
+});

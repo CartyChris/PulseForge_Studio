@@ -10,7 +10,7 @@ import { TICKS_PER_STEP } from "../../shared/time";
 import { bpmAt, secAt, secBetween, type TempoMap } from "../../shared/tempo";
 import { getKit } from "./kits";
 import { isOfflineContext, SamplerInstrument } from "./sampler";
-import { isGranular, lands, sourceRate, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
+import { isGranular, lands, setEvents, sourceRate, type SetClip, type AudioEvent, type AutomationEvent, type DrumEvent, type EventList, type NoteEvent } from "./events";
 import { applyAutomationValue, getDrumBuffer, settingAsAutomation, type BufferResolver, type BuiltGraph } from "./graph";
 import { audioInProgress } from "./playback-plan";
 import { warpedBuffer } from "./warp";
@@ -74,7 +74,7 @@ class Performer {
   }
 
   /** `items` all belong to `tick`..`tick + 1` or later; `time` is when `tick` sounds. */
-  playGroup(items: readonly Item[], tick: number, time: number, setTempo?: (bpm: number, time: number, tick: number) => void): void {
+  playGroup(items: readonly Item[], tick: number, time: number, setTempo?: (bpm: number, time: number, tick: number) => void, endTick = this.opts.loopEndTick ?? Infinity): void {
     const { tempo } = this.opts, pass = this.opts.pass?.() ?? 0, project = this.opts.project();
     for (let i = 0; i < items.length; ) {
       const now = items[i]!.tick, at = time + secBetween(tempo, tick, now);
@@ -85,7 +85,7 @@ class Performer {
       for (const x of heard) if (x.kind === "drum" || x.kind === "note") chokeOthers(this.graph, project, x.ev.channelId, at);
       for (const x of heard) {
         if (x.kind === "drum") { if (!x.ev.silent) this.drum(x.ev, at); }
-        else if (x.kind === "note") { if (!x.ev.silent) this.note(project, x.ev, at, pass); }
+        else if (x.kind === "note") { if (!x.ev.silent) this.note(project, x.ev, at, pass, endTick); }
         else if (x.kind === "audio") this.audio(x.ev, at, 0);
         else if (x.kind === "move") applyAutomationValue(project, this.graph, x.ev.target, x.ev.value, at, secBetween(tempo, now, now + x.ev.rampTicks));
         else setTempo?.(x.bpm, at, now);
@@ -105,9 +105,9 @@ class Performer {
     else inst?.triggerAttackRelease(72 + pitch, secBetween(tempo, ev.tick, ev.tick + (ev.durTicks ?? TICKS_PER_STEP)), time, ev.velocity, { pan });
   }
 
-  private note(project: Project, ev: NoteEvent, time: number, pass: number): void {
-    const { graph, opts: { tempo, loopEndTick } } = this;
-    const end = Math.min(ev.tick + ev.durTicks, loopEndTick ?? Infinity), dur = secBetween(tempo, ev.tick, end);
+  private note(project: Project, ev: NoteEvent, time: number, pass: number, endTick: number): void {
+    const { graph, opts: { tempo } } = this;
+    const end = Math.min(ev.tick + ev.durTicks, endTick), dur = secBetween(tempo, ev.tick, end);
     const inst = graph.instruments.get(ev.channelId);
     if (inst) {
       const glides = ev.slides?.filter((s) => lands(s, pass)).map((s) => ({ at: secBetween(tempo, ev.tick, ev.tick + s.atTick), dur: secBetween(tempo, ev.tick + s.atTick, ev.tick + s.atTick + s.durTicks), midi: s.pitch }));
@@ -223,6 +223,10 @@ export interface Schedule {
   restoreAutomation(): void;
   /** cut the audio clips that are sounding */
   cut(): void;
+  /** play a pattern on top, from its startTick (still to come, or already under way) */
+  launch(clip: SetClip): void;
+  /** end it at `endTick`, which must still be to come: nothing of it rings on */
+  halt(clip: SetClip, endTick: number): void;
   dispose(): void;
 }
 
@@ -232,7 +236,8 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
   const { tempo } = opts, items = lineUp(events, tempo), end = opts.loopEndTick ?? Infinity;
   const performer = new Performer(events, graph, resolve, opts);
   for (const ev of events.audio) if (ev.reversed) { const b = resolve(ev.assetId); if (b) reversedOf(b); } // now, not when it must sound
-  let planned: { id: number; tick: number }[] = [], synced = -Infinity;
+  let planned: { id: number; tick: number }[] = [], plannedTo = 0, synced = -Infinity;
+  let set: SetClip[] = [];
   const aim = (tick: number, time: number) => { synced = tick; syncEffects(graph.mixer, { ...opts.project(), bpm: bpmAt(tempo, tick) }, tick, time); };
   const setTempo = (bpm: number, time: number, tick: number) => {
     transport.bpm.setValueAtTime(bpm, time);
@@ -240,21 +245,34 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
   };
   const clear = (before = Infinity) => { planned = planned.filter((p) => { if (p.tick >= before) return true; transport.clear(p.id); return false; }); };
   const at = (tick: number, fn: (time: number) => void) => planned.push({ id: transport.schedule(fn, `${tick}i`), tick });
-  const plan = (from: number): void => {
-    const to = Math.min(end, from + WINDOW);
-    let i = firstAt(items, from);
-    while (i < items.length && items[i]!.tick < to) {
-      const tick = Math.floor(items[i]!.tick);
+  /** hand over the items from the i-th up to `to`, one transport tick's worth at a time */
+  const planItems = (list: readonly Item[], i: number, to: number, play: (group: readonly Item[], tick: number, time: number) => void) => {
+    while (i < list.length && list[i]!.tick < to) {
+      const tick = Math.floor(list[i]!.tick);
       let j = i;
-      while (j < items.length && items[j]!.tick < Math.min(to, tick + 1)) j++;
-      const group = items.slice(i, j);
-      at(tick, (time) => performer.playGroup(group, tick, time, setTempo));
+      while (j < list.length && list[j]!.tick < Math.min(to, tick + 1)) j++;
+      const group = list.slice(i, j);
+      at(tick, (time) => play(group, tick, time));
       i = j;
     }
-    if (i < items.length && items[i]!.tick < end) {
-      const next = to - WINDOW / 2;
-      at(next, () => { clear(next); plan(to); });
-    }
+  };
+  /** `clip.endTick` is read when a hit is due: what comes after a stop stays silent */
+  const planSet = (clip: SetClip, from: number, to: number, joining = false) => {
+    if (joining && clip.endTick !== null) at(Math.floor(clip.endTick), (time) => endSet(clip, time));
+    planItems(lineUp(setEvents(opts.project(), clip, from, to, joining), { bpm: tempo.bpm, changes: [] }), 0, Infinity,
+      (group, tick, time) => performer.playGroup(group.filter((x) => x.tick < (clip.endTick ?? Infinity)), tick, time, undefined, clip.endTick ?? Infinity));
+  };
+  const channelsOf = (clip: SetClip) => Object.entries(opts.project().patterns.find((p) => p.id === clip.patternId)?.notes ?? {}).filter(([, notes]) => notes.length).map(([id]) => id);
+  const endSet = (clip: SetClip, time: number) => {
+    set = set.filter((c) => c !== clip);
+    const kept = new Set(set.flatMap(channelsOf)); // what another started pattern plays too is left alone
+    for (const id of channelsOf(clip)) if (!kept.has(id)) graph.instruments.get(id)?.releaseAll(time);
+  };
+  const plan = (from: number, joining = false): void => {
+    const to = plannedTo = Math.min(end, from + WINDOW);
+    planItems(items, firstAt(items, from), to, (group, tick, time) => performer.playGroup(group, tick, time, setTempo));
+    for (const clip of set) planSet(clip, from, to, joining);
+    if (to < end) { const next = to - WINDOW / 2; at(next, () => { clear(next); plan(to); }); }
   };
   const aimTempo = (tick: number, time: number) => { transport.bpm.setValueAtTime(bpmAt(tempo, tick), time); };
   return {
@@ -264,7 +282,7 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
       performer.chase(tick, time);
       aim(tick, time);
       performer.resumeAudio(tick, time);
-      plan(Math.max(0, Math.floor(tick) - MARGIN));
+      plan(Math.max(0, Math.floor(tick) - MARGIN), true);
     },
     wrap(time, loopStartTick) {
       clear();
@@ -277,6 +295,14 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
     },
     restoreAutomation: () => performer.chase(-1, Tone.now()),
     cut: () => performer.cut(),
+    launch(clip) {
+      set.push(clip);
+      if (plannedTo) planSet(clip, clip.startTick, plannedTo); // else start() will
+    },
+    halt(clip, endTick) {
+      clip.endTick = endTick;
+      at(Math.floor(endTick), (time) => endSet(clip, time));
+    },
     dispose() { clear(); performer.cut(); },
   };
 }
