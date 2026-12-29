@@ -187,8 +187,8 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 | `npm run desktop:dev` | Run the Electron shell against a fresh build, unpackaged |
 | `npm run lint` | ESLint over the sources |
 | `npm run typecheck` | Strict TypeScript on frontend + backend |
-| `npm run test` | Vitest unit + integration suites (@@UNIT@@ tests) |
-| `npm run test:e2e` | Playwright end-to-end suite (@@E2E@@ tests in a real browser, with the sound measured) |
+| `npm run test` | Vitest unit + integration suites (1064 tests) |
+| `npm run test:e2e` | Playwright end-to-end suite (106 tests in a real browser, with the sound measured) |
 | `npm run verify` | lint + typecheck + test + build + e2e, in order |
 
 ## What's inside
