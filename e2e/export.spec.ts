@@ -143,7 +143,8 @@ test("the window: MIDI, cancel, Esc, keyboard focus, and a page that stays awake
   report("export.json", "three minutes, ms", speed);
   for (const f of ["flac", "mp3"]) { expect(speed[f]!).toBeLessThan(30000); expect(speed[`${f}Gap`]!).toBeLessThan(700); }
 
-  // cancel answers at once and writes nothing
+  // cancel answers at once and writes nothing (two minutes of song: two bars are done before a hand gets to the button)
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().update((p: any) => ({ ...p, clips: p.clips.map((c: any) => ({ ...c, lengthTicks: 48 * 384 })) }), { undoable: false }));
   await box.getByRole("radio", { name: "Whole song" }).click();
   let written = 0;
   page.on("download", () => written++);
