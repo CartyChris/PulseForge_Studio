@@ -424,7 +424,10 @@ class AudioEngine {
   }
 
   get positionTicks(): number {
-    return this._initialized ? Tone.getTransport().ticks : 0;
+    if (!this._initialized) return 0;
+    const ticks = Tone.getTransport().ticks, { loop, startTick, endTick } = this.plan;
+    // the transport only goes round when the page gets to it: on a busy one it reads on past the end for a moment
+    return loop && this.playing && ticks >= endTick && endTick > startTick ? startTick + ((ticks - startTick) % (endTick - startTick)) : ticks;
   }
 
   // ---------- patterns started by hand (clip launcher) ----------

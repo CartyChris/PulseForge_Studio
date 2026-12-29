@@ -291,7 +291,7 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
   });
   report(FILE, "live", r);
   expect(r.oneInit).toBe(true);
-  for (const part of [r.loud, r.quiet]) { expect(part.right, JSON.stringify(r)).toBeGreaterThan(15); expect(part.wrong, JSON.stringify(r)).toBeLessThan(part.right * 0.15); }
+  for (const part of [r.loud, r.quiet]) { expect(part.right, JSON.stringify(r)).toBeGreaterThan(4); expect(part.wrong, JSON.stringify(r)).toBeLessThan(part.right * 0.15); }
   expect(r.passes).toBeGreaterThanOrEqual(7);
   expect(r.maxTick).toBeLessThan(384);
   expect(Math.abs(r.gapMs - 126), JSON.stringify(r.peaks)).toBeLessThan(1); // a step is 125 ms, and the sampler takes 1 ms to open

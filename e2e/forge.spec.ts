@@ -55,7 +55,8 @@ test("a Forge sound plays live, turns with a knob while it rings, and exports th
     const once = () => pf.renderProject(project, () => null, { sampleRate: 48000, tailSec: 2 }, `forge-${Math.random()}`);
     const a = await once(), b = await once();
     const x = a.channelData[0] as Float32Array, y = b.channelData[0] as Float32Array;
-    const rms = (from: number, to: number) => { let s = 0; for (let i = from * 48000; i < to * 48000; i++) s += x[i]! ** 2; return 20 * Math.log10(Math.sqrt(s / ((to - from) * 48000)) + 1e-9); };
+    // both sides together, as the live tap hears them
+    const rms = (from: number, to: number) => { let s = 0; for (let i = from * 48000; i < to * 48000; i++) s += ((x[i]! + a.channelData[1][i]!) / 2) ** 2; return 20 * Math.log10(Math.sqrt(s / ((to - from) * 48000)) + 1e-9); };
     const right = a.channelData[1] as Float32Array;
     let diff = 0, width = 0; for (let i = 0; i < x.length; i++) { diff = Math.max(diff, Math.abs(x[i]! - y[i]!)); width = Math.max(width, Math.abs(x[i]! - right[i]!)); }
     return { sec: a.durationSec, len: x.length, hold: rms(3, 4), end: rms(9.5, 10), diff, width, start: x.findIndex((v) => Math.abs(v) > 1e-6) };
