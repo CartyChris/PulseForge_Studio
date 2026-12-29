@@ -11,6 +11,7 @@ import { engine } from "../engine/engine";
 import type { BitDepth } from "../../shared/wav";
 import { Portal, placeMenu } from "./shell/Portal";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
+import { openPanel } from "./SafetyHost";
 
 type Dialog = null | "open" | "new" | "saveas" | "export";
 
@@ -50,6 +51,7 @@ export function ProjectMenu() {
     setProject(rec.project);
     await ensureProjectAssetsLoaded(rec.project);
     if (rec.recovered) toast("Recovered a newer autosave of this project", "info");
+    if (rec.warning) toast(rec.warning, "error");
     setDialog(null);
   };
 
@@ -91,6 +93,9 @@ export function ProjectMenu() {
               const copy = await duplicateProject(project.id);
               if (copy) { await openProject(copy.id); toast(`Duplicated as "${copy.name}"`, "success"); }
             })}
+            {item("Version History…", () => openPanel("versions"))}
+            {item("Undo History…", () => openPanel("undo"))}
+            {item("Share as Link…", () => openPanel("share"))}
             {item("Export…", () => setDialog("export"))}
             {item("Export Portable Project (.pfproj)", async () => {
               await save();

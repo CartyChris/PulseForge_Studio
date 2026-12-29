@@ -14,6 +14,7 @@ import { BrainPicker } from "./ui/BrainPicker";
 import { LiveOverlay } from "./ui/live/LivePanel";
 import { PageFrame, StatusBar, Onboarding, HelpSheet } from "./ui/shell/Chrome";
 import { Home } from "./ui/pages/Home";
+import { SafetyHost } from "./ui/SafetyHost";
 import { BeatPage } from "./ui/pages/Beat";
 import { MixPage } from "./ui/pages/Mix";
 import { SongTools } from "./ui/pages/SongTools";
@@ -195,6 +196,7 @@ export function App() {
             setProject(rec.project);
             await ensureProjectAssetsLoaded(rec.project);
             if (rec.recovered) toast("Recovered unsaved changes from autosave", "info");
+            if (rec.warning) toast(rec.warning, "error");
             return;
           }
         }
@@ -294,6 +296,7 @@ export function App() {
     <div className={`app lvl-${level} ${reducedMotion ? "reduced-motion" : ""} ${isDesktop ? "desktop" : ""} tab-${tab}`} style={{ zoom: uiScale }}>
       <AmbientGlow />
       <TransportBar />
+      <SafetyHost />
       <div className="main-row">
         <NavRail onHelp={() => window.dispatchEvent(new CustomEvent("pf-cheatsheet"))} />
         {panelsAllowed && showLeft && (

@@ -1,6 +1,6 @@
 /** Song page tools: turn a loop into a song with a Blueprint; bounce / screw / slowed+reverb the song. */
 import { useState } from "react";
-import { useStudio } from "../../state/store";
+import { beforeSweep, useStudio } from "../../state/store";
 import { BLUEPRINTS, blueprintBars } from "../../../shared/blueprints";
 import { applyBlueprint } from "../../state/blueprint";
 import { renderSongToAsset } from "../../audio/sampling";
@@ -52,6 +52,7 @@ function BlueprintPicker({ onClose, hasArrangement }: { onClose: () => void; has
     const bp = BLUEPRINTS.find((b) => b.id === id)!;
     try {
       let summary = "";
+      beforeSweep(`the "${bp.name}" blueprint`);
       update((p) => {
         const r = applyBlueprint(p, bp, src, replace ? "replace" : "append");
         summary = `${bp.name}: ${r.bars} bars with ${r.layers.join(", ")} (undo with ⌘Z)`;

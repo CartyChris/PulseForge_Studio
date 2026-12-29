@@ -5,7 +5,7 @@
  */
 import { CLAUDE_SUB_ID } from "./claude-host";
 import { create } from "zustand";
-import { useStudio } from "../state/store";
+import { beforeSweep, useStudio } from "../state/store";
 import { api, type ProviderInfo } from "../api";
 import { runProducer, buildCatalog, type ProducerRunState, type ProducerRequest, type ProducerDeps } from "./producer-agent";
 import type { ProductionSpec } from "../../shared/producer";
@@ -213,8 +213,8 @@ export const useProducer = create<ProducerStore>((set, get) => ({
         throw last;
       } : undefined,
       getProject: () => useStudio.getState().project,
-      commit: (next) => useStudio.getState().update(() => next),
-      dispatchMany: (cmds) => useStudio.getState().dispatchMany(cmds),
+      commit: (next) => { beforeSweep("the AI Producer's new beat"); useStudio.getState().update(() => next); },
+      dispatchMany: (cmds) => useStudio.getState().dispatchMany(cmds, "the producer's mix fixes"),
       undo: () => useStudio.getState().undo(),
       render: async (project, fromTick, toTick) => {
         const r = await renderProject(project, (id) => engine.getAssetBuffer(id), { fromTick, toTick, tailSec: 0.4, sampleRate: 22050 }, "producer-preview");
@@ -265,7 +265,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
           set({ reviseLog: [...get().reviseLog, `${text} → ${result.explanation || "revised plan"}`] });
           await get().start({ prompt: text, spec: result.spec });
         } else {
-          const ok = studio.dispatchMany(result.plan.commands);
+          const ok = studio.dispatchMany(result.plan.commands, "the AI's changes");
           set({ reviseLog: [...get().reviseLog, `${text} → ${result.plan.title}${ok ? "" : " (failed — nothing changed)"}`] });
           if (ok) studio.toast(`${result.plan.title} — undo with ⌘Z`, "success");
         }
@@ -283,7 +283,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   applyPendingFixes() {
     const run = get().run;
     if (!run?.pendingFixes?.length) return;
-    if (useStudio.getState().dispatchMany(run.pendingFixes)) {
+    if (useStudio.getState().dispatchMany(run.pendingFixes, "the producer's fixes")) {
       useStudio.getState().toast(`Applied ${run.pendingFixes.length} producer fixes — undo with ⌘Z`, "success");
       set({ run: { ...run, pendingFixes: [] } });
     }

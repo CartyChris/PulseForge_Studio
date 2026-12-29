@@ -9,7 +9,10 @@ import { createEmptyProject, newId } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
 import { applyCommand } from "./commands";
 import { engine } from "../engine/engine";
-import { saveProject, pushRecent } from "../storage/projects";
+import { claimProject, OpenElsewhereError, saveProject, pushRecent } from "../storage/projects";
+import { recordVersion, type VersionMeta } from "../storage/versions";
+import { removedCount, stepLabel } from "../../shared/project-diff";
+import { ensureProjectAssetsLoaded } from "../audio/assets";
 import { continuesGesture, endGesture } from "./undo-gesture";
 import { requestPersistentStorage } from "../storage/backup";
 
@@ -94,9 +97,14 @@ interface StudioState {
   setProject(project: Project, opts?: { resetUndo?: boolean }): void;
   update(fn: (p: Project) => Project, opts?: { undoable?: boolean }): void;
   dispatch(cmd: DawCommand): void;
-  dispatchMany(cmds: DawCommand[]): boolean;
+  /** `label` names what is about to happen ("Auto-mix"): the version history keeps the song as it was right before it */
+  dispatchMany(cmds: DawCommand[], label?: string): boolean;
   undo(): void;
   redo(): void;
+  /** go to any step of the undo history: 0 = the oldest, undoStack.length = where you are now */
+  jumpTo(step: number): void;
+  /** this song was opened in another tab after this one: nothing can be edited or saved here until you choose */
+  openElsewhere: boolean;
   setTab(tab: Tab): void;
   select(patch: Partial<Selection>): void;
   toast(text: string, kind?: Toast["kind"]): void;
@@ -118,6 +126,57 @@ const MAX_UNDO = 80;
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let persistAsked = false;
 
+/** This tab, for "who may save this song". */
+const TAB = newId("tab");
+const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("pulseforge-open-songs") : null;
+if (channel) channel.onmessage = (e: MessageEvent<{ id?: string; tab?: string }>) => {
+  const s = useStudio.getState();
+  if (s.projectLoaded && e.data?.id === s.project.id && e.data.tab !== TAB) loseSong();
+};
+
+/** The song now belongs to another tab. What this tab had goes into the version history, never over the other tab's work. */
+function loseSong(): void {
+  const s = useStudio.getState();
+  if (s.openElsewhere) return;
+  if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+  useStudio.setState({ openElsewhere: true });
+  if (s.dirty) void recordVersion(s.project, { kind: "before", label: "Edits from another tab" }).catch(() => {});
+}
+
+const AUTO_VERSION_MS = 5 * 60_000;
+/** the last version of the open song, so the timed ones come only after five minutes of work */
+let lastVersion = { id: "", at: 0 };
+/** Keep the song as it is right now in its version history. Never gets in the way: a failure is only reported when asked for. */
+export function keepVersion(kind: VersionMeta["kind"], label = "", project = useStudio.getState().project): Promise<VersionMeta> {
+  lastVersion = { id: project.id, at: Date.now() };
+  return recordVersion(project, { kind, label });
+}
+/** Call right before something sweeping replaces what's there. */
+export function beforeSweep(what: string): void {
+  if (useStudio.getState().projectLoaded) void keepVersion("before", `Before ${what}`).catch(() => {});
+}
+let sweptAt = 0;
+/** Edits that take away several things at once get a version too, whoever makes them; a run of them counts once. */
+function guardSweep(prev: Project, next: Project, label?: string): void {
+  if (!label && (Date.now() - sweptAt < 30_000 || removedCount(prev, next) < 4)) return;
+  sweptAt = Date.now();
+  void keepVersion("before", `Before ${label ?? "a big change"}`, prev).catch(() => {});
+}
+let saidLocked = 0;
+/** true (and says why, once in a while) when this tab may not change the song */
+function locked(): boolean {
+  const s = useStudio.getState();
+  if (!s.openElsewhere) return false;
+  if (Date.now() - saidLocked > 6000) { saidLocked = Date.now(); s.toast("This song is open in another tab, so it can't be changed here. Use the bar at the top to choose", "error"); }
+  return true;
+}
+/** Going back to a song state that has sounds this one doesn't: they may have to be read from disk again. */
+function applyState(prev: Project, next: Project): void {
+  engine.applyProject(next);
+  const had = new Set(prev.assets.map((a) => a.id));
+  if (next.assets.some((a) => !had.has(a.id))) void ensureProjectAssetsLoaded(next).then(() => { const now = useStudio.getState().project; if (now === next) engine.applyProject(now); }).catch(() => {});
+}
+
 export const useStudio = create<StudioState>((set, get) => ({
   project: createEmptyProject(),
   projectLoaded: false,
@@ -125,6 +184,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   lastSavedAt: null,
   undoStack: [],
   redoStack: [],
+  openElsewhere: false,
   tab: loadTab(),
   selection: { patternId: null, channelId: null, clipIds: [], noteIds: [], mixerChannelId: null, assetId: null, trackId: null },
   playing: false,
@@ -161,17 +221,22 @@ export const useStudio = create<StudioState>((set, get) => ({
   setProject(project, opts) {
     // leaving a song with edits newer than its last autosave: write them before it is replaced
     const prev = get();
-    if (prev.dirty && prev.projectLoaded && prev.project.id !== project.id) {
-      void saveProject(prev.project, { autosave: true })
+    if (prev.dirty && prev.projectLoaded && !prev.openElsewhere && prev.project.id !== project.id) {
+      void saveProject(prev.project, { autosave: true, tab: TAB, change: lastChange(prev) })
         .catch(() => get().toast(`The last edits to "${prev.project.name}" could not be saved`, "error"));
     }
     if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
     endGesture();
     void pushRecent(project.id).catch(() => {}); // the app reopens on the song you last had open
+    void claimProject(project.id, TAB).catch(() => {});
+    channel?.postMessage({ id: project.id, tab: TAB });
+    unsavedSince = 0;
+    if (lastVersion.id !== project.id) lastVersion = { id: project.id, at: Date.now() };
     set({
       project,
       projectLoaded: true,
       dirty: false,
+      openElsewhere: false,
       ...(opts?.resetUndo !== false ? { undoStack: [], redoStack: [] } : {}),
       selection: {
         patternId: project.patterns[0]?.id ?? null,
@@ -189,7 +254,8 @@ export const useStudio = create<StudioState>((set, get) => ({
   update(fn, opts) {
     const { project, undoStack } = get();
     const next = fn(project);
-    if (next === project) return;
+    if (next === project || locked()) return;
+    if (opts?.undoable !== false) guardSweep(project, next);
     set({
       project: next,
       dirty: true,
@@ -209,11 +275,13 @@ export const useStudio = create<StudioState>((set, get) => ({
     }
   },
 
-  dispatchMany(cmds) {
+  dispatchMany(cmds, label) {
     const { project, undoStack } = get();
+    if (locked()) return false;
     try {
       let next = project;
       for (const cmd of cmds) next = applyCommand(next, cmd);
+      guardSweep(project, next, label);
       set({ project: next, dirty: true, undoStack: [...undoStack.slice(-MAX_UNDO + 1), project], redoStack: [] });
       engine.applyProject(next);
       scheduleAutosave(get);
@@ -227,19 +295,29 @@ export const useStudio = create<StudioState>((set, get) => ({
   undo() {
     const { undoStack, redoStack, project } = get();
     const prev = undoStack[undoStack.length - 1];
-    if (!prev) return;
+    if (!prev || locked()) return;
     endGesture();
     set({ project: prev, undoStack: undoStack.slice(0, -1), redoStack: [...redoStack, project].slice(-MAX_UNDO), dirty: true });
-    engine.applyProject(prev);
+    applyState(project, prev);
     scheduleAutosave(get);
   },
   redo() {
     const { undoStack, redoStack, project } = get();
     const next = redoStack[redoStack.length - 1];
-    if (!next) return;
+    if (!next || locked()) return;
     endGesture();
     set({ project: next, redoStack: redoStack.slice(0, -1), undoStack: [...undoStack, project].slice(-MAX_UNDO), dirty: true });
-    engine.applyProject(next);
+    applyState(project, next);
+    scheduleAutosave(get);
+  },
+  jumpTo(step) {
+    const { undoStack, redoStack, project } = get();
+    const all = [...undoStack, project, ...[...redoStack].reverse()];
+    const next = all[step];
+    if (!next || next === project || locked()) return;
+    endGesture();
+    set({ project: next, undoStack: all.slice(0, step), redoStack: all.slice(step + 1).reverse(), dirty: true });
+    applyState(project, next);
     scheduleAutosave(get);
   },
 
@@ -255,7 +333,7 @@ export const useStudio = create<StudioState>((set, get) => ({
   },
   setPrTool: (prTool) => set({ prTool }),
   pushUndo(prev) {
-    if (continuesGesture()) return;
+    if (get().openElsewhere || continuesGesture()) return;
     set({ undoStack: [...get().undoStack.slice(-MAX_UNDO + 1), prev], redoStack: [], dirty: true });
     scheduleAutosave(get);
   },
@@ -275,8 +353,10 @@ export const useStudio = create<StudioState>((set, get) => ({
 
   async save(manual = false) {
     const { project } = get();
+    if (get().openElsewhere) { if (manual) locked(); return; }
     try {
-      const saved = await saveProject(project);
+      const saved = await saveProject(project, { tab: TAB, change: lastChange(get()) });
+      if (manual) void keepVersion("saved", "", project).catch(() => {});
       // edits made while the save was writing must survive it: keep them, still unsaved, for the autosave
       const now = get().project;
       if (now === project) set({ project: saved, dirty: false, lastSavedAt: saved.modifiedAt });
@@ -287,6 +367,7 @@ export const useStudio = create<StudioState>((set, get) => ({
         if (!persistAsked) { persistAsked = true; void requestPersistentStorage(); }
       }
     } catch (e) {
+      if (e instanceof OpenElsewhereError) { if (get().project.id === project.id) { loseSong(); if (manual) locked(); } return; }
       get().toast(`Save failed: ${e}`, "error");
     }
   },
@@ -298,9 +379,15 @@ export const useStudio = create<StudioState>((set, get) => ({
 
 let autosaveGet: (() => StudioState) | null = null;
 let autosaveFailing = false;
+/** when the oldest edit that isn't autosaved yet was made */
+let unsavedSince = 0;
+const lastChange = (s: StudioState): string | undefined => { const prev = s.undoStack[s.undoStack.length - 1]; return prev ? stepLabel(prev, s.project) : undefined; };
 function scheduleAutosave(get: () => StudioState, delayMs = 4000) {
   autosaveGet = get;
   if (autosaveTimer) clearTimeout(autosaveTimer);
+  // editing without a pause must not put the autosave off forever
+  unsavedSince ||= Date.now();
+  if (delayMs === 4000) delayMs = Math.max(0, Math.min(4000, unsavedSince + 10_000 - Date.now()));
   autosaveTimer = setTimeout(() => void flushAutosave(), delayMs);
 }
 
@@ -313,11 +400,14 @@ export function isAutosavePending(): boolean {
 export async function flushAutosave(): Promise<void> {
   if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
   const s = autosaveGet?.();
-  if (!s || !s.dirty || !s.projectLoaded) return;
+  if (!s || !s.dirty || !s.projectLoaded || s.openElsewhere) return;
+  unsavedSince = 0;
   try {
-    await saveProject(s.project, { autosave: true });
+    await saveProject(s.project, { autosave: true, tab: TAB, change: lastChange(s) });
     autosaveFailing = false;
-  } catch {
+    if (Date.now() - lastVersion.at >= AUTO_VERSION_MS) void keepVersion("auto", "", s.project).catch(() => {});
+  } catch (e) {
+    if (e instanceof OpenElsewhereError) { if (useStudio.getState().project.id === s.project.id) loseSong(); return; }
     // say it once, then keep trying: "autosaves" in the status bar must stay true
     if (!autosaveFailing) s.toast("Autosave isn't working: this device may be out of storage. Use Project menu → Back Up All Projects to keep your work", "error");
     autosaveFailing = true;

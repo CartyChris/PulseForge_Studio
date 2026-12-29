@@ -1,7 +1,7 @@
 /** AI Production Assistant: provider setup, compose (structured songs), edit plans
  * (preview → accept/reject), analysis, lyrics, mix suggestions, Reversible Autopilot. */
 import { useEffect, useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { beforeSweep, useStudio } from "../state/store";
 import { api, type ProviderInfo } from "../api";
 import { projectSummary, songStructure, insertComposition, type InsertOptions } from "../state/composition";
 import type { Composition } from "../../shared/composition";
@@ -135,7 +135,7 @@ export function AIAssistant() {
       await applyPulseTune(t.assetId, { rootPc: t.rootPc, scaleName: t.scaleName, strength: t.strength, retuneMs: t.retuneMs, humanize: t.humanize });
     }
     if (tunes.length) toast(`PulseTune created ${tunes.length} tuned asset(s) — originals untouched`, "success");
-    return rest.length ? dispatchMany(rest) : true;
+    return rest.length ? dispatchMany(rest, "the AI's edit plan") : true;
   };
 
   const applyPlan = async (i: number) => {
@@ -156,6 +156,7 @@ export function AIAssistant() {
     const m = msgs[i];
     if (!m?.composition) return;
     try {
+      beforeSweep("adding the AI's composition");
       update((p) => insertComposition(p, m.composition!, opts));
       toast(`Inserted ${opts.mode === "full" ? "full composition" : opts.mode} — undo with ⌘Z`, "success");
     } catch (e) {
