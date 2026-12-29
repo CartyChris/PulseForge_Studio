@@ -85,7 +85,8 @@ describe("runProducer (end-to-end harness)", () => {
     const drive = master.effects.find((e) => e.type === "gain")!;
     expect(master.effects.map((e) => e.type).slice(-2)).toEqual(["gain", "limiter"]); // drive sits before the limiter
     expect(master.volumeDb).toBe(0); // the post-limiter fader never goes above 0 dB
-    expect(drive.params.gain).toBe(18); // 6 dB default + pass 1's +12; pass 2's move reverted
+    const first = (vi.mocked(h.deps.render).mock.calls[0]![0] as Project).mixer.channels.find((c) => c.id === MASTER_ID)!.effects.find((e) => e.type === "gain")!;
+    expect(drive.params.gain! - first.params.gain!).toBe(12); // what the producer set + pass 1's +12; pass 2's move reverted
     expect(s.metrics!.lufs).toBeGreaterThan(s.metricsBefore!.lufs);
     expect(h.deps.render).toHaveBeenCalledTimes(3);
     expect(s.notes.join(" ")).toMatch(/pass 2 didn't help/);

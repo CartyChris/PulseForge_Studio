@@ -140,7 +140,7 @@ export function autoMixCommands(project: Project, m: MixMetrics, target: number,
     notes.push(`Peaks at ${m.peakDb} dBFS — tightened the limiter`);
   }
   const bass = tonal ? project.mixer.channels.find((c) => c.name.startsWith("Bass")) : undefined;
-  if (bass && m.low > 0.62) {
+  if (bass && m.low > 0.85) {
     commands.push({ type: "setTrackVolume", mixerChannelId: bass.id, volumeDb: Math.max(-30, bass.volumeDb - 2) });
     notes.push(`Low end is ${(m.low * 100).toFixed(0)}% of the energy — bass down 2 dB`);
   } else if (bass && m.low < 0.2) {
@@ -150,7 +150,7 @@ export function autoMixCommands(project: Project, m: MixMetrics, target: number,
   if (tonal && eq && m.high > 0.28) {
     commands.push({ type: "setEffectParameter", mixerChannelId: MASTER_ID, effectId: eq.id, param: "high", value: Math.max(-24, (eq.params.high ?? 0) - 1.5) });
     notes.push("Top end a little harsh — master high shelf −1.5 dB");
-  } else if (tonal && eq && m.high < 0.04) {
+  } else if (tonal && eq && m.high < 0.004) {
     commands.push({ type: "setEffectParameter", mixerChannelId: MASTER_ID, effectId: eq.id, param: "high", value: Math.min(24, (eq.params.high ?? 0) + 1.5) });
     notes.push("Dull top end — master high shelf +1.5 dB");
   }

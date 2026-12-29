@@ -10,6 +10,7 @@ import { projectThumb, type Thumb } from "../../shared/project-diff";
 import { getBlobStore, safeBlobKey } from "./blobs";
 import { migrateProject, newId, type Project, createEmptyProject, PROJECT_SCHEMA_VERSION } from "../../shared/project";
 import { openStarter, STARTER_SONGS } from "./starter-songs";
+export { produced } from "./starter-songs";
 
 export interface ProjectListEntry {
   id: string;

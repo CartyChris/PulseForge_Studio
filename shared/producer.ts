@@ -811,7 +811,7 @@ function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number,
   }
 
   // end-of-section fill into the next section
-  if (isLastBeforeChange && !light && lengthSteps >= 16) {
+  if (isLastBeforeChange && !light && sec.role !== "build" && lengthSteps >= 16) {
     const fillStart = lengthSteps - (sec.energy > 0.8 ? 8 : 4);
     if (spec.genre === "trap" || spec.genre === "drill" || spec.genre === "phonk" || spec.genre === "dubstep") {
       // trap-style: drop the kick for the last beat (the classic "pause before the hook")
@@ -1141,7 +1141,7 @@ function genMelody(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
       }
       // final safety: never leave the key
       while (!mScale.includes((((midi - spec.rootPc) % 12) + 12) % 12)) midi--;
-      let pitch = foldPitch(midi, 55, 96);
+      let pitch = foldPitch(midi, 55, given ? 96 : 90);
       const [a, b2] = [notes[notes.length - 1]?.pitch, notes[notes.length - 2]?.pitch];
       if (!given && pitch === a && a === b2) { do pitch--; while (!mScale.includes((((pitch - spec.rootPc) % 12) + 12) % 12)); }
       notes.push({
