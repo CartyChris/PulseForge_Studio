@@ -27,17 +27,38 @@ const FILE = "engines.json", key = (what: string) => `${test.info().project.name
 const press = (at: Locator) => (test.info().project.use.hasTouch ? at.tap() : at.click());
 const play = (page: Page) => press(page.locator('button[aria-label="Play or pause"]').first());
 
-/** the loudest sample leaving the studio over the next while, and what the audio engine says about itself */
-const listen = (page: Page, ms: number) => page.evaluate(async (time) => {
-  const eng = (window as any).__pulseforge.engine, until = performance.now() + time;
-  while (!eng.masterTap && performance.now() < until) await new Promise((r) => setTimeout(r, 20));
-  if (!eng.masterTap) return { peak: 0, state: "never started" };
-  const raw = eng.masterTap.context.rawContext, an = raw.createAnalyser(), buf = new Float32Array(an.fftSize), t0 = raw.currentTime;
-  eng.masterTap.output.connect(an);
-  let peak = 0;
-  while (performance.now() < until) { an.getFloatTimeDomainData(buf); for (const x of buf) peak = Math.max(peak, Math.abs(x)); await new Promise((r) => setTimeout(r, 20)); }
-  return { peak: +peak.toFixed(4), state: raw.state as string, clock: +(raw.currentTime - t0).toFixed(2), rate: raw.sampleRate, tick: Math.round(eng.positionTicks) };
-}, ms);
+/** sits on the audio thread and keeps the loudest sample it has met; asked anything, it tells */
+const EAR = `registerProcessor("e2e-ear", class extends AudioWorkletProcessor {
+  constructor() { super(); this.peak = 0; this.port.onmessage = () => this.port.postMessage(this.peak); }
+  process([input]) { for (const side of input) for (const x of side) this.peak = Math.max(this.peak, Math.abs(x)); return true; }
+});`;
+/**
+ * The loudest sample leaving the studio while `act` happens and for a while after, and what the audio engine says about itself.
+ * Every sample counts, and the wait begins when `act` is done: on a busy machine a tap can take over a second to land, and
+ * looking in from the page now and then (an analyser holds 46 ms) misses a drum hit whenever the page is held up.
+ */
+async function listen(page: Page, ms: number, act = async () => {}) {
+  const started = await page.evaluate(async ({ time, code }) => {
+    const w = window as any, eng = w.__pulseforge.engine, until = performance.now() + time;
+    while (!eng.masterTap && performance.now() < until) await new Promise((r) => setTimeout(r, 20));
+    if (!eng.masterTap) return false;
+    const raw = eng.masterTap.context.rawContext, url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    await raw.audioWorklet.addModule(url);
+    const node = new AudioWorkletNode(raw, "e2e-ear"), silent = raw.createGain();
+    silent.gain.value = 0;
+    eng.masterTap.output.connect(node).connect(silent).connect(raw.destination); // a worklet that feeds nothing is never run
+    w.__ear = { node, raw, t0: raw.currentTime };
+    return true;
+  }, { time: ms, code: EAR });
+  if (!started) return { peak: 0, state: "never started", tick: 0 };
+  await act();
+  return page.evaluate(async (time) => {
+    const w = window as any, { node, raw, t0 } = w.__ear;
+    await new Promise((r) => setTimeout(r, time));
+    const peak = await new Promise<number>((r) => { node.port.onmessage = (e: MessageEvent) => r(e.data); node.port.postMessage("peak"); setTimeout(() => r(-1), 5000); }); // -1: the audio thread stands still
+    return { peak: +peak.toFixed(4), state: raw.state as string, clock: +(raw.currentTime - t0).toFixed(2), rate: raw.sampleRate, tick: Math.round(w.__pulseforge.engine.positionTicks) };
+  }, ms);
+}
 
 /** two bars of drums and one part on `synth`, 90 BPM */
 const song = (page: Page, synth: string) => page.evaluate((id) => {
@@ -84,10 +105,9 @@ test("a drum pad is the first thing touched: sound may start when the finger lif
   const pad = page.locator(".pad").first();
   await press(pad);
   await page.waitForFunction(() => (window as any).__pulseforge.engine.initialized, undefined, { timeout: 8000 });
-  const heard = listen(page, 1200);
-  await press(pad);
-  report(FILE, key("pad"), await heard);
-  expect((await heard).peak).toBeGreaterThan(0.05);
+  const heard = await listen(page, 1200, () => press(pad));
+  report(FILE, key("pad"), heard);
+  expect(heard.peak).toBeGreaterThan(0.05);
 });
 
 test("Forge and the typing keyboard sound, live and in a file", async ({ page }) => {
@@ -98,10 +118,7 @@ test("Forge and the typing keyboard sound, live and in a file", async ({ page })
   await goTo(page, "Melody");
   await page.keyboard.press("n");
   await expect(page.locator(".live-hud")).toBeVisible();
-  const heard = listen(page, 1500);
-  await page.waitForTimeout(100);
-  for (const k of ["a", "d", "g"]) await page.keyboard.press(k, { delay: 250 });
-  const live = await heard;
+  const live = await listen(page, 600, async () => { for (const k of ["a", "d", "g"]) await page.keyboard.press(k, { delay: 250 }); });
   await page.keyboard.press("n");
   const made = await page.evaluate(async () => {
     const pf = (window as any).__pulseforge, p = pf.useStudio.getState().project, start = performance.now();
