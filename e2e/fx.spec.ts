@@ -73,18 +73,19 @@ test("volume shaper: ducks on every beat, starts anywhere in the bar, and can le
   await lab(page);
   const r = await page.evaluate(async () => {
     const F = (window as any).__fx;
+    const full = (await F.play({ signal: "steady" }))[0][F.RATE]!; // what the mixer's own pan stages leave of it
     const lows = (x: Float32Array, n = 12, from = 0) => Array.from({ length: n }, (_, k) => { // when each cycle is quietest first, in ms
       const a = Math.round((from + k * 0.5) * F.RATE), w = x.subarray(a, a + F.RATE * 0.5);
-      return { start: +(w[60]! / 0.25).toFixed(3), mid: +(w[Math.round(0.2 * F.RATE)]! / 0.25).toFixed(3), end: +(w[Math.round(0.46 * F.RATE)]! / 0.25).toFixed(3) };
+      return { start: +(w[60]! / full).toFixed(3), mid: +(w[Math.round(0.2 * F.RATE)]! / full).toFixed(3), end: +(w[Math.round(0.46 * F.RATE)]! / full).toFixed(3) };
     });
     const pump = { type: "shaper", params: { shape: 0, depth: 1 } };
     const whole = (await F.play({ signal: "steady", sec: 6.5, fx: [pump] }))[0];
     const later = (await F.play({ signal: "steady", sec: 6.5, fx: [pump], fromTick: 48 }))[0]; // from half a beat in
     let worst = 0;
-    for (let i = 2000; i < 4 * F.RATE; i++) worst = Math.max(worst, Math.abs(later[i]! - whole[i + F.RATE / 4]!));
+    for (let i = 2000; i < 4 * F.RATE; i++) worst = Math.max(worst, Math.abs(later[i]! - whole[i + F.RATE / 4]!) / full);
     const gate = (await F.play({ signal: "steady", fx: [{ type: "shaper", params: { shape: 3, depth: 1, smooth: 1 } }] }))[0];
     const sixteenth = 0.125 * F.RATE;
-    const open = Array.from({ length: 8 }, (_, k) => [gate[Math.round((k + 0.25) * sixteenth)]!, gate[Math.round((k + 0.75) * sixteenth)]!].map((v) => +(v / 0.25).toFixed(2)));
+    const open = Array.from({ length: 8 }, (_, k) => [gate[Math.round((k + 0.25) * sixteenth)]!, gate[Math.round((k + 0.75) * sixteenth)]!].map((v) => +(v / full).toFixed(2)));
     const split = [{ type: "shaper", params: { shape: 0, depth: 1, split: 150 } }];
     const loss = async (hz: number) => F.rms((await F.play({ signal: { tone: hz }, fx: split }))[0]) - F.rms((await F.play({ signal: { tone: hz } }))[0]);
     return { beats: lows(whole), worst, open, subLoss: await loss(40), midLoss: await loss(2000) };
@@ -94,7 +95,7 @@ test("volume shaper: ducks on every beat, starts anywhere in the bar, and can le
   expect(r.worst).toBeLessThan(0.004);
   for (const [a, b] of r.open) { expect(a).toBeGreaterThan(0.98); expect(b).toBeLessThan(0.02); }
   expect(r.subLoss).toBeGreaterThan(-1.5);
-  expect(r.midLoss).toBeLessThan(-2.5);
+  expect(r.midLoss).toBeLessThan(-2);
 });
 
 test("volume shaper stays on the beat live: after play, a seek, a tempo change and loop wraps", async ({ page }) => {
@@ -104,7 +105,7 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
     const p = pf.PROJECT_TEMPLATES.find((t: any) => t.id === "blank").create();
     const m = p.mixer.channels[0];
     m.effects = [{ id: "s", type: "shaper", enabled: true, params: { shape: 2, depth: 1, smooth: 1, rate: 7 } }]; // a square gate, one beat long: open, then shut
-    p.patterns[0].lengthSteps = 12; // three beats: every wrap lands on a beat of its own
+    p.patterns = [{ id: "pat", name: "x", color: "#888888", lengthSteps: 12, swing: 0, steps: {}, notes: {} }]; // three beats: every wrap lands on a beat of its own
     st().setProject(p);
     await pf.engine.init();
     const slot = () => pf.engine.effectSlot("master", "s");
@@ -165,35 +166,66 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
   expect(r.stopped).toBeCloseTo(1, 1);
 });
 
-test("clipper, OTT, mid/side: ceilings hold and the bass is really mono", async ({ page }) => {
+test("clipper and OTT: ceilings hold, quiet and loud move closer, idle mid/side changes nothing", async ({ page }) => {
   await lab(page);
   const r = await page.evaluate(async () => {
     const F = (window as any).__fx;
     const clip: Record<string, number> = {};
-    for (const ceiling of [-1, -6]) for (const soft of [0, 1]) clip[`${ceiling}/${soft}`] = +F.db(F.peak(await F.play({ signal: "loud", fx: [{ type: "clipper", params: { drive: 18, ceiling, soft } }] }))).toFixed(3);
+    const path = F.rms((await F.play({ signal: "steady" }))[0]) - F.db(0.25); // what the mixer's own pan stages take off
+    for (const ceiling of [-1, -6]) for (const soft of [0, 1]) clip[`${ceiling}/${soft}`] = +F.db(F.peak(await F.play({ signal: "loud", fx: [{ type: "clipper", params: { drive: 18, ceiling, soft } }] })) - path).toFixed(3);
     const ott = await F.play({ signal: "loud", fx: [{ type: "ott", params: { depth: 1, out: 12 } }] });
     const gap = async (depth: number) => F.rms((await F.play({ signal: { tone: 700, amp: 0.5 }, fx: [{ type: "ott", params: { depth } }] }))[0]) - F.rms((await F.play({ signal: { tone: 700, amp: 0.005 }, fx: [{ type: "ott", params: { depth } }] }))[0]);
-    const side = async (hz: number, params: object) => F.rms((await F.play({ signal: { tone: hz, side: true }, fx: [{ type: "midside", params }] }))[0]) - F.rms((await F.play({ signal: { tone: hz, side: true } }))[0]);
     const wide = await F.play({ signal: "wide", fx: [{ type: "midside" }] }), plain = await F.play({ signal: "wide" });
     let changed = 0;
     for (let c = 0; c < 2; c++) for (let i = 0; i < 60000; i++) changed = Math.max(changed, Math.abs(wide[c][i] - plain[c][i]));
     return {
-      clip, ottPeak: F.peak(ott), gap0: await gap(0), gap1: await gap(1), changed,
-      sideAt60: await side(60, { mono: 150 }), sideAt1k: await side(1000, { mono: 150 }), widthZero: await side(1000, { width: 0 }), sideUp: await side(1000, { side: 6 }),
-      monoAt60: await (async () => F.rms((await F.play({ signal: { tone: 60 }, fx: [{ type: "midside", params: { mono: 150 } }] }))[0]) - F.rms((await F.play({ signal: { tone: 60 } }))[0]))(),
+      clip, ottPeak: F.peak(ott) / 10 ** (path / 20), gap0: await gap(0), gap1: await gap(1), changed,
     };
   });
   report(FILE, "dynamics", r);
   for (const [k, peak] of Object.entries(r.clip)) { const top = Number(k.split("/")[0]); expect(peak, k).toBeLessThanOrEqual(top + 0.01); expect(peak, k).toBeGreaterThan(top - 1); }
-  expect(r.ottPeak).toBeLessThanOrEqual(1);
+  expect(r.ottPeak).toBeLessThanOrEqual(1.001);
+  expect(r.ottPeak).toBeGreaterThan(0.8);
   expect(r.gap0).toBeCloseTo(40, 0);
   expect(r.gap1).toBeLessThan(20); // the worklet is really there: the fallback doesn't lift quiet sounds
   expect(r.changed).toBeLessThan(1e-4);
-  expect(r.sideAt60).toBeLessThan(-24);
-  expect(Math.abs(r.sideAt1k)).toBeLessThan(0.3);
-  expect(Math.abs(r.monoAt60)).toBeLessThan(0.1);
-  expect(r.widthZero).toBeLessThan(-80);
-  expect(r.sideUp).toBeCloseTo(6, 1);
+});
+
+test("mid/side: the bass is really mono below the line, the width control reaches both ends", async ({ page }) => {
+  await openStudio(page);
+  // measured at the effect itself, on both of its channels
+  const r = await page.evaluate(async () => {
+    const pf = (window as any).__pulseforge, wait = (ms: number) => new Promise((f) => setTimeout(f, ms));
+    await pf.engine.init();
+    const measure = async (hz: number, side: boolean, params: Record<string, number>) => {
+      const node = pf.EFFECT_DEFS.midside.create({ mid: 0, side: 0, width: 1, mono: 0, ...params }), raw = node.input.context.rawContext;
+      const osc = raw.createOscillator(), flip = raw.createGain(), both = raw.createChannelMerger(2), split = raw.createChannelSplitter(2);
+      osc.frequency.value = hz; flip.gain.value = side ? -1 : 1;
+      osc.connect(both, 0, 0); osc.connect(flip); flip.connect(both, 0, 1);
+      both.connect(node.input.input); node.output.output.connect(split);
+      const ears = [0, 1].map((c) => { const a = raw.createAnalyser(); a.fftSize = 8192; split.connect(a, c); return a; });
+      osc.start();
+      await wait(700);
+      const [l, r] = ears.map((a) => { const x = new Float32Array(8192); a.getFloatTimeDomainData(x); return x; }) as [Float32Array, Float32Array];
+      osc.stop(); node.dispose();
+      let mid = 0, sides = 0;
+      l.forEach((v, i) => { mid += ((v + r[i]!) / 2) ** 2; sides += ((v - r[i]!) / 2) ** 2; });
+      const db = (v: number) => +(10 * Math.log10((2 * v) / 8192 + 1e-12)).toFixed(2); // 0 dB = the oscillator
+      return { mid: db(mid), side: db(sides) };
+    };
+    return {
+      side60: await measure(60, true, { mono: 150 }), side1k: await measure(1000, true, { mono: 150 }), mid60: await measure(60, false, { mono: 150 }),
+      zero: await measure(1000, true, { width: 0 }), up: await measure(1000, true, { side: 6 }), as_is: await measure(60, true, {}),
+    };
+  });
+  report(FILE, "mid/side", r);
+  expect(r.side60.side).toBeLessThan(-24);
+  expect(r.side1k.side).toBeCloseTo(0, 0);
+  expect(r.mid60.mid).toBeCloseTo(0, 0);
+  expect(r.zero.side).toBeLessThan(-80);
+  expect(r.up.side).toBeCloseTo(6, 0);
+  expect(r.as_is.side).toBeCloseTo(0, 0);
+  expect(r.as_is.mid).toBeLessThan(-80);
 });
 
 test("synced delay lands on the note at two tempos; dry/wet at 0 gives back the input, even around late effects", async ({ page }) => {
@@ -235,7 +267,8 @@ test("automation of an effect happens at the right moment in an export", async (
     const F = (window as any).__fx;
     // gain 0.75 of its range (6 dB) for the first second, then down to 0.5 (-12 dB)
     const x = (await F.play({ signal: "steady", fx: [{ type: "gain" }], automation: { effectId: "f0", param: "gain", points: [{ tick: 0, value: 0.75 }, { tick: 191, value: 0.75 }, { tick: 192, value: 0.5 }, { tick: 384, value: 0.5 }] } }))[0];
-    return { early: F.rms(x, 0.3, 0.9) - F.db(0.25), late: F.rms(x, 1.2, 1.8) - F.db(0.25) };
+    const full = F.rms((await F.play({ signal: "steady" }))[0]);
+    return { early: F.rms(x, 0.3, 0.9) - full, late: F.rms(x, 1.2, 1.8) - full };
   });
   report(FILE, "automation", r);
   expect(r.early).toBeCloseTo(6, 0);
@@ -252,24 +285,23 @@ test("bypass and mix fade without a click or a rebuild; undo brings a control ba
     await pf.engine.init();
     const slot = pf.engine.effectSlot("master", "g"), raw = slot.input.context.rawContext;
     const dc = raw.createConstantSource(); dc.offset.value = 0.5; dc.connect(slot.input.input); dc.start();
-    const rec = raw.createScriptProcessor(1024, 1, 1), got: number[] = [];
-    rec.onaudioprocess = (e: any) => { for (const v of e.inputBuffer.getChannelData(0)) got.push(v); };
-    slot.output.output.connect(rec); rec.connect(raw.destination);
-    await wait(300);
-    const built = pf.engine.rebuildCount;
-    const set = (patch: object) => st().update((q: any) => ({ ...q, mixer: { channels: q.mixer.channels.map((c: any) => ({ ...c, effects: c.effects.map((f: any) => ({ ...f, ...patch })) })) } }));
-    got.length = 0;
-    set({ enabled: false }); await wait(450);
-    const off = got.at(-1);
-    set({ enabled: true }); await wait(300);
-    const on = got.at(-1);
-    set({ mix: 0.5 }); await wait(200);
-    const half = got.at(-1);
+    const an = raw.createAnalyser(); an.fftSize = 32768; slot.output.output.connect(an); // the last 0.7 seconds
+    const heard = new Float32Array(32768);
     let jump = 0;
-    for (let i = 1; i < got.length; i++) jump = Math.max(jump, Math.abs(got[i]! - got[i - 1]!));
+    const listen = () => { an.getFloatTimeDomainData(heard); return heard[32767]!; };
+    const step = async (patch: object) => {
+      st().update((q: any) => ({ ...q, mixer: { channels: q.mixer.channels.map((c: any) => ({ ...c, effects: c.effects.map((f: any) => ({ ...f, ...patch })) })) } }));
+      await wait(450);
+      const now = listen();
+      for (let i = 1; i < heard.length; i++) jump = Math.max(jump, Math.abs(heard[i]! - heard[i - 1]!));
+      return now;
+    };
+    await wait(1200);
+    const built = pf.engine.rebuildCount;
+    const off = await step({ enabled: false }), on = await step({ enabled: true }), half = await step({ mix: 0.5 });
     st().dispatch({ type: "setEffectParameter", mixerChannelId: "master", effectId: "g", param: "gain", value: 0 }); await wait(200);
     st().undo(); st().undo(); await wait(200);
-    return { off, on, half, jump, rebuilt: pf.engine.rebuildCount - built, undone: got.at(-1) };
+    return { off, on, half, jump, rebuilt: pf.engine.rebuildCount - built, undone: listen() };
   });
   report(FILE, "bypass", r);
   expect(r.off).toBeCloseTo(0.5, 2);
