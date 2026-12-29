@@ -1,7 +1,7 @@
 /** Project menu: new/templates, open, save as, duplicate, portable import/export, WAV/MIDI export. */
 import { sessionSheet } from "../../shared/session-sheet";
 import { useEffect, useRef, useState } from "react";
-import { useStudio, flushAutosave } from "../state/store";
+import { useStudio, keepBeforeLeaving } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
 import { getHost } from "../host/adapter";
@@ -46,7 +46,7 @@ export function ProjectMenu() {
 
   const openProject = async (id: string) => {
     engine.stop();
-    await flushAutosave(); // reopening the same song must not go back to before your last edits
+    if (!(await keepBeforeLeaving())) return; // reopening the same song must not go back to before your last edits
     const rec = await loadProjectWithRecovery(id);
     if (!rec) return toast("Project could not be loaded", "error");
     setProject(rec.project);
@@ -100,7 +100,7 @@ export function ProjectMenu() {
             {item("Export…", () => setDialog("export"))}
             {item("Export Portable Project (.pfproj)", async () => {
               await save();
-              try { await (await import("../audio/export")).exportPortable(project); toast("Portable project exported", "success"); }
+              try { const note = await (await import("../audio/export")).exportPortable(project); toast(`Portable project exported${note && `. ${note}`}`, "success"); }
               catch (e) { toast(String(e), "error"); }
             })}
             {item("Import Portable Project…", importPortable)}

@@ -16,7 +16,7 @@ export function later<P extends { onClose?: () => void }>(load: () => Promise<Co
       let here = true;
       get().then(() => { if (here) redraw(1); }, () => {
         if (!here) return;
-        useStudio.getState().toast("That window didn't download. Check your connection and try again", "error");
+        useStudio.getState().toast("That window didn't download. Check your connection, or save and reload the page if the studio was updated while it was open", "error");
         props.onClose?.();
       });
       return () => { here = false; };

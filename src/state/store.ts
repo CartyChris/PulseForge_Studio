@@ -365,7 +365,12 @@ export const useStudio = create<StudioState>((set, get) => ({
       if (manual) void keepVersion("saved", "", project).catch(() => {});
       // edits made while the save was writing must survive it: keep them, still unsaved, for the autosave
       const now = get().project;
-      if (now === project) set({ project: saved, dirty: false, lastSavedAt: saved.modifiedAt });
+      if (now === project) {
+        if (autosaveTimer) { clearTimeout(autosaveTimer); autosaveTimer = null; }
+        unsavedSince = 0;
+        autosaveFailing = false;
+        set({ project: saved, dirty: false, lastSavedAt: saved.modifiedAt });
+      }
       else if (now.id === project.id) set({ lastSavedAt: saved.modifiedAt });
       if (manual) {
         get().toast("Project saved", "success");
@@ -397,9 +402,16 @@ function scheduleAutosave(get: () => StudioState, delayMs = 4000) {
   autosaveTimer = setTimeout(() => void flushAutosave(), delayMs);
 }
 
-/** Edits newer than the last autosave exist (closing now could lose up to ~4 s of work). */
+let writing = 0;
+/** Edits newer than the last autosave exist, or are still being written (closing now could lose up to ~4 s of work). */
 export function isAutosavePending(): boolean {
-  return autosaveTimer !== null;
+  return autosaveTimer !== null || writing > 0;
+}
+
+/** Before something else takes the place of the open song: write its last edits. false = they can't be saved, and the person would rather stay. */
+export async function keepBeforeLeaving(): Promise<boolean> {
+  await flushAutosave();
+  return !autosaveFailing || confirm(`The latest edits to "${useStudio.getState().project.name}" can't be saved: this device may be out of storage. Leave the song anyway and lose them?`);
 }
 
 /** Write the pending autosave now (tab hidden / window closing). */
@@ -408,6 +420,7 @@ export async function flushAutosave(): Promise<void> {
   const s = autosaveGet?.();
   if (!s || !s.dirty || !s.projectLoaded || s.openElsewhere) return;
   unsavedSince = 0;
+  writing++;
   try {
     await saveProject(s.project, { autosave: true, tab: TAB, change: lastChange(s) });
     autosaveFailing = false;
@@ -418,7 +431,7 @@ export async function flushAutosave(): Promise<void> {
     if (!autosaveFailing) s.toast("Autosave isn't working: this device may be out of storage. Use Project menu → Back Up All Projects to keep your work", "error");
     autosaveFailing = true;
     if (autosaveGet && !autosaveTimer) scheduleAutosave(autosaveGet, 15_000);
-  }
+  } finally { writing--; }
 }
 
 /**

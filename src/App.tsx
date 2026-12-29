@@ -202,7 +202,8 @@ export function App() {
       try {
         if (await openLinked()) return;
         for (const id of await recentProjects()) { // the newest one that still exists
-          const rec = await loadProjectWithRecovery(id);
+          let rec: Awaited<ReturnType<typeof loadProjectWithRecovery>> = null;
+          try { rec = await loadProjectWithRecovery(id); } catch (e) { toast(`Your last song can't be opened here, so it was left as it is: ${e instanceof Error ? e.message : e}`, "error"); }
           if (rec) {
             setProject(rec.project);
             await ensureProjectAssetsLoaded(rec.project);

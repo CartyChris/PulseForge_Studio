@@ -7,6 +7,7 @@
  */
 import { strFromU8, strToU8, unzlibSync, zlibSync } from "fflate";
 import { migrateProject, type Project } from "../../shared/project";
+import { repairProject } from "../../shared/project-repair";
 import { atomically, isQuotaError } from "./db";
 
 export type VersionKind =
@@ -199,7 +200,8 @@ function unpack(meta: Pick<VersionMeta, "dataKey" | "projectId" | "at">, bytes: 
   if (!bytes) throw new Error("This version is missing");
   const json = strFromU8(unzlibSync(bytes));
   if (`${meta.projectId}:${fingerprint(json)}` !== meta.dataKey) throw new Error("This version is damaged");
-  return migrateProject({ ...JSON.parse(json), modifiedAt: new Date(meta.at).toISOString() });
+  const raw = { ...JSON.parse(json), modifiedAt: new Date(meta.at).toISOString() };
+  return repairProject(raw)?.project ?? migrateProject(raw);
 }
 /** The song as it was. Throws if its contents are damaged. */
 export async function loadVersion(meta: VersionMeta): Promise<Project> {

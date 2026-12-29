@@ -2,7 +2,7 @@
  * Export pipeline: song, region, seamless loop or stems through the offline renderer, then loudness and
  * encoding in a worker (encode.ts); MIDI export; portable project archives. Files leave through the host adapter.
  */
-import type { Project } from "../../shared/project";
+import { neededVersion, type Project } from "../../shared/project";
 import { secBetween, tempoOf } from "../../shared/tempo";
 import type { AudioTags, CoverArt } from "../../shared/audio-tags";
 import type { Dither } from "../../shared/dither";
@@ -20,7 +20,7 @@ import { writeMidi } from "../midi";
 import { planStems } from "./stems";
 import { songToMidi } from "./song-midi";
 import { withoutReference } from "../engine/reference-data";
-import { exportPortableProject } from "../storage/projects";
+import { exportPortableProject, missingAudio } from "../storage/projects";
 
 export type ExportWhat = "song" | "region" | "loop" | "stems";
 
@@ -144,9 +144,15 @@ export async function exportMidi(project: Project, patternId?: string | null, na
   return `${name}.mid`;
 }
 
-export async function exportPortable(project: Project): Promise<void> {
-  const blob = await exportPortableProject(withoutReference(project));
+/** Resolves to what the person should know about the file, or "" when there is nothing to say. */
+export async function exportPortable(project: Project): Promise<string> {
+  const song = withoutReference(project), missing = await missingAudio(song);
+  const blob = await exportPortableProject(song);
   await getHost().exportFiles([{ name: `${project.name}.pfproj`, mime: "application/zip", data: blob }]);
+  return [
+    neededVersion(song) > 1 ? "This song needs the current PulseForge: version 2.0, like the older Mac app, will say it is too new" : "",
+    missing.length ? `Without audio, because it isn't on this device: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}` : "",
+  ].filter(Boolean).join(". ");
 }
 
 /** Render a project region to an asset-ready buffer (resampling workflow). */

@@ -1,6 +1,8 @@
 /** Recording Studio: mic onboarding, device select, metering, monitoring, count-in,
  * punch in/out, loop takes, comping lanes, latency calibration, vocal chain presets. */
 import { useEffect, useState } from "react";
+import { getHost } from "../host/adapter";
+import { applyCommand } from "../state/commands";
 import { useStudio, usePlayhead } from "../state/store";
 import { recorder, type Capture, type InputDevice, type RecorderState } from "../engine/recorder";
 import { engine } from "../engine/engine";
@@ -19,7 +21,7 @@ const VOCAL_PRESETS = ["Clean Rap", "Aggressive Rap", "Melodic Rap", "Intimate V
 let take: { stop: () => Promise<Capture>; startTick: number } | null = null;
 
 export function Recording() {
-  const { project, update, dispatch, addAsset, toast, setFlags, setTab, select } = useStudio();
+  const { project, update, dispatch, toast, setFlags, setTab, select } = useStudio();
   const [devices, setDevices] = useState<InputDevice[]>([]);
   const [deviceId, setDeviceId] = useState<string>("");
   const [rec, setRec] = useState<RecorderState>(recorder.state);
@@ -107,8 +109,10 @@ export function Recording() {
     const { stop, startTick: recordedAt } = take;
     take = null;
     engine.pause();
+    let raw: Blob | null = null;
     try {
       const { blob } = await stop();
+      raw = blob;
       const { project } = useStudio.getState(); // this page may have been left and reopened since Record
       const data = await blob.arrayBuffer();
       if (data.byteLength < 2000) return toast("Recording was empty", "error");
@@ -117,7 +121,10 @@ export function Recording() {
         tags: ["vocal", "take"],
         licenseNote: "Your own recording.",
       });
-      addAsset(asset); // dry original is ALWAYS preserved
+      if (useStudio.getState().openElsewhere) throw new Error("this song is open in another tab");
+      raw = null; // stored
+      // the dry original goes into the library at once and stays there when the take itself is undone
+      update((p) => ({ ...p, assets: [...p.assets, asset] }), { undoable: false });
 
       // optional post-processing: silence trim + normalize → separate "clean" asset
       let useAsset = asset;
@@ -141,7 +148,6 @@ export function Recording() {
             for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c).slice(first, last + 1));
             if (autoNormalize) chans = chans.map((c) => normalizeBuffer(c, 0.95));
             const clean = await assetFromChannelData(`Take ${takeNum} (clean)`, chans, sr, "render", { tags: ["vocal", "take", "clean"] });
-            addAsset(clean);
             useAsset = clean;
             trimShiftSec = first / sr;
           }
@@ -157,18 +163,22 @@ export function Recording() {
       const lengthTicks = Math.max(24, Math.round(tickAt(tempo, secAt(tempo, startTick) + useAsset.durationSec) - startTick));
       const lane = loopTakes ? project.takes.filter((t) => t.trackId === track.id).length : 0;
       if (micEnded) toast("The microphone stopped, so the take was saved up to there", "info");
-      update((p) => ({
+      // the take and its clip are one step: one undo takes back the recording, not half of it
+      update((p) => applyCommand({
         ...p,
+        assets: useAsset === asset ? p.assets : [...p.assets, useAsset],
         takes: [...p.takes, { id: newId("take"), trackId: track.id, assetId: useAsset.id, startTick, lengthTicks, lane, active: true, recordedAt: new Date().toISOString() }],
-      }));
-      dispatch({ type: "placeAudioClip", trackId: track.id, assetId: useAsset.id, startTick });
+      }, { type: "placeAudioClip", trackId: track.id, assetId: useAsset.id, startTick }));
       toast(`Take ${takeNum} saved (${asset.durationSec.toFixed(1)}s)${recorder.latencyCompMs ? ` · comp ${recorder.latencyCompMs}ms` : ""}`, "success");
       if (loopTakes && !micEnded && engine.playing === false && project.loop.enabled) {
         // loop recording: immediately start the next take
         setTimeout(() => startRecording(), 300);
       }
     } catch (e) {
-      toast(`Recording failed to save — the raw audio may be recoverable from your browser cache. ${e}`, "error");
+      if (!raw) return toast(`The take is in your library, but it could not be placed in the song: ${e}`, "error");
+      // no room left, most likely: hand the recording over as a file rather than lose it
+      const mine = await getHost().exportFiles([{ name: `Recording ${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.${/mp4/.test(raw.type) ? "m4a" : /ogg/.test(raw.type) ? "ogg" : /wav/.test(raw.type) ? "wav" : "webm"}`, mime: raw.type || "audio/webm", data: raw }]).then(() => true, () => false);
+      toast(`The recording could not be stored in the studio (${e}). ${mine ? "It was saved as a file instead: import it when there is room" : "It could not be saved as a file either"}`, "error");
     }
   };
 
