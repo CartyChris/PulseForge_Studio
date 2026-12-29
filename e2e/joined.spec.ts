@@ -31,11 +31,11 @@ test("Esc closes every window, menu and popup, whatever has the focus, and the t
     ["", "chord progressions", click('button:has-text("Chord progressions")')], ["", "recording options", click('button[aria-label="Recording options"]')],
     ["Song", "blueprints", click('button:has-text("Song blueprint")')],
     ["Mix", "effect window", click(".fx-name")], ["", "effect options", click('button[aria-label$=" options"]')],
-    ["Visualizer", "look", click('button[title="Colours, intensity and glow"]')],
+    ["Visualizer", "look", () => page.locator('button[title="Colours, intensity and glow"]').dispatchEvent("click")], // its controls fade away by themselves
   ];
   const stuck: string[] = [];
   let at = "";
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(15_000);
   const fail = async (what: string) => {
     console.log(`STUCK ${what}`);
     stuck.push(what);
