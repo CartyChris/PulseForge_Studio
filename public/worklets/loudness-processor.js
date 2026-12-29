@@ -103,7 +103,7 @@ class LoudnessMeter {
     this.k.flat().forEach((f) => f.reset());
     this.tp.forEach((t) => t.reset());
     this.ring.fill(0); this.gate.reset(); this.shorts.reset();
-    this.blocks = 0; this.n = 0; this.power = 0;
+    this.blocks = 0; this.n = 0; this.power = 0; this.warm = 0;
     this.truePeak = 0; this.samplePeak = 0; this.sumSquares = 0; this.frames = 0;
     this.momentary = this.shortTerm = this.integrated = this.maxShort = this.maxMomentary = -Infinity;
     this.range = 0;
@@ -129,7 +129,9 @@ class LoudnessMeter {
       if (ar > this.pk[1]) this.pk[1] = ar;
       if (al > this.samplePeak) this.samplePeak = al;
       if (ar > this.samplePeak) this.samplePeak = ar;
-      this.truePeak = Math.max(this.truePeak, t0.step(l), t1.step(r));
+      const pl = t0.step(l), pr = t1.step(r);
+      // starting in the middle of a sound looks like a jump: until the filter is full, only the samples count
+      if (this.warm < TAPS) { this.warm++; this.truePeak = Math.max(this.truePeak, al, ar); } else this.truePeak = Math.max(this.truePeak, pl, pr);
       const ll = l * l, rr = r * r;
       this.sq[0] += ll; this.sq[1] += rr; this.ln++;
       this.lr += l * r; this.ll += ll; this.rr += rr;

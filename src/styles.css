@@ -981,6 +981,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .loud-line { margin: 10px 16px 0; }
 .mp { margin: 10px 14px 0; padding: 8px 12px; min-width: 0; container-type: inline-size; }
 .mp-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 2px 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.mp-toggle .mono { flex-shrink: 0; }
 .mp-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-meters, .mp-tools { display: grid; gap: 10px; margin-top: 8px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 190px); align-items: stretch; }
 .mp-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 6px; }

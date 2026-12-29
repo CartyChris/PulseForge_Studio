@@ -42,7 +42,7 @@ describe("loudness (values from ffmpeg -af ebur128=peak=true on the same 20 s si
     expect(20 * Math.log10(top)).toBeCloseTo(-6.02, 1);
     const m = measure(48000, 1, sine(12000, 0.5, Math.PI / 4));
     expect(m.samplePeakDb).toBeCloseTo(-9.03, 1);
-    expect(m.truePeakDb).toBeGreaterThan(m.samplePeakDb + 2.5);
+    expect(m.truePeakDb).toBeCloseTo(-6.02, 1); // also when measuring starts in the middle of a sound
   });
   it("correlation: same, opposite, a quarter turn apart", () => {
     expect(measure(48000, 1, sine(440, 0.3)).correlation).toBeCloseTo(1, 3);

@@ -6,7 +6,8 @@ interface MasterPrefs { open: boolean; target: TargetId; custom: number }
 const KEY = "pf_master_panel";
 
 function load(): MasterPrefs {
-  const fresh: MasterPrefs = { open: typeof window !== "undefined" && window.innerWidth > 760, target: "streaming", custom: -11 };
+  const fresh: MasterPrefs = { open: typeof window !== "undefined" && window.innerWidth > 760 && window.innerHeight >= 1000, // on a laptop it would push the faders off the screen
+    target: "streaming", custom: -11 };
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<MasterPrefs>;
     return {

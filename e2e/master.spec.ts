@@ -9,6 +9,7 @@ async function song(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("pf_master_panel", '{"open":true}'));
   await openStudio(page);
   await page.click(".topbar .logo");
   await page.evaluate(async () => {
@@ -88,6 +89,7 @@ test("live loudness of a known tone, its history, and holding still when stopped
   // folded away: nothing is drawn, and it stays folded next time
   await page.click(".mp-toggle");
   await expect(page.locator(".mp-history")).toHaveCount(0);
+  await expect(page.locator(".mp-toggle")).toContainText(/-\d+\.\d LUFS/); // the bar still says how loud it is
   const frames = () => page.evaluate(() => (window as any).__pulseforge.master.drawStats.frames);
   await page.waitForTimeout(100);
   const before = await frames();

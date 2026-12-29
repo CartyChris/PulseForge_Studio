@@ -38,6 +38,12 @@ export function LoudnessLine() {
   return <p className="small dim loud-line" aria-live="polite">Loudness: {text}</p>;
 }
 
+/** folded away, the bar still says how loud the song is */
+function Folded() {
+  const now = useSlowReading();
+  return <span className="mono small">{now && Number.isFinite(now.integrated) ? `${now.integrated.toFixed(1)} LUFS · peak ${now.truePeakDb.toFixed(1)} dB` : ""}</span>;
+}
+
 function Meters() {
   const root = useRef<HTMLDivElement>(null), history = useRef<HTMLCanvasElement>(null), scope = useRef<HTMLCanvasElement>(null), spectrum = useRef<HTMLCanvasElement>(null);
   const work = useRef<{ view: SpectrumView; db: Float32Array<ArrayBuffer>; power: Float32Array; bands: Float32Array; l: Float32Array<ArrayBuffer>; r: Float32Array<ArrayBuffer>; tone: Record<Tone, number>; shown: Map<string, string>; since: number } | null>(null);
@@ -156,7 +162,7 @@ export function MasterPanel() {
   return (
     <div className="card mp">
       <button className="mp-toggle" aria-expanded={open} onClick={() => set({ open: !open })}>
-        <Icon name={open ? "chevronDown" : "chevron"} size={14} /><b>Master</b><span className="small dim">loudness, tone, width, reference, mix check</span>
+        <Icon name={open ? "chevronDown" : "chevron"} size={14} /><b>Master</b><span className="small dim">loudness, tone, width, reference, mix check</span><div className="spacer" />{!open && <Folded />}
       </button>
       {open && <><Meters /><div className="mp-tools"><MixCheck /><ReferencePanel /><Checks /></div></>}
     </div>
