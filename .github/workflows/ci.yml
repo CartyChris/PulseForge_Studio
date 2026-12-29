@@ -48,7 +48,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: ""
       - run: npm run build
-      - run: npx playwright test --project=chromium --shard=${{ matrix.part }}/5
+      - run: npx playwright test --shard=${{ matrix.part }}/5
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -72,5 +72,11 @@ jobs:
       - run: npx playwright install --with-deps webkit firefox
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: ""
+      # a sound card that goes nowhere: without one Firefox never starts its audio clock, and WebKit for Linux crashes looking for devices
+      - run: |
+          sudo apt-get install -y pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+          export XDG_RUNTIME_DIR=$RUNNER_TEMP/run && mkdir -m 700 $XDG_RUNTIME_DIR && echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> $GITHUB_ENV
+          pulseaudio --daemonize --exit-idle-time=-1
+          pactl load-module module-null-sink && pactl info | grep Default
       - run: npm run build
-      - run: npx playwright test --project=webkit --project=iphone --project=firefox
+      - run: npm run test:engines

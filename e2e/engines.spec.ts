@@ -1,6 +1,6 @@
 /**
  * The studio in the browsers most people have that the other specs don't run in: WebKit (what Safari and every iPhone
- * browser is made of) at desktop and iPhone size, and Firefox. Run by the projects `webkit`, `iphone` and `firefox`.
+ * browser is made of) at desktop and iPhone size, and Firefox. `npm run test:engines` runs it, with a sound card.
  */
 import { readFileSync } from "node:fs";
 import { expect, test as base, type Download, type Locator, type Page } from "@playwright/test";
@@ -14,7 +14,7 @@ const test = base.extend<{ errors: string[] }>({
     page.on("pageerror", (e) => errors.push(`uncaught: ${e.message}\n${e.stack?.slice(0, 600) ?? ""}`));
     page.on("console", (m) => {
       const from = m.location().url;
-      const outside = !!from && !from.startsWith("http://127.0.0.1:7802") && !from.startsWith("blob:"); // AI services out of the test machine's reach
+      const outside = !!from && !from.startsWith("https://127.0.0.1:7804") && !from.startsWith("blob:"); // AI services out of the test machine's reach
       if (m.type() === "error" && !outside) errors.push(`${m.text().slice(0, 300)} (${from})`);
       if (/\[pulseforge\]/.test(m.text())) console.log(`${info.project.name}: ${m.type()}: ${m.text().slice(0, 300)}`);
     });
