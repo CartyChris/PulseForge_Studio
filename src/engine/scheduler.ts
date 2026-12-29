@@ -123,6 +123,9 @@ class Performer {
 
   private audio(ev: AudioEvent, time: number, extraOffsetSec: number): void {
     const ctx = this.ctx;
+    // handed over too late by a busy page: join it where it should be by now, or the clip trails the beat to its end
+    const late = isOfflineContext(ctx) ? 0 : ctx.currentTime + 0.003 - time;
+    if (late > 0) { time += late; extraOffsetSec += late; if (extraOffsetSec >= ev.durSec) return; }
     let buffer = this.resolve(ev.assetId);
     if (!buffer) return;
     // stretched or pitched at the same length: the finished copy if it's ready, live grains until then

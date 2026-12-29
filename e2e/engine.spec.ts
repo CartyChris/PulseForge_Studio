@@ -229,7 +229,10 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
     const E = (window as any).__eng, { pf, song, sampler, step, note, strip, clip, track, live, wait, withAudio } = E, eng = pf.engine;
     const update = (fn: (p: any) => any) => pf.useStudio.getState().update(fn, { undoable: false });
     const out: any = {};
-    out.oneInit = await Promise.all([eng.init(), eng.init(), eng.init()]).then(() => true);
+    const starting = [eng.init(), eng.init(), eng.init()];
+    out.oneInit = starting[0] === starting[1] && starting[1] === starting[2]; // three calls, one engine
+    await starting[0];
+    pf.Tone.getContext().lookAhead = 0.25; // the "Safest" setting: a slow test machine must not be what is measured
     // pattern mode: a tone only every second time round (bars of 1 s), cut by the closed hat halfway
     const p1 = song({ channels: [sampler("open", "tone", {}, { chokeGroup: 1 }), sampler("shut", "click", {}, { chokeGroup: 1 })], steps: { open: [step(0, { every: [2, 2] })], shut: [step(8)] } });
     p1.bpm = 240;
@@ -281,6 +284,7 @@ test("live: loops count their passes, clips pick up in time, and stop means stop
     return out;
   });
   report(FILE, "live", r);
+  expect(r.oneInit).toBe(true);
   const [a1, a2, b1, b2, c1, , d1, d2] = r.levels;
   for (const quiet of [a1, a2, b2, c1, d2]) expect(quiet, `${r.levels}`).toBeLessThan(-60);
   for (const loud of [b1, d1]) expect(loud, `${r.levels}`).toBeGreaterThan(-30);
@@ -307,6 +311,7 @@ test("a pattern started on a track comes in on the next bar, another takes its p
     p.tracks = [track("t", "pattern")];
     p.clips = [];
     await live.open(p, "song");
+    pf.Tone.getContext().lookAhead = 0.25;
     const hz = () => { const x = live.heard().slice(-4096); let n = 0; for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return Math.round((n * live.rate()) / 4096); };
     const out: any = { first: await eng.launchPattern("t", "a") };
     await live.until(300); out.a = hz();
@@ -327,4 +332,18 @@ test("a pattern started on a track comes in on the next bar, another takes its p
   for (const [got, want] of [[r.a, 220], [r.stillA, 220], [r.b, 882], [r.bLater, 882]]) expect(Math.abs(got! - want!), JSON.stringify(r)).toBeLessThan(20);
   expect(r.beforeStop).toBeGreaterThan(-30);
   expect(r.after).toBeLessThan(-70);
+});
+
+test("a render has the finished copy of every stretched clip, however many versions of one sample the song uses", async ({ page }) => {
+  await lab(page);
+  const worst = await page.evaluate(async () => {
+    const { song, track, clip, render, db } = (window as any).__eng;
+    const at = (list: number[]) => { const p = song({}); p.tracks = [track("a", "audio")]; p.clips = list.map((i) => clip("a", "audio", i * 192, 192, { assetId: "tone", pitchSemitones: i + 1, keepLength: true })); return p; };
+    const all = await render(at([0, 1, 2, 3, 4, 5]), { toTick: 1152 });
+    let worst = 0;
+    for (const i of [0, 1, 5]) { const one = await render(at([i]), { toTick: 1152 }); for (let k = (i + 0.02) * 44100; k < (i + 0.98) * 44100; k++) worst = Math.max(worst, Math.abs(all.l[Math.floor(k)] - one.l[Math.floor(k)])); }
+    return db(worst);
+  });
+  report(FILE, "stretched", worst);
+  expect(worst).toBeLessThan(-60);
 });

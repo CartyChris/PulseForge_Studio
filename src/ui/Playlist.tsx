@@ -8,7 +8,8 @@ import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
 import { ticksPerBar, secondsToTicks, snapTicks, clamp } from "../../shared/time";
-import { secBetween, tempoOf } from "../../shared/tempo";
+import { secBetween, tempoOf, tempoToNorm } from "../../shared/tempo";
+import { automate } from "./fx/edit";
 import { engine } from "../engine/engine";
 import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
 
@@ -240,6 +241,7 @@ export function Playlist() {
         <button className="btn small" onClick={() => addTrack("pattern")}>+ Pattern Track</button>
         <button className="btn small" onClick={() => addTrack("audio")}>+ Audio Track</button>
         <ShowAt min="intermediate"><button className="btn small" onClick={() => addTrack("automation")}>+ Automation</button></ShowAt>
+        <ShowAt min="intermediate"><button className="btn small" title="Draw the tempo over the song: slow down, speed up, half time" onClick={() => automate({ kind: "bpm" }, tempoToNorm(project.bpm))}>+ Tempo</button></ShowAt>
         <span className="dim small">|</span>
         <button className={`tbtn ${tool === "select" ? "active" : ""}`} title="Select tool (B)" onClick={() => setTool("select")}>▭</button>
         <button className={`tbtn ${tool === "split" ? "active" : ""}`} title="Split tool (S) — click a clip to cut" onClick={() => setTool("split")}>✂</button>

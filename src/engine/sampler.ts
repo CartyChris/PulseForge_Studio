@@ -166,7 +166,9 @@ export class SamplerInstrument implements InstrumentInstance {
   trigger(time: number, velocity: number, opts?: { pitch?: number; pan?: number }): void {
     const root = this.params.rootNote, pitch = opts?.pitch ?? 0;
     this.forced = root;
-    this.bank.play(root + pitch, (this.buffer?.duration ?? 1) / Math.pow(2, pitch / 12), time, this.loudness(velocity), { pan: opts?.pan });
+    // the sample ends by itself: the voice stays open a little longer, so a very short one is still heard when a busy page hands it over late
+    const spare = this.params.loop && !this.params.oneShot ? 0 : 0.1;
+    this.bank.play(root + pitch, (this.buffer?.duration ?? 1) / Math.pow(2, pitch / 12) + spare, time, this.loudness(velocity), { pan: opts?.pan });
     this.forced = null;
   }
 
