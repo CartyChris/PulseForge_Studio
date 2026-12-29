@@ -1,5 +1,6 @@
 /** How much time the audio gets to prepare: less is snappier, more survives a busy or slow machine. */
 import * as Tone from "tone";
+import { withListener } from "./listener";
 
 export type Latency = "fast" | "safe" | "safest";
 export const LATENCIES: Record<Latency, { name: string; hint: string; lookAhead: number; latencyHint: AudioContextLatencyCategory }> = {
@@ -29,7 +30,7 @@ export function applyLatency(): void {
   const { lookAhead, latencyHint } = LATENCIES[readLatency()];
   if (typeof AudioContext !== "undefined") {
     const first = Tone.getContext(); // made when the page loaded
-    Tone.setContext(new Tone.Context(new AudioContext({ latencyHint }) as never));
+    Tone.setContext(new Tone.Context(withListener(new AudioContext({ latencyHint })) as never));
     if (first instanceof Tone.Context) first.clockSource = "offline"; // it never plays: its clock can rest
   }
   Tone.getContext().lookAhead = lookAhead;

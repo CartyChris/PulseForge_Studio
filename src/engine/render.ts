@@ -13,6 +13,7 @@ import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
+import { withListener } from "./listener";
 import { loadOtt, usesOtt } from "./fx/ott";
 import { measureLatency } from "./fx/latency";
 import { loadForge, usesForge } from "./forge";
@@ -90,7 +91,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
 
   // The browser's own offline context, not Tone's wrapper around it, and no transport to tick through the song:
   // the events already know their times. That is a good part of what a render used to take.
-  const raw = new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate);
+  const raw = withListener(new OfflineAudioContext(2, Math.ceil(durationSec * sampleRate), sampleRate));
   const context = new Tone.OfflineContext(raw as never);
   /** the render's context is the current one only while something is built, never across a wait: the studio may be playing */
   const here = <T>(fn: () => T): T => {
