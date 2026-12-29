@@ -989,10 +989,8 @@ function genChords(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
     const bt = b * TICKS_PER_BAR;
     switch (style) {
       case "none": break;
-      case "block":
-        if (spec.template.harmonicBars === 1 && sec.energy > 0.5) { for (const [st, len, k] of played) chordAt(c, bt + st * TICKS_PER_STEP, len * TICKS_PER_STEP, v * 0.9 * k); break; }
-      // falls through: a quiet section holds its chords
-      case "pad":
+      case "block": case "pad":
+        if (style === "block" && spec.template.harmonicBars === 1 && sec.energy > 0.5) { for (const [st, len, k] of played) chordAt(c, bt + st * TICKS_PER_STEP, len * TICKS_PER_STEP, v * 0.9 * k); break; }
         if (b % spec.template.harmonicBars === 0) chordAt(c, bt, TICKS_PER_BAR * spec.template.harmonicBars - 6, v * 0.9);
         break;
       case "stabs":

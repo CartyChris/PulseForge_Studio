@@ -13,7 +13,7 @@ import type { LoudnessReading } from "./master-meter";
 import { levelBetween } from "./spectrum";
 
 /** Where Auto-mix starts to act on the tone (src/ai/producer-agent.ts): shares of the energy. */
-export const TONE_RANGE = { low: [0.2, 0.62], high: [0.04, 0.28] } as const;
+export const TONE_RANGE = { low: [0.2, 0.85], high: [0.004, 0.28] } as const;
 
 export const TARGETS = {
   streaming: { name: "Streaming", lufs: -14, player: "streaming services play it" },

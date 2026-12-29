@@ -47,7 +47,8 @@ export function installSongsLab(): void {
     for (const s of p.sections) if (s.lengthTicks >= len && s.startTick + len <= end && (score(s.startTick) > score(best) || (score(s.startTick) === score(best) && /drop|hook|chorus/i.test(s.name)))) best = s.startTick;
     return best;
   };
-  const measure = async (id: string, p: any, o: { bars?: number; rate?: number; parts?: boolean } = {}): Promise<SongReport> => {
+  const MIXED: Record<string, string> = { clap: "snare", rimshot: "snare", snap: "snare", "hat-open": "hats", "hat-closed": "hats", ride: "hats" };
+  const measure = async (id: string, p: any, o: { bars?: number; rate?: number; parts?: boolean; limit?: boolean } = {}): Promise<SongReport> => {
     const t0 = performance.now(), rate = o.rate ?? 44100, bars = o.bars ?? 8, from = busiest(p, bars), span = { sampleRate: rate, fromTick: from, toTick: from + bars * 384 };
     const go = (q: any, more: object = {}) => pf.renderProject(q, () => null, { ...span, tailSec: 0, ...more }, "songs");
     const loud = (x: Float32Array[], tp = false) => { const m = new pf.FileMeter(rate, 2, tp); m.push(x); return m.result(); };
@@ -63,12 +64,12 @@ export function installSongsLab(): void {
     // how hard the limiter works: the same mix without it, peaks against the ceiling
     const open = structuredClone(p), m = open.mixer.channels.find((c: any) => c.kind === "master");
     const limiter = m.effects.find((e: any) => e.type === "limiter"); m.effects = m.effects.filter((e: any) => e.type !== "limiter");
-    const free = limiter ? loud((await go(open)).channelData) : body;
+    const free = limiter && o.limit !== false ? loud((await go(open)).channelData) : body;
     const groups: Record<string, string[]> = {};
     const parts: Record<string, number> = {};
     let mask: number | null = null;
     if (o.parts !== false) {
-      for (const c of bare.channels) (groups[partOf(bare, c)] ??= []).push(c.id);
+      for (const c of bare.channels) { const name = partOf(bare, c), many = o.limit === false; (groups[(many && MIXED[name]) || name] ??= []).push(c.id); }
       const dry = structuredClone(bare);
       for (const c of dry.mixer.channels) if (c.kind !== "master" && !/^(reverb|delay)/i.test(c.name)) c.sends = [];
       const keep: Record<string, Float32Array[]> = {};

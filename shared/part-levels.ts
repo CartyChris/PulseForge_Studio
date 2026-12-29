@@ -64,6 +64,8 @@ export const BALANCE: Record<GenreId, Balance> = {
 };
 /** The kick's own loudness before the master. */
 export const KICK_LUFS = -19;
+/** Faders of the two drum strips; what a sound needs beyond that is on its own rack channel. */
+export const STRIP_DB = { kick: 4, drums: 6 };
 /** What every instrument is brought to on its rack channel, so the effects of its mixer strip always get the same level. */
 const NOMINAL = -20;
 
@@ -83,9 +85,30 @@ const LOUDNESS: Record<GenreId, number> = {
   reggaeton: -9, dancehall: -9.5, phonk: -8, screwed: -10.5, "jersey-club": -9, synthwave: -9.5,
 };
 
-/** What a strip's effects take off (or add), measured per genre: [drums, bass, chords, melody, counter, master]. */
-const STRIPS: Partial<Record<GenreId, [number, number, number, number, number, number]>> = {};
-const ORDER = { drums: 0, bass: 1, chords: 2, melody: 3, counter: 4 } as const;
+/**
+ * What the strips' effects (and short-term peaks) make of the worked-out levels, measured per genre by e2e/songs.spec.ts
+ * and made up for here: [kick, snare, hats, open, perc, bass, chords, melody, counter, drive].
+ */
+const STRIPS: Partial<Record<GenreId, readonly number[]>> = {
+  trap: [6.5, 9.5, 11, 8.5, 0, 2.5, 13, 4, 5.5, 3],
+  drill: [6.5, 8.5, 11, 0, 0, 3, 8, 2.5, 6.5, 3],
+  "boom-bap": [5, 8, 9.5, 14, 0, 1.5, 12.5, 4, 6, 3.5],
+  lofi: [6, 9.5, 10.5, 0, 9, 1.5, 7.5, 4.5, 5.5, 4],
+  rnb: [5.5, 9.5, 10, 0, 0, 3.5, 10, 2.5, 5, 4],
+  pop: [4.5, 8.5, 11, 0, 9.5, 5, 11, 4, 5.5, 4.5],
+  house: [5.5, 12, 11.5, 10.5, 9, 6, 5, 3.5, 6, 4],
+  techno: [5, 9.5, 7, 10.5, 0, 4, 7, 5.5, 7, 4],
+  dnb: [6.5, 9, 12, 12, 0, 4.5, 6, 4, 5.5, 4.5],
+  dubstep: [4.5, 9, 10.5, 9, 0, 0, 11.5, 5, 5, 2.5],
+  afrobeats: [5.5, 8.5, 0, 0, 4.5, 5.5, 11.5, 4.5, 4, 4.5],
+  reggaeton: [5.5, 8.5, 11, 0, 6.5, 4, 8.5, 4.5, 5, 4],
+  dancehall: [5.5, 8.5, 10.5, 0, 0, 4.5, 11.5, 5.5, 6, 4],
+  phonk: [4, 8, 9, 8, 9, 0.5, 12, 3.5, 6.5, 2],
+  screwed: [6.5, 9.5, 10.5, 13.5, 0, 3, 12, 3, 3, 4],
+  "jersey-club": [5, 9.5, 12, 0, 8.5, 3.5, 6, 4, 6.5, 3.5],
+  synthwave: [4.5, 8, 9, 0, 0, 5.5, 8.5, 3, 5.5, 4],
+};
+const ORDER = { kick: 0, snare: 1, hats: 2, open: 3, perc: 4, bass: 5, chords: 6, melody: 7, counter: 8 } as const, DRIVE = 9;
 
 export interface Levels {
   /** rack channel volumes, by drum role */
@@ -98,23 +121,23 @@ export interface Levels {
 
 /** Balanced levels for a production played on this kit and these presets. */
 export function balance(prod: Production, kitId: string, presets: Partial<Record<string, { id: string; category: string }>>): Levels {
-  const genre = prod.spec.genre, want = BALANCE[genre], strip = STRIPS[genre] ?? [0, 0, 0, 0, 0, 0], tickSec = 60 / prod.spec.bpm / 96;
+  const genre = prod.spec.genre, want = BALANCE[genre], strip = STRIPS[genre] ?? new Array<number>(10).fill(0), tickSec = 60 / prod.spec.bpm / 96;
   const out: Levels = { drums: {}, parts: {}, driveDb: 0 };
   const roles = new Set(prod.parts.flatMap((p) => Object.keys(p.drums ?? {})));
   let mix = 0;
   const snares = Math.max(1, new Set([...roles].filter((r) => SNARES.has(r) && (loudest(prod, "drums", r)?.drums?.[r]?.length ?? 0) > 2)).size);
   for (const role of roles) {
     const kind = kindOf(role), part = loudest(prod, "drums", role);
-    if (kind === "tom" || !part) { out.drums[role] = round(clamp(KICK_LUFS - 5 - toLufs(hitEnergy(kitId, role, 0.75) * 2 / 3), -30, 12)); continue; } // a fill: two hits of each in the three seconds around it
+    if (kind === "tom" || !part) { out.drums[role] = round(clamp(KICK_LUFS - 5 + strip[ORDER.snare]! - STRIP_DB.drums - toLufs(hitEnergy(kitId, role, 0.75) * 2 / 3), -30, 12)); continue; } // a fill: two hits of each in the three seconds around it
     if (kind === "fx") { out.drums[role] = oneOff(kitId, role); continue; }
     const sec = part.lengthSteps * TICKS_PER_STEP * tickSec;
     const played = part.drums![role]!.filter((h) => !h.every).reduce((sum, h) => sum + hitEnergy(kitId, role, h.velocity) * (h.ratchet ?? 1), 0) / sec;
     // a sound that comes round less than once in two seconds is placed as if it did, so it never jumps out
     const est = toLufs(Math.max(played, hitEnergy(kitId, role, 0.8) * 0.5));
     // two sounds on the backbeat share its place
-    const target = KICK_LUFS + (kind === "kick" ? 0 : want[kind] - (kind === "snare" ? 10 * Math.log10(snares) : 0) + strip[0]);
-    out.drums[role] = round(clamp(target - est, -30, 12));
-    mix += power(target);
+    const target = KICK_LUFS + (kind === "kick" ? 0 : want[kind] - (kind === "snare" ? 10 * Math.log10(snares) : 0)) + strip[ORDER[kind]]!;
+    out.drums[role] = round(clamp(target - est - (kind === "kick" ? STRIP_DB.kick : STRIP_DB.drums), -30, 12));
+    mix += power(target - strip[ORDER[kind]]!);
   }
   for (const role of ["bass", "chords", "melody", "counter"] as const) {
     const preset = presets[role], part = loudest(prod, role);
@@ -128,11 +151,11 @@ export function balance(prod: Production, kitId: string, presets: Partial<Record
     }
     const est = known && energy > 0 ? toLufs(energy / sec) : NOMINAL - 4;
     const channel = round(clamp(NOMINAL - est, -30, 12));
-    const target = KICK_LUFS + want[role] + strip[ORDER[role]];
+    const target = KICK_LUFS + want[role] + strip[ORDER[role]]!;
     out.parts[role] = [channel, round(clamp(target - (est + channel), -40, 12))];
-    mix += power(target);
+    mix += power(target - strip[ORDER[role]]!);
   }
-  out.driveDb = round(clamp(loudnessTarget(prod.spec) - (toLufs(mix) + 0.691) + strip[5], 0, 24));
+  out.driveDb = round(clamp(loudnessTarget(prod.spec) - (toLufs(mix) + 0.691) + strip[DRIVE]!, 0, 24));
   return out;
 }
 

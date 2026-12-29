@@ -11,7 +11,7 @@
 import type { Project, Channel, Pattern, Track, MixerChannel, Clip, EffectInstance, Step, Note } from "../../shared/project";
 import { newId, MASTER_ID, ProjectSchema } from "../../shared/project";
 import { seededRng, type DrumHit, type GenreId, type PitchedNote, type Production, type PartRole, type ResolvedSpec } from "../../shared/producer";
-import { balance, KICK_LUFS, oneOff } from "../../shared/part-levels";
+import { balance, oneOff, STRIP_DB } from "../../shared/part-levels";
 import { TICKS_PER_STEP } from "../../shared/time";
 import { getKit } from "../engine/kits";
 import { INSTRUMENT_PRESETS, type InstrumentPreset } from "../engine/instruments";
@@ -183,7 +183,8 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
     const ch = mixerChannel(`${name}${suffix}`, PART_COLORS[role], "track", plan.volumeDb, routesToMusic ? musicBus.id : MASTER_ID);
     ch.pan = plan.pan;
     ch.effects = plan.effects.map((e) => makeEffect(e.type, e.params));
-    if (role !== "kick" && role !== "drums" && role !== "fx" && levels.parts[role]) ch.volumeDb = levels.parts[role]![1];
+    if (role === "kick" || role === "drums") ch.volumeDb = STRIP_DB[role];
+    else if (role !== "fx" && levels.parts[role]) ch.volumeDb = levels.parts[role]![1];
     if (plan.reverbSendDb !== null) ch.sends.push({ toChannelId: reverb.id, levelDb: plan.reverbSendDb, preFader: false });
     if (plan.delaySendDb !== null) ch.sends.push({ toChannelId: delay.id, levelDb: plan.delaySendDb, preFader: false });
     inserts[role] = ch;
@@ -214,7 +215,7 @@ export function applyProduction(project: Project, prod: Production, opts: ApplyP
     const ch: Channel = {
       id: newId("ch"), name: s.name, color: isKick ? PART_COLORS.kick : PART_COLORS.drums,
       instrument: { type: "drum-sound", kitId: s.kitId, soundId: s.soundId },
-      volumeDb: levels.drums[role] ?? KICK_LUFS / 2, pan: DRUM_PAN[role] ?? 0, muted: false, soloed: false,
+      volumeDb: levels.drums[role] ?? -6, pan: DRUM_PAN[role] ?? 0, muted: false, soloed: false,
       ...(role === "hat-closed" || role === "hat-open" ? { chokeGroup: 1 } : {}),
       mixerChannelId: (isKick ? inserts.kick : inserts.drums)?.id ?? null,
     };

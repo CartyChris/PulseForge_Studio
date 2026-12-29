@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+process.env.PF_SONGS = "all"; // TEMP
 
 export default defineConfig({
   testDir: "e2e", testMatch: "songs*.spec.ts",
