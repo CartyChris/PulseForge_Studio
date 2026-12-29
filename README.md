@@ -32,7 +32,11 @@ Or ignore the robots entirely and build every hit yourself. Either way, everythi
 - **MIDI keyboards, pads and knobs** (Chrome, Edge, Firefox and the Mac app): play any sound, record into
   **Melody**, enter notes step by step, and tie knobs to mixer faders and instrument sliders.
 - **Typing keyboard** in every browser: press **N**, then A W S E D… are the keys.
+- **Live**, a clip launcher: every pattern becomes a slot. Start and stop slots or whole scenes on the bar while the beat
+  runs, by mouse, finger, letter keys or MIDI pads, then **Record into Song** writes down what you played, on the beat.
 - **Capture:** played something good without recording? It turns into notes afterwards.
+- **15 finished songs on Home** to hear with one click, open and take apart: hip-hop, trap, house, drill, tech house,
+  techno, drum & bass, amapiano, synthwave, hyperpop, R&B, lo-fi, phonk and more.
 - **Forge**, on the Instrument page: 24 waves to drag and morph, two filters, three envelopes, three LFOs, 12 links
   you make by dragging, four macros, and **Surprise me**.
 
@@ -112,7 +116,7 @@ the level only decides how much is on screen at once.
 
 - **Beginner**: Home, AI Producer, Beat (drum pads + steps), Sample, Melody, Song, Record, Mix (Quick Mix
   sliders + Auto-mix), Visualizer, Sounds, Connect. Big controls, coach tips, simple toolbars.
-- **Intermediate**: adds Instrument, Audio editor, Sound Lab and AI Chat pages, the sound browser /
+- **Intermediate**: adds the Instrument, Live, Sound Lab and AI Chat pages, the sound browser /
   inspector panels, and the everyday power tools (tap tempo, snap, ghost notes, humanize, routing…).
   Rarely used tools sit behind a **More tools** button.
 - **Expert**: everything at once: both side panels open, dense toolbars, time signature and count-in
@@ -120,7 +124,7 @@ the level only decides how much is on screen at once.
 
 **AI on / off** (the ✨ AI switch next to the level, or Settings → Workspace): turn AI off and PulseForge
 becomes a pure beat-making and production studio — no AI Producer, AI Chat, Sound Lab, Connect page or
-prompts, and nothing is sent anywhere. Home becomes your project shelf (search, open, duplicate, import,
+prompts, and nothing is sent anywhere. Home becomes your project shelf (search, open, rename, duplicate, import,
 new from a template). Turn it back on any time; nothing is lost.
 
 **Customize** (bottom of the nav rail, or Settings → Workspace) goes further: pick a workspace —
@@ -133,7 +137,7 @@ Hidden sections stay one ⌘K away.
 
 A glass interface over a live ambient light that breathes with your kick and bass. **Settings → Appearance**:
 five themes (Midnight, Graphite, Obsidian, Aurora, Dusk), any accent colour, glass on/off, interface size.
-**Settings → Accessibility**: reduce motion, reduce transparency.
+**Settings → Accessibility**: reduce motion, reduce transparency (both start from what your computer is set to).
 
 ## Visualizer
 
@@ -187,8 +191,8 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 | `npm run desktop:dev` | Run the Electron shell against a fresh build, unpackaged |
 | `npm run lint` | ESLint over the sources |
 | `npm run typecheck` | Strict TypeScript on frontend + backend |
-| `npm run test` | Vitest unit + integration suites (1064 tests) |
-| `npm run test:e2e` | Playwright end-to-end suite (106 tests in a real browser, with the sound measured) |
+| `npm run test` | Vitest unit + integration suites (1109 tests) |
+| `npm run test:e2e` | Playwright end-to-end suite (128 tests in a real browser, with the sound measured) |
 | `npm run verify` | lint + typecheck + test + build + e2e, in order |
 
 ## What's inside
@@ -221,7 +225,11 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 - **Presets to start fast**: **68-groove library** (boom bap, Dilla swing, trap rolls, drill, Memphis, Houston
   screw, dembow, amapiano, UK garage, footwork, jungle…), **48 chord progressions** by mood spelled in your key,
   **11 song blueprints** that turn one loop into a full arrangement, **12 royalty-free sample starters** to chop,
-  and starter projects (Chopped & Screwed Tape, Sample Flip, Lo-Fi Beat Tape, Memphis Phonk).
+  and **15 finished songs** with intros, drops, fills and transitions, from Corner Light (hip-hop) to Sugar Static (hyperpop).
+- **Live** (Intermediate and up, or pin it with Customize): up to 16 columns and 100 scenes of patterns, started on the next bar, beat or right away;
+  a slot can move on by itself after 1 to 16 bars; levels, mute and solo per column; record or capture the performance into the Song.
+- **Mixes that start balanced**: how loud each part of a produced song and of the finished songs sits against the kick comes from
+  measuring every sound, and the test suite measures the mixes again (balance, loudness, true peak, width).
 - **Beat pads**: live **Rec** into the pattern (quantized or with your feel) and MPC-style **Note Repeat**
   (1/4 to 1/32, triplets); chop pads appear next to the drum pads.
 - **Free sampling resources**: curated legal sources (Freesound, Philharmonia Orchestra, Wikimedia Commons,
@@ -302,6 +310,11 @@ Press `?` in the studio for this list. On Windows and Linux, ⌘ is Ctrl and ⌥
 |  | Delete | Delete the selected notes |
 |  | Enter on the grid | Add or pick up a note; arrows move, ⇧← ⇧→ resize |
 |  | . / ⌫ | Rest / step back, while step input is on |
+| **Live** | 1 … 9 | Start a scene |
+|  | 0 | Stop every column |
+|  | Q W E R T Y U I | Start that column in the marked scene |
+|  | ⇧Q … ⇧I | Stop that column |
+|  | ↑ / ↓ | Mark the scene above / below |
 | **Song** | B / S | Select / split tool |
 |  | + / − | Zoom |
 |  | ← / → | Nudge the selected clips |

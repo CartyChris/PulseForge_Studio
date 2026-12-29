@@ -29,7 +29,7 @@ L = live browser session (documented in VERIFICATION_REPORT.md), M = manual scen
 | Master meter + clip indicator; CPU/audio-load display | worklet meter; engine status (sample rate + output latency readout) | L | ⚠ shows latency/samplerate, not a %-CPU estimate |
 | Audio-clock scheduling, no JS-timer master clock | Tone lookahead scheduler, PPQ 96 | U (event math), E | ✅ |
 
-## Channel Rack (§9)
+## Beat (§9)
 
 All: 16-step default, configurable length (1–256), drum+instrument channels,
 per-step velocity/probability/micro-timing (right-click editor), swing, mute/solo,
@@ -41,7 +41,7 @@ Status: ✅ (rapid same-tick toggles fixed via in-updater computation).
 Since 2026-12-29: step rolls, pitch, pan and "2 of 4 times round", a graph lane, selection and painting, a length of
 its own for every row, choke groups — `src/ui/beat/*`, `shared/stepplay.ts`. Verified: U, E (`beat.spec`, `engine.spec`).
 
-## Piano Roll (§10)
+## Melody (§10)
 
 Draw/select/drag/resize/copy(alt-drag)/delete/multi-select (marquee), velocity +
 pan lanes, quantize, humanize, scale highlight, key select, chord stamp, arpeggiate,
@@ -53,7 +53,7 @@ round-trip), E. Status: ✅. Gesture undo restores true pre-drag state (pushUndo
 Since 2026-12-29: paint, knife, mute, glue and slide tools, Stay in key, chord names and suggestions, keyboard and touch —
 `src/ui/roll/*`. Verified: U, E (`roll.spec`).
 
-## Playlist & arrangement (§11)
+## Song (§11)
 
 Pattern/audio/automation clips, markers, section labels, group/bus routing via
 mixer channels, master track; drag/trim/split/duplicate/loop/slip/fade/crossfade
@@ -61,7 +61,7 @@ mixer channels, master track; drag/trim/split/duplicate/loop/slip/fade/crossfade
 ripple option; undo/redo — `src/ui/Playlist.tsx`, command reducer.
 Verified: U (trim/split math), I, E (arrangement in full-song test). Status: ✅.
 
-## Audio Editor (§12)
+## Sample (§12)
 
 Waveform, zoom, selection, crop, non-destructive trim, split, slice at playhead,
 equal slices, transient slicing, silence detection, normalize, gain, fades,
@@ -97,6 +97,17 @@ measured). Status: ✅.
 | Wavetable synth: 24 waves, 71 sounds, modulation by drag, Surprise me | `public/worklets/forge-synth.js`, `src/engine/forge/*` | U (every control changes the sound), E (`forge.spec`) | ✅ |
 | Still plays where AudioWorklet is missing | stand-ins for Forge, OTT and ducking | E (worklets blocked) | ⚠ simpler sound |
 | MIDI controllers, typing keyboard, recording into Melody, Capture, step input, MIDI learn | `src/midi-input.ts`, `src/state/live.ts` | U, E (`live.spec`, simulated controller) | ⚠ no MIDI in Safari or on iPhone/iPad |
+
+## Live and the finished songs
+
+| Requirement | Implementation | Verified | Status |
+|---|---|---|---|
+| Patterns as slots in columns and scenes, started on the bar, beat or at once; only that column sounds | `shared/launcher.ts`, `src/state/launcher.ts`, `src/ui/pages/Live.tsx` | U, E (`launcher.spec`: each part heard at the tick it should start) | ✅ |
+| A performance written into the Song, recorded or captured afterwards, as it was played | `src/state/launcher.ts` | E (the Song's render against what was started and stopped), one undo | ✅ |
+| Follow rules, letter and number keys, MIDI pads, touch | `src/ui/pages/Live.tsx` | U, E | ✅ |
+| 15 finished songs, heard on Home before opening | `src/ui/StarterSongs.tsx`, `src/state/song-preview.ts` | E (`songs.spec`) | ✅ |
+| Parts sit at measured levels against the kick; loudness, true peak and width checked | `shared/part-levels.ts` (table generated from measurements) | U, E (`songs.spec`, `part-levels.spec`) | ✅ |
+| A newcomer's first evening, by mouse, touch and keyboard; readable, named and reachable controls in all five themes | `e2e/walkthrough.spec.ts`, `e2e/audit.ts` | E | ✅ |
 
 ## Recording (§14)
 
