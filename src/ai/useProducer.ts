@@ -93,6 +93,9 @@ const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } cat
 
 export const catalogText = () => buildCatalog(DRUM_KITS, INSTRUMENT_PRESETS, DRUM_ROLES);
 
+/** the song the last run worked on */
+let runSong = "";
+
 export const useProducer = create<ProducerStore>((set, get) => ({
   run: null,
   running: false,
@@ -192,6 +195,9 @@ export const useProducer = create<ProducerStore>((set, get) => ({
       throw new Error(errText(last));
     };
 
+    // planning takes a while: a song opened meanwhile must never be replaced by this beat
+    const here = runSong = useStudio.getState().project.id;
+    const sameSong = () => { if (useStudio.getState().project.id !== here) throw new Error("another song was opened, so that one was left alone"); };
     const deps: ProducerDeps = {
       planWithAI: tries.length ? async (prompt, catalog) => withBrains(async (id) => planWith(id, prompt, catalog, req.overrides?.genre, controller.signal)) : undefined,
       // a browser brain plans; the review needs a bigger model, so it uses the first server brain if there is one
@@ -213,9 +219,9 @@ export const useProducer = create<ProducerStore>((set, get) => ({
         throw last;
       } : undefined,
       getProject: () => useStudio.getState().project,
-      commit: (next) => { beforeSweep("the AI Producer's new beat"); useStudio.getState().update(() => next); },
-      dispatchMany: (cmds) => useStudio.getState().dispatchMany(cmds, "the producer's mix fixes"),
-      undo: () => useStudio.getState().undo(),
+      commit: (next) => { sameSong(); beforeSweep("the AI Producer's new beat"); useStudio.getState().update(() => next); },
+      dispatchMany: (cmds) => useStudio.getState().project.id === here && useStudio.getState().dispatchMany(cmds, "the producer's mix fixes"),
+      undo: () => { sameSong(); useStudio.getState().undo(); },
       render: async (project, fromTick, toTick) => {
         const r = await renderProject(project, (id) => engine.getAssetBuffer(id), { fromTick, toTick, tailSec: 0.4, sampleRate: 22050 }, "producer-preview");
         return r ? { channelData: r.channelData, sampleRate: r.sampleRate } : null;
@@ -228,14 +234,14 @@ export const useProducer = create<ProducerStore>((set, get) => ({
     result.notes = [...brainNotes, ...result.notes];
     set({ running: false, controller: null, run: result });
     studio.setFlags({ aiBusy: false, cloudActive: false });
-    if (!result.error) {
+    if (!result.error && useStudio.getState().project.id === here) {
       const p = useStudio.getState().project;
       const open = useStudio.getState().selection.patternId; // a page opened meanwhile may already show the right pattern
       useStudio.getState().select({ patternId: (p.patterns.find((x) => x.id === open) ?? p.patterns[0])?.id ?? null, channelId: p.channels[0]?.id ?? null });
       useStudio.getState().setPlayMode("song");
       void useStudio.getState().save();
       studio.toast(`Beat ready — ${result.spec ? result.summary : "done"}`, "success");
-    } else if (result.error !== "Cancelled") {
+    } else if (result.error && result.error !== "Cancelled") {
       studio.toast(`Producer stopped: ${result.error}`, "error");
     }
     return result;
@@ -261,6 +267,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
         set({ running: true });
         const { result } = await api.produceRevise(provider.id, text, spec, projectSummary(studio.project), catalogText());
         set({ running: false });
+        if (useStudio.getState().project.id !== studio.project.id) return studio.toast("Another song was opened, so nothing was changed");
         if (result.action === "respec") {
           set({ reviseLog: [...get().reviseLog, `${text} → ${result.explanation || "revised plan"}`] });
           await get().start({ prompt: text, spec: result.spec });
@@ -283,6 +290,7 @@ export const useProducer = create<ProducerStore>((set, get) => ({
   applyPendingFixes() {
     const run = get().run;
     if (!run?.pendingFixes?.length) return;
+    if (useStudio.getState().project.id !== runSong) return useStudio.getState().toast("Those fixes are for the song you made before this one");
     if (useStudio.getState().dispatchMany(run.pendingFixes, "the producer's fixes")) {
       useStudio.getState().toast(`Applied ${run.pendingFixes.length} producer fixes — undo with ⌘Z`, "success");
       set({ run: { ...run, pendingFixes: [] } });

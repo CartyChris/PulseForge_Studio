@@ -95,3 +95,38 @@ test("a recorded take is one undo step, and the recording itself stays in the li
   expect([undone.takes, undone.clips]).toEqual([before.takes, before.clips]);
   expect(undone.assets).toBe(before.assets + 1);
 });
+
+test("a slow restore or Auto-mix never lands in a song you opened meanwhile", async ({ page }) => {
+  await openStudio(page);
+  await page.evaluate(async () => {
+    const pf = (window as any).__pulseforge, s = pf.useStudio.getState();
+    s.dispatch({ type: "setSteps", patternId: s.project.patterns[0].id, channelId: s.project.channels[0].id, steps: [{ index: 0, velocity: 1, probability: 1, micro: 0 }] });
+    await s.save(true);
+    s.update((p: any) => ({ ...p, bpm: 155 }));
+    // getting the audio ready takes until we say so
+    const init = pf.engine.init.bind(pf.engine);
+    (window as any).__slow = () => { let go = () => {}; const wait = new Promise<void>((r) => { go = r; }); pf.engine.init = async () => { await wait; await init(); }; (window as any).__go = go; };
+    (window as any).__other = (n: string) => pf.useStudio.getState().setProject({ ...pf.PROJECT_TEMPLATES[0].create(), name: n });
+  });
+  const go = (n: string) => page.evaluate((x) => { (window as any).__other(x); (window as any).__go(); }, n);
+  const now = () => page.evaluate(() => { const s = (window as any).__pulseforge.useStudio.getState(); return [s.project.name, s.dirty, s.undoStack.length]; });
+
+  await page.evaluate(() => { (window as any).__slow(); window.dispatchEvent(new CustomEvent("pf-panel", { detail: "versions" })); });
+  const sheet = page.getByRole("dialog", { name: "Version history" });
+  await sheet.getByRole("button", { name: /^Restore Saved/ }).click();
+  await page.waitForTimeout(300); // it keeps the current state first, then waits for the audio
+  await go("Opened meanwhile");
+  await expect(page.locator(".toast", { hasText: "Another song was opened" })).toBeVisible();
+  expect(await now()).toEqual(["Opened meanwhile", false, 0]);
+  await page.keyboard.press("Escape");
+
+  await goTo(page, "Mix");
+  await page.evaluate(() => {
+    const s = (window as any).__pulseforge.useStudio.getState();
+    s.setProject((window as any).__pulseforge.PROJECT_TEMPLATES[2].create()); (window as any).__slow();
+  });
+  await page.getByRole("button", { name: /Auto-mix/i }).first().click();
+  await go("Also opened meanwhile");
+  await expect(page.locator(".toast", { hasText: "Auto-mix changed nothing" })).toBeVisible({ timeout: 40_000 });
+  expect(await now()).toEqual(["Also opened meanwhile", false, 0]);
+});
