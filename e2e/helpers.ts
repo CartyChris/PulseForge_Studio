@@ -20,6 +20,8 @@ export async function openStudio(page: Page, level: "beginner" | "intermediate" 
 export async function goTo(page: Page, label: string): Promise<void> {
   await page.locator(".nav-rail button.nav-item").filter({ has: page.locator(`.nav-lbl:text-is("${label}")`) }).click();
   await expect(page.locator(".page-loading")).toHaveCount(0);
+  // a page slides in for a moment: a place measured before it stands still is a few pixels off when the mouse gets there
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {}))));
 }
 
 /** Merge into a JSON report under e2e-results (specs restart their worker after a failure, so nothing is kept in memory). */

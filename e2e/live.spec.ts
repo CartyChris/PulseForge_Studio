@@ -234,7 +234,7 @@ test("MIDI learn: right-click a fader, move a knob; it waits for the knob to pas
   await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().select({ channelId: "syn" }));
   await goTo(page, "Instrument");
   await page.locator('.knob-row:has(label:text-is("Attack")) input[type=range]').first().click({ button: "right" });
-  await expect(page.locator(".live-menu")).toContainText("Syn: attack");
+  await expect(page.locator(".live-menu")).toContainText("Syn: Attack");
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pf_midi_map")!))).toEqual([{ source: "cc:21:1", target: { kind: "volume", id: "master", name: "Master" } }]);
 });

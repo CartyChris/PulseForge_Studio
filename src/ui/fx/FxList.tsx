@@ -6,6 +6,7 @@ import { EFFECT_CHAIN_PRESETS, EFFECT_DEFS, presetEffects } from "../../engine/e
 import { clipboardEffects, clipboardSize, copyEffects, deleteChain, freshCopy, loadChains, saveChain, type FxChain } from "./chains";
 import { moveEffect, patchEffect, patchEffects } from "./edit";
 import { Menu, type MenuItem } from "./Menu";
+import { ShowAt } from "../shell/Level";
 
 export function FxList({ channel: c, onOpen }: { channel: MixerChannel; onOpen(effectId: string): void }) {
   const dispatch = useStudio((s) => s.dispatch), toast = useStudio((s) => s.toast);
@@ -100,8 +101,8 @@ export function FxList({ channel: c, onOpen }: { channel: MixerChannel; onOpen(e
           <optgroup label="Effects">{Object.values(EFFECT_DEFS).map((d) => <option key={d.type} value={d.type}>{d.name}</option>)}</optgroup>
           <optgroup label="Chain presets">{EFFECT_CHAIN_PRESETS.map((p) => <option key={p.name} value={`preset:${p.name}`}>{p.name}</option>)}</optgroup>
         </select>
-        <button className="mini-btn" aria-label={`Effect chain options for ${c.name}`} title="Copy, paste or save this chain" aria-haspopup="menu"
-          onClick={(e) => { e.stopPropagation(); setMenu({ anchor: e.currentTarget, label: "Effect chain", items: chainMenu() }); }}>⋯</button>
+        <ShowAt min="intermediate"><button className="mini-btn" aria-label={`Effect chain options for ${c.name}`} title="Copy, paste or save this chain" aria-haspopup="menu"
+          onClick={(e) => { e.stopPropagation(); setMenu({ anchor: e.currentTarget, label: "Effect chain", items: chainMenu() }); }}>⋯</button></ShowAt>
       </div>
       {menu && <Menu {...menu} onClose={() => setMenu(null)} />}
     </div>

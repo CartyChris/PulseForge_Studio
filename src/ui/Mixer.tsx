@@ -89,7 +89,7 @@ export function Mixer() {
   return (
     <>
       <div className="mixer-tools" style={{ overflowX: "auto" }}>
-        <MixerAB />
+        {showRouting && <MixerAB />}
         {canDuck && <button className={`btn small ${ducked ? "primary" : ""}`} aria-pressed={ducked}
           title={ducked ? `${bassCh!.name} ducks under ${kickCh!.name}. Click to turn off.` : `Make ${bassCh!.name} duck under ${kickCh!.name} (pumping sidechain, keeps the low end clean)`}
           onClick={() => dispatch({ type: "setSidechain", mixerChannelId: bassCh!.id, fromMixerChannelId: ducked ? null : kickCh!.id })}>
@@ -118,7 +118,7 @@ export function Mixer() {
               <Fader name={c.name} value={c.volumeDb} {...learnable({ kind: "volume", id: c.id, name: c.name })} onChange={(volumeDb) => patchChannel(c.id, { volumeDb })} />
               <StripMeter id={c.id} />
             </div>
-            <span className="row" style={{ gap: 3 }}><NumField className="db" label={`${c.name} volume in dB`} value={c.volumeDb} min={-60} max={12} step={0.5} show={(v) => `${v.toFixed(1)} dB`} onChange={(v) => patchChannel(c.id, { volumeDb: Math.round(v * 10) / 10 })} />
+            <span className="row" style={{ gap: 3 }}>{!showRouting ? <span className="db">{c.volumeDb.toFixed(1)} dB</span> : <NumField className="db" label={`${c.name} volume in dB`} value={c.volumeDb} min={-60} max={12} step={0.5} show={(v) => `${v.toFixed(1)} dB`} onChange={(v) => patchChannel(c.id, { volumeDb: Math.round(v * 10) / 10 })} />}
               {showRouting && <button className="mini-btn" style={{ padding: "0 3px" }} title="Automate the volume: draw it over the song" aria-label={`Automate ${c.name} volume`}
                 onClick={(e) => { e.stopPropagation(); automate({ kind: "mixer-volume", mixerChannelId: c.id }, (c.volumeDb + 60) / 72); }}>∿</button>}</span>
             <input className="pan-knob" type="range" {...learnable({ kind: "pan", id: c.id, name: c.name })} min={-1} max={1} step={0.05} value={c.pan}

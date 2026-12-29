@@ -35,19 +35,22 @@ test("Esc closes every window, menu and popup, whatever has the focus, and the t
   ];
   const stuck: string[] = [];
   let at = "";
+  page.setDefaultTimeout(4000);
+  const fail = async (what: string) => {
+    console.log(`STUCK ${what}`);
+    stuck.push(what);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded);
+    if (at !== "Home") await goTo(page, at);
+  };
   for (const [where, what, open] of ways) {
     if (where) { await goTo(page, where); at = where; }
     try {
       await open();
-      await expect(page.locator(OPEN).first(), `${at}: ${what} opens`).toBeVisible({ timeout: 5000 });
-    } catch (e) { stuck.push(`${at}: ${what} did not open (${String(e).split("\n")[0]!.slice(0, 120)})`); continue; }
+      await expect(page.locator(OPEN).first(), `${at}: ${what} opens`).toBeVisible();
+    } catch (e) { await fail(`${at}: ${what} did not open (${String(e).split("\n").slice(0, 3).join(" ").slice(0, 200)})`); continue; }
     await page.keyboard.press("Escape");
-    try { await expect(page.locator(OPEN)).toHaveCount(0, { timeout: 1500 }); } catch {
-      stuck.push(`${at}: ${what}`);
-      await page.evaluate(() => location.reload());
-      await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded);
-      if (at !== "Home") await goTo(page, at);
-    }
+    try { await expect(page.locator(OPEN)).toHaveCount(0, { timeout: 1500 }); } catch { await fail(`${at}: ${what} stays open`); }
   }
   expect(stuck).toEqual([]);
 
@@ -120,6 +123,9 @@ test("no control lies on top of another, with the Master panel, a Forge part and
       const over = await page.evaluate(() => {
         const all = [...document.querySelectorAll<HTMLElement>(".topbar button, .page-bar button, .page-bar select, .pr-toolbar button, .pr-toolbar select, .rack-toolbar button, .rack-toolbar select, .pl-toolbar button, .mp button, .mp select, .mixer button, .mixer select, .fg button, .fg select, .loud-line")].filter((e) => {
           const r = e.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          // scrolled out of its strip: reachable, just not on screen
+          for (let p = e.parentElement; p; p = p.parentElement) { const b = p.getBoundingClientRect(), css = getComputedStyle(p); if ((css.overflowX !== "visible" || css.overflowY !== "visible") && (x < b.left || x > b.right || y < b.top || y > b.bottom)) return false; }
           return r.width > 4 && r.height > 4 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         });
         // the middle of a control must belong to it: otherwise a tap there hits something else

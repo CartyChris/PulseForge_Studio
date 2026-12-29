@@ -576,7 +576,8 @@ export function PianoRoll() {
     },
     exportMidi: async () => {
       const { notesToMidi } = await import("../midi");
-      const data = notesToMidi(stored, project.bpm, `${pattern.name}-${channel.name}`);
+      // muted notes stay behind, and a MIDI file has no slides: that note would sound on its own
+      const data = notesToMidi(stored.filter((n) => !n.muted && !n.slide), project.bpm, `${pattern.name}-${channel.name}`);
       await getHost().exportFiles([{ name: `${pattern.name}-${channel.name}.mid`, mime: "audio/midi", data }]);
     },
   };
