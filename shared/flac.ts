@@ -2,6 +2,7 @@
  * FLAC encoder: lossless, about 60% of the size of a WAV. Pure TypeScript, no dependencies.
  * Fixed and LPC predictors, partitioned Rice codes, stereo decorrelation, MD5, seek table, tags, cover.
  */
+import { BitWriter } from "./bit-writer";
 import { concatBytes, flacPicture, vorbisComment, type AudioTags } from "./audio-tags";
 
 const BLOCK = 4096;
@@ -9,31 +10,12 @@ const MAX_LPC = 8;
 const PRECISION = 14;
 const MAX_PARTITIONS = 6; // 2^6 pieces
 
-class Bits {
-  buf = new Uint8Array(1 << 16);
-  len = 0;
-  private acc = 0;
-  private n = 0;
-  /** `v` is taken modulo 2^bits, so negative numbers come out as two's complement; bits <= 32. */
-  put(v: number, bits: number): void {
-    if (bits > 16) { this.put(Math.floor(v / 65536), bits - 16); this.put(v & 0xffff, 16); return; }
-    this.acc = (this.acc << bits) | (v & ((1 << bits) - 1));
-    this.n += bits;
-    while (this.n >= 8) { this.n -= 8; this.byte((this.acc >>> this.n) & 255); }
-    this.acc &= (1 << this.n) - 1;
-  }
-  private byte(b: number): void {
-    if (this.len === this.buf.length) { const bigger = new Uint8Array(this.len * 2); bigger.set(this.buf); this.buf = bigger; }
-    this.buf[this.len++] = b;
-  }
-  rice(v: number, k: number): void {
-    const u = v < 0 ? -2 * v - 1 : 2 * v;
-    let q = Math.floor(u / 2 ** k);
-    for (; q >= 16; q -= 16) this.put(0, 16);
-    this.put(1, q + 1);
-    if (k) this.put(u % 2 ** k, k);
-  }
-  align(): void { if (this.n) this.put(0, 8 - this.n); }
+function putRice(b: BitWriter, v: number, k: number): void {
+  const u = v < 0 ? -2 * v - 1 : 2 * v;
+  let q = Math.floor(u / 2 ** k);
+  for (; q >= 16; q -= 16) b.put(0, 16);
+  b.put(1, q + 1);
+  if (k) b.put(u % 2 ** k, k);
 }
 
 const CRC8 = new Uint8Array(256), CRC16 = new Uint16Array(256);
@@ -149,7 +131,7 @@ function planSubframe(x: Float64Array, n: number, bps: number, window: Float64Ar
   return best;
 }
 
-function writeSubframe(b: Bits, p: Plan, x: Float64Array, n: number, bps: number): void {
+function writeSubframe(b: BitWriter, p: Plan, x: Float64Array, n: number, bps: number): void {
   const type = p.kind === "constant" ? 0 : p.kind === "verbatim" ? 1 : p.kind === "fixed" ? 8 + p.order : 31 + p.order;
   b.put(type << 1, 8);
   if (p.kind === "constant") return b.put(x[0]!, bps);
@@ -165,7 +147,7 @@ function writeSubframe(b: Bits, p: Plan, x: Float64Array, n: number, bps: number
   b.put(order, 4);
   params.forEach((k, part) => {
     b.put(k, wide ? 5 : 4);
-    for (let i = part ? part * len : p.order; i < (part + 1) * len; i++) b.rice(p.res[i]!, k);
+    for (let i = part ? part * len : p.order; i < (part + 1) * len; i++) putRice(b, p.res[i]!, k);
   });
 }
 
@@ -175,7 +157,7 @@ export interface FlacOptions { sampleRate: number; bitDepth: 16 | 24; tags?: Aud
 export function encodeFlac(pcm: Int32Array[], opts: FlacOptions): Uint8Array {
   const { sampleRate, bitDepth: bps } = opts, channels = pcm.length, total = pcm[0]?.length ?? 0;
   if (channels < 1 || channels > 2) throw new Error("FLAC export needs mono or stereo audio");
-  const b = new Bits(), md5 = new Md5();
+  const b = new BitWriter(), md5 = new Md5();
   const seek: Array<[number, number, number]> = []; // first sample, byte offset, samples in the frame
   let minFrame = Infinity, maxFrame = 0, nextSeek = 0;
   const full = tukey(BLOCK);
@@ -222,7 +204,7 @@ export function encodeFlac(pcm: Int32Array[], opts: FlacOptions): Uint8Array {
     if (frame % 16 === 0) opts.onProgress?.(from / total);
   }
 
-  const info = new Bits();
+  const info = new BitWriter();
   info.put(BLOCK, 16); info.put(BLOCK, 16);
   info.put(total ? minFrame : 0, 24); info.put(maxFrame, 24);
   info.put(sampleRate, 20); info.put(channels - 1, 3); info.put(bps - 1, 5);
