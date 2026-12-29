@@ -4,7 +4,7 @@ import { clashes, SHORTCUTS } from "./shortcuts";
 import type { Tab } from "./state/store";
 import { TOOLS } from "./ui/roll/tools";
 
-const PAGES: Tab[] = ["home", "channel-rack", "piano-roll", "playlist", "instrument", "audio-editor", "recording", "mixer", "visualizer"];
+const PAGES: Tab[] = ["home", "channel-rack", "piano-roll", "playlist", "instrument", "audio-editor", "recording", "mixer", "visualizer", "live"];
 const group = (pages: string) => SHORTCUTS.find((g) => (Array.isArray(g.pages) ? g.pages.includes(pages as Tab) : g.pages === pages))!.list.flatMap((x) => x.takes);
 
 describe("keyboard shortcuts", () => {

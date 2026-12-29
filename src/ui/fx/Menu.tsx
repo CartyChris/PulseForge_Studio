@@ -21,7 +21,7 @@ export function Menu({ anchor, label, items, onClose }: { anchor: HTMLElement; l
           all[(all.indexOf(document.activeElement as HTMLButtonElement) + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
         }}>
         <div className="results" style={{ maxHeight: spot.maxHeight }}>
-          {items.map((it) => <button key={it.label} className="result" role="menuitem" disabled={it.disabled} onClick={() => { onClose(); it.run(); }}>{it.label}</button>)}
+          {items.map((it, i) => <button key={i} className="result" role="menuitem" disabled={it.disabled} onClick={() => { onClose(); it.run(); }}>{it.label}</button>)}
         </div>
       </div>
     </Portal>

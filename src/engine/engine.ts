@@ -57,6 +57,8 @@ class AudioEngine {
   /** host hooks: the store turns the loop region off / reacts to the song finishing */
   onLoopReleased: (() => void) | null = null;
   onSongEnd: (() => void) | null = null;
+  /** a performance with started patterns is over: `launchLog` has all of it */
+  onSetEnd: ((heardTick: number) => void) | null = null;
   private meterNode: AudioWorkletNode | null = null;
   private meterData = { peak: 0, rms: 0, clipped: false };
   private masterTap: Tone.Gain | null = null;
@@ -222,14 +224,14 @@ class AudioEngine {
   }
 
   private currentEventSig(): string {
-    return this.project ? eventSignature(this.project, this.playMode, this.activePatternId) : "";
+    return this.project ? eventSignature(this.project, this.playMode, this.performing ? null : this.activePatternId) : "";
   }
 
   /** Pattern mode loops the active pattern; song mode honors the loop region or stops at the song's end. */
   private applyLoopSettings(): void {
     if (!this.project) return;
     const transport = Tone.getTransport();
-    this.plan = this.set.length ? { kind: "none", loop: false, startTick: 0, endTick: 0, stopAtTick: null } : planLoop(this.project, this.playMode, this.activePatternId);
+    this.plan = this.performing ? { kind: "none", loop: false, startTick: 0, endTick: 0, stopAtTick: null } : planLoop(this.project, this.playMode, this.activePatternId);
     if (this.plan.loop) {
       transport.loop = true;
       transport.loopStart = `${this.plan.startTick}i`;
@@ -293,7 +295,7 @@ class AudioEngine {
     const patternId = this.playMode === "pattern"
       ? (this.project.patterns.find((p) => p.id === this.activePatternId) ?? this.project.patterns[0])?.id // as planLoop picks it
       : undefined;
-    const events: EventList = patternId && this.set.length ? { notes: [], drums: [], audio: [], automation: [], endTick: 0 } : buildEventList(this.project, patternId ? { patternId } : undefined);
+    const events: EventList = patternId && this.performing ? { notes: [], drums: [], audio: [], automation: [], endTick: 0 } : buildEventList(this.project, patternId ? { patternId } : undefined);
     this.warps = prepareWarps(events, (id) => this.getAssetBuffer(id)); // clips use the finished copy from their next start
     this.scheduled = scheduleEvents(events, this.graph, (id) => this.getAssetBuffer(id), {
       project: () => this.project!, tempo: this.tempo(), pass: () => this.loopPass, loopEndTick: this.plan.loop ? this.plan.endTick : null,
@@ -388,7 +390,9 @@ class AudioEngine {
     const transport = Tone.getTransport();
     this.cancelCountIn?.();
     this.cancelCountIn = null;
+    const performed = this.performing, heard = performed ? Math.max(0, Math.round(transport.getTicksAtTime(this.audioTime))) : 0;
     this.set = [];
+    this.performing = false;
     transport.stop();
     transport.ticks = 0;
     this.playing = false;
@@ -398,10 +402,14 @@ class AudioEngine {
     if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.clearSchedule();
     this.releaseAllVoices();
+    if (performed) {
+      for (const c of this.log) if (c.startTick >= heard) c.endTick = c.startTick; // it never came in
+      this.onSetEnd?.(heard);
+    }
   }
 
   seek(tick: number): void {
-    if (this.countingIn) return;
+    if (this.countingIn || (this.performing && this.playMode === "pattern")) return; // a set only goes forward
     const transport = Tone.getTransport();
     const wasPlaying = this.playing;
     if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
@@ -431,45 +439,77 @@ class AudioEngine {
   }
 
   // ---------- patterns started by hand (clip launcher) ----------
-  /** started patterns, one a track; they play over the song, or instead of the rack's pattern in pattern mode */
+  /** started patterns that are playing, about to, or about to stop; they play over the song, or instead of the rack's pattern in pattern mode */
   private set: SetClip[] = [];
+  /** everything started since the transport was, with where it began and ended */
+  private log: SetClip[] = [];
+  /** on from the first started pattern until stop: with all of them stopped the clock runs on, ready for the next */
+  performing = false;
+  private opening: Promise<void> | null = null;
   get launched(): readonly SetClip[] { return this.set; }
+  get launchLog(): readonly SetClip[] { return this.log; }
 
   /** the next multiple of `every` ticks that can still be played in time */
-  private nextTick(every: number): number {
+  nextTick(every: number): number {
     return Math.ceil((Tone.getTransport().getTicksAtTime(Tone.now() + 0.03) + 1) / every) * every;
   }
+  /** the tick that is being heard */
+  get heardTick(): number { return this._initialized ? Math.max(0, Tone.getTransport().getTicksAtTime(this.audioTime)) : 0; }
+
+  private get bar(): number { return this.project ? ticksPerBar(this.project.timeSignature) : 384; }
 
   /** Start a pattern on a track at the next bar (or other step of `every` ticks), in place of the one started there before.
    *  From a standstill it starts at once. Returns the tick it begins at. */
-  async launchPattern(trackId: string, patternId: string, every = this.project ? ticksPerBar(this.project.timeSignature) : 384): Promise<number> {
+  launchPattern(trackId: string, patternId: string, every = this.bar, channelIds?: string[]): Promise<number> {
+    return this.launch([{ trackId, patternId, channelIds }], [], { every });
+  }
+
+  /** Start patterns together, and stop the tracks in `halts` at the same moment: at tick `at`, or the next step of `every` ticks. */
+  async launch(parts: Pick<SetClip, "trackId" | "patternId" | "channelIds" | "slot">[], halts: string[] = [], when: { every?: number; at?: number } = {}): Promise<number> {
+    if (this.opening) await this.opening; // started a moment ago, and not running yet: this one follows on the beat
+    const clips = (startTick: number): SetClip[] => parts.map((p) => ({ ...p, startTick, endTick: null }));
     if (!this.playing) {
-      this.set = [{ trackId, patternId, startTick: 0, endTick: null }];
-      await this.play(0);
+      if (!parts.length) return 0;
+      this.set = clips(0);
+      this.log = [...this.set];
+      this.performing = true;
+      this.opening = this.play(0).finally(() => { this.opening = null; });
+      await this.opening;
       return 0;
     }
-    const looping = this.plan.loop, clip: SetClip = { trackId, patternId, startTick: this.nextTick(every), endTick: null };
+    const at = Math.max(when.at ?? 0, this.nextTick(when.at === undefined ? when.every ?? this.bar : 1));
+    if (!this.performing) this.log = [];
+    const looping = !this.performing && this.plan.loop;
+    this.performing = true;
+    for (const key of [...parts.map((p) => p.trackId), ...halts]) this.haltTrack(key, 1, at);
+    const added = clips(at);
+    this.set.push(...added);
+    this.log = [...this.log.slice(-5000), ...added];
     if (looping) { // the transport has to run on instead of going round
-      this.set = [clip];
       this.applyLoopSettings();
       this.clearSchedule();
       this.scheduleAll();
       this.pickUp();
-      return clip.startTick;
-    }
-    this.haltTrack(trackId, every, clip.startTick);
-    this.set.push(clip);
-    this.scheduled?.launch(clip);
-    return clip.startTick;
+    } else for (const c of added) this.scheduled?.launch(c);
+    return at;
   }
 
   /** Stop what was started on a track, at the next bar. Returns that tick, or null when nothing was playing there. */
-  haltTrack(trackId: string, every = this.project ? ticksPerBar(this.project.timeSignature) : 384, at = this.nextTick(every)): number | null {
-    this.set = this.set.filter((c) => c.endTick === null || c.endTick > at - every); // long over: forget them
-    const clip = this.set.find((c) => c.trackId === trackId && c.endTick === null);
-    if (!clip) return null;
-    this.scheduled?.halt(clip, at);
-    return at;
+  haltTrack(trackId: string, every = this.bar, at = this.nextTick(every)): number | null {
+    const now = this.heardTick;
+    this.set = this.set.filter((c) => c.endTick === null || c.endTick > now); // long over: forget them
+    let found = false;
+    for (const c of this.set.filter((x) => x.trackId === trackId)) {
+      if (c.startTick >= at) { // waiting to come in, and no longer wanted
+        if (this.scheduled) this.scheduled.cancel(c); else c.endTick = c.startTick;
+        this.set = this.set.filter((x) => x !== c);
+        found = true;
+      } else if (c.endTick === null || c.endTick > at) {
+        if (this.scheduled) this.scheduled.halt(c, at); else c.endTick = at;
+        found = true;
+      }
+    }
+    return found ? at : null;
   }
 
   // ---------- live interaction ----------
@@ -569,6 +609,27 @@ class AudioEngine {
     if (!m) return -Infinity;
     const v = m.getValue();
     return typeof v === "number" ? v : Math.max(...(v as number[]));
+  }
+
+  private taps = new WeakMap<object, AnalyserNode>();
+  private tapData = new Float32Array(1024);
+  /** the loudest of these rack channels right now, in dB (channels have no meter of their own until someone looks) */
+  channelsDb(channelIds: readonly string[]): number {
+    let peak = 0;
+    for (const id of channelIds) {
+      const strip = this.graph?.strips.get(id);
+      if (!strip) continue;
+      let tap = this.taps.get(strip);
+      if (!tap) {
+        tap = (Tone.getContext().rawContext as unknown as AudioContext).createAnalyser();
+        tap.fftSize = 1024;
+        Tone.connect(strip.pan as unknown as Tone.ToneAudioNode, tap);
+        this.taps.set(strip, tap);
+      }
+      tap.getFloatTimeDomainData(this.tapData);
+      for (const v of this.tapData) if (Math.abs(v) > peak) peak = Math.abs(v);
+    }
+    return peak > 0 ? 20 * Math.log10(peak) : -Infinity;
   }
 
   status(): EngineStatus {

@@ -5,7 +5,7 @@ import { chordName } from "../../../shared/live-record";
 import { midiToName } from "../../../shared/time";
 import { getEngine } from "../../engine/instruments";
 import { learn, setMidi, setTyping, shiftOctave, shiftVelocity, unlink, useLive } from "../../state/live";
-import { sameTarget, sourceLabel, targetName, type LearnTarget } from "../../state/midi-map";
+import { isButton, sameTarget, sourceLabel, targetName, type LearnTarget } from "../../state/midi-map";
 import { useStudio } from "../../state/store";
 import { Icon } from "../shell/Icons";
 import { clampToWindow, Portal } from "../shell/Portal";
@@ -74,7 +74,7 @@ function Learning() {
   if (!learning) return null;
   return (
     <div className="live-hud" role="status">
-      <span><b>{targetName(learning)}</b>: {midiStatus === "refused" ? "the browser refused MIDI access. Allow it in the site settings, then try again" : `move a knob or fader on your controller${learning.kind === "transport" ? ", or press a button" : ""}`}</span>
+      <span><b>{targetName(learning)}</b>: {midiStatus === "refused" ? "the browser refused MIDI access. Allow it in the site settings, then try again" : `move a knob or fader on your controller${isButton(learning) ? ", or press a button or pad" : ""}`}</span>
       <button className="btn small" onClick={() => learn(null)}>Cancel</button>
     </div>
   );

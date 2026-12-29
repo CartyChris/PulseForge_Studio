@@ -149,6 +149,7 @@ export function diffProjects(a: Project, b: Project): Change[] {
   const out: Change[] = [];
   const names = new Map([...a.channels, ...b.channels].map((c) => [c.id, c.name]));
   if (a.name !== b.name) out.push({ weight: 30, text: `renamed to "${short(b.name)}"`, step: `Rename to "${short(b.name)}"` });
+  if (!same(a.live, b.live)) out.push({ weight: 6, text: "the Live page changed", step: "Change the Live page" });
   if (a.bpm !== b.bpm) out.push({ weight: 28, text: `tempo ${a.bpm}→${b.bpm}`, step: `Tempo ${a.bpm}→${b.bpm}` });
   if (a.key !== b.key || a.scale !== b.scale) out.push({ weight: 20, text: `key ${b.key} ${b.scale}`, step: `Key ${b.key} ${b.scale}` });
   if (!same(a.timeSignature, b.timeSignature)) out.push({ weight: 20, text: `time signature ${b.timeSignature.num}/${b.timeSignature.den}`, step: `Time signature ${b.timeSignature.num}/${b.timeSignature.den}` });

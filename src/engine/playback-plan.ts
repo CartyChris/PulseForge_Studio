@@ -134,7 +134,7 @@ export function structuralSignature(project: Project): string {
 /** The play mode a page implies; null = the page doesn't play anything of its own. */
 export function pagePlayMode(tab: string): PlayMode | null {
   if (tab === "playlist") return "song";
-  if (tab === "channel-rack" || tab === "piano-roll") return "pattern";
+  if (tab === "channel-rack" || tab === "piano-roll" || tab === "live") return "pattern";
   return null;
 }
 

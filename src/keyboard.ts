@@ -3,6 +3,7 @@ import { useStudio, usePlayhead } from "./state/store";
 import { keyIsTaken } from "./keys";
 export { keyIsTaken };
 import { engine } from "./engine/engine";
+import { launcherKey, playOnLive } from "./state/launcher";
 import { installLivePlay, setTyping, toggleRecording, useLive } from "./state/live";
 import { newId, type Clip, type Note } from "../shared/project";
 import { TICKS_PER_STEP } from "../shared/time";
@@ -54,8 +55,10 @@ export function installKeyboardShortcuts(): () => void {
     // under an open window only Space, ?, undo and the like get through: Delete must not eat clips you cannot see
     if (!mod && e.code !== "Space" && e.key !== "?" && document.querySelector(".modal-backdrop")) return;
 
+    if (s.tab === "live" && !mod && !e.altKey && launcherKey(e)) return;
     if (e.code === "Space") {
       e.preventDefault();
+      if (playOnLive()) return;
       if (engine.playing) engine.pause();
       else engine.play();
     } else if (e.key === "Escape") {
@@ -155,7 +158,7 @@ export function installKeyboardShortcuts(): () => void {
             ? { ...x, notes: { ...x.notes, [channelId]: (x.notes[channelId] ?? []).map((n) => (noteIds.includes(n.id) ? { ...n, startTick: Math.max(0, n.startTick + dir * 24) } : n)) } }
             : x)),
         }));
-      } else if (!mod && !e.altKey && s.tab !== "visualizer") { // there they change the scene
+      } else if (!mod && !e.altKey && s.tab !== "visualizer" && s.tab !== "live") { // there they change the scene
         engine.seek(Math.max(0, usePlayhead.getState().ticks + dir * 96));
       }
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && s.tab === "piano-roll" && s.selection.noteIds.length && s.selection.patternId && s.selection.channelId) {

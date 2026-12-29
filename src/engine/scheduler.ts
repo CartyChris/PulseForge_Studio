@@ -230,6 +230,8 @@ export interface Schedule {
   launch(clip: SetClip): void;
   /** end it at `endTick`, which must still be to come: nothing of it rings on */
   halt(clip: SetClip, endTick: number): void;
+  /** it hasn't begun yet, and now it won't */
+  cancel(clip: SetClip): void;
   dispose(): void;
 }
 
@@ -261,12 +263,13 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
   };
   /** `clip.endTick` is read when a hit is due: what comes after a stop stays silent */
   const planSet = (clip: SetClip, from: number, to: number, joining = false) => {
-    if (joining && clip.endTick !== null) at(Math.floor(clip.endTick), (time) => endSet(clip, time));
+    if (joining && clip.endTick !== null) { const end = clip.endTick; at(Math.floor(end), (time) => endSet(clip, end, time)); }
     planItems(lineUp(setEvents(opts.project(), clip, from, to, joining), { bpm: tempo.bpm, changes: [] }), 0, Infinity,
       (group, tick, time) => performer.playGroup(group.filter((x) => x.tick < (clip.endTick ?? Infinity)), tick, time, undefined, clip.endTick ?? Infinity));
   };
-  const channelsOf = (clip: SetClip) => Object.entries(opts.project().patterns.find((p) => p.id === clip.patternId)?.notes ?? {}).filter(([, notes]) => notes.length).map(([id]) => id);
-  const endSet = (clip: SetClip, time: number) => {
+  const channelsOf = (clip: SetClip) => Object.entries(opts.project().patterns.find((p) => p.id === clip.patternId)?.notes ?? {}).filter(([id, notes]) => notes.length && (!clip.channelIds || clip.channelIds.includes(id))).map(([id]) => id);
+  const endSet = (clip: SetClip, endTick: number, time: number) => {
+    if (clip.endTick !== endTick) return; // it was given another end meanwhile
     set = set.filter((c) => c !== clip);
     const kept = new Set(set.flatMap(channelsOf)); // what another started pattern plays too is left alone
     for (const id of channelsOf(clip)) if (!kept.has(id)) graph.instruments.get(id)?.releaseAll(time);
@@ -304,7 +307,11 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
     },
     halt(clip, endTick) {
       clip.endTick = endTick;
-      at(Math.floor(endTick), (time) => endSet(clip, time));
+      at(Math.floor(endTick), (time) => endSet(clip, endTick, time));
+    },
+    cancel(clip) {
+      clip.endTick = clip.startTick; // its hits are asked for this when they are due
+      set = set.filter((c) => c !== clip);
     },
     dispose() { clear(); performer.cut(); },
   };

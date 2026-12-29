@@ -121,8 +121,15 @@ function applySlides(notes: NoteEvent[], slides: NoteEvent[]): void {
   }
 }
 
-/** `anyPass`: one pass that stands for all of them, its "1 of 4" hits marked instead of left out (pattern mode loops it) */
-function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList, anyPass = false) {
+interface Part {
+  /** one pass that stands for all of them, its "1 of 4" hits marked instead of left out (pattern mode loops it) */
+  anyPass?: boolean;
+  /** only these channels of the pattern */
+  channelIds?: readonly string[];
+  /** only the times round from the first up to, not including, the second */
+  passes?: readonly [number, number];
+}
+function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: EventList, { anyPass = false, channelIds, passes = [0, Infinity] }: Part = {}) {
   // chances go by place, not by id: a split clip, a copy of the song and a stem all land the same hits
   const origin = clip.startTick - clip.offsetTicks;
   const rackSolo = project.channels.some((c) => c.soloed);
@@ -130,13 +137,13 @@ function patternEvents(project: Project, pattern: Pattern, clip: Clip, out: Even
   const patternTicks = pattern.lengthSteps * TICKS_PER_STEP;
   const swing = pattern.swing || project.swing;
   for (const [row, channel] of project.channels.entries()) {
-    if (!channelAudible(channel, rackSolo)) continue;
+    if (!channelAudible(channel, rackSolo) || (channelIds && !channelIds.includes(channel.id))) continue;
     const id = channel.id, steps = !!pattern.steps[id]?.length, drawn = pattern.notes[id]?.length ? notesIn(pattern, id, pattern.notes[id]!) : [];
     if (!steps && !drawn.length) continue;
     const notes: NoteEvent[] = [], slides: NoteEvent[] = [];
     // pattern loops to fill the clip, starting at the loop the clip's offset falls in (split or
     // left-trimmed clips can start many loops in)
-    for (let pass = Math.max(0, Math.floor(clip.offsetTicks / patternTicks)); pass * patternTicks < clip.offsetTicks + clip.lengthTicks; pass++) {
+    for (let pass = Math.max(passes[0], Math.floor(clip.offsetTicks / patternTicks)); pass < passes[1] && pass * patternTicks < clip.offsetTicks + clip.lengthTicks; pass++) {
       const base = clipStart + pass * patternTicks - clip.offsetTicks;
       if (steps) for (const h of stepHits(pattern, id, anyPass ? null : pass, swing)) {
         // the hit belongs to the clip its grid slot is in; timing nudges (micro, swing) that would carry
@@ -169,20 +176,28 @@ const stretchOf = (pattern: Pattern, startTick: number, lengthTicks: number, off
   fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [], name: pattern.name,
 });
 
-/** A pattern started by hand on a track: it loops from `startTick` until `endTick` (null = until it is stopped). */
-export interface SetClip { trackId: string; patternId: string; startTick: number; endTick: number | null }
+/** A pattern started by hand on a track (or a column of the Live page): it loops from `startTick` until `endTick` (null = until it is stopped). */
+export interface SetClip {
+  trackId: string;
+  patternId: string;
+  startTick: number;
+  endTick: number | null;
+  /** only these channels of the pattern; absent = all of them */
+  channelIds?: string[];
+  /** the slot it was started from */
+  slot?: string;
+}
 
 /** The notes and hits of a started pattern whose times round begin in [from, to), or are under way at `from` when `joining`. */
 export function setEvents(project: Project, clip: SetClip, from: number, to: number, joining = false): EventList {
   const out: EventList = { notes: [], drums: [], audio: [], automation: [], endTick: 0 };
   const pattern = project.patterns.find((p) => p.id === clip.patternId), track = project.tracks.find((t) => t.id === clip.trackId), solo = soloActiveTracks(project);
-  if (!pattern || track?.muted || (solo && !solo.has(clip.trackId))) return out;
+  if (!pattern || (track && (track.muted || (solo && !solo.has(track.id))))) return out;
   const loop = pattern.lengthSteps * TICKS_PER_STEP, first = (from - clip.startTick) / loop;
-  for (let pass = Math.max(0, joining ? Math.floor(first) : Math.ceil(first)); ; pass++) {
-    const at = clip.startTick + pass * loop, length = Math.min(loop, (clip.endTick ?? Infinity) - at);
-    if (at >= to || length <= 0) return out;
-    patternEvents(project, pattern, stretchOf(pattern, at, length, pass * loop), out);
-  }
+  // one long clip, as it would be in the song: notes ring on from one time round to the next, and early hits come early
+  patternEvents(project, pattern, stretchOf(pattern, clip.startTick, (clip.endTick ?? Infinity) - clip.startTick, 0), out,
+    { channelIds: clip.channelIds, passes: [Math.max(0, joining ? Math.floor(first) : Math.ceil(first)), Math.max(0, Math.ceil((to - clip.startTick) / loop))] });
+  return out;
 }
 
 /**
@@ -196,7 +211,7 @@ export function buildEventList(project: Project, opts?: { patternId?: string }):
     const pattern = project.patterns.find((p) => p.id === opts.patternId);
     if (!pattern) return out;
     const lengthTicks = pattern.lengthSteps * TICKS_PER_STEP;
-    patternEvents(project, pattern, stretchOf(pattern, 0, lengthTicks, 0), out, true);
+    patternEvents(project, pattern, stretchOf(pattern, 0, lengthTicks, 0), out, { anyPass: true });
     out.endTick = lengthTicks;
     out.notes.sort((a, b) => a.tick - b.tick);
     out.drums.sort((a, b) => a.tick - b.tick);

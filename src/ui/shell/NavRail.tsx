@@ -15,6 +15,7 @@ export const NAV: NavItem[] = [
   { tab: "audio-editor", label: "Sample", icon: "wave", min: "beginner", group: "Create", hint: "Chop & screw, flip samples, make loops from a prompt" },
   { tab: "piano-roll", label: "Melody", icon: "keys", min: "beginner", group: "Create", hint: "Draw notes, chords and melodies" },
   { tab: "instrument", label: "Instrument", icon: "knob", min: "intermediate", group: "Create", hint: "Sound-design the selected instrument" },
+  { tab: "live", label: "Live", icon: "live", min: "intermediate", group: "Arrange", hint: "Start patterns by hand, jam a song into being, and record it into Song" },
   { tab: "playlist", label: "Song", icon: "song", min: "beginner", group: "Arrange", hint: "Arrange patterns and audio into a full song" },
   { tab: "recording", label: "Record", icon: "mic", min: "beginner", group: "Arrange", hint: "Record vocals or instruments" },
   { tab: "mixer", label: "Mix", icon: "mixer", min: "beginner", group: "Mix", hint: "Levels, effects and the master chain" },
@@ -50,7 +51,7 @@ export interface WorkspacePreset { id: string; name: string; blurb: string; icon
 export const WORKSPACE_PRESETS: WorkspacePreset[] = [
   { id: "level", name: "Match my level", blurb: "Exactly what your experience level shows", icon: "sliders", tabs: null },
   { id: "minimal", name: "Just make beats", blurb: "AI Producer, Beat, Song and the Visualizer. Nothing else", icon: "seedling", tabs: ["home", "producer", "channel-rack", "playlist", "visualizer"] },
-  { id: "beatmaker", name: "Beat maker", blurb: "Drums, sampling, arranging, mixing and sounds", icon: "pads", tabs: ["home", "producer", "channel-rack", "audio-editor", "playlist", "mixer", "visualizer", "library"] },
+  { id: "beatmaker", name: "Beat maker", blurb: "Drums, sampling, jamming, arranging, mixing and sounds", icon: "pads", tabs: ["home", "producer", "channel-rack", "audio-editor", "live", "playlist", "mixer", "visualizer", "library"] },
   { id: "songwriter", name: "Songwriter", blurb: "Melody, chords, recording vocals and AI chat", icon: "keys", tabs: ["home", "producer", "piano-roll", "playlist", "recording", "mixer", "visualizer", "ai-assistant"] },
   { id: "full", name: "Full studio", blurb: "Every section, whatever your level", icon: "crown", tabs: NAV.map((n) => n.tab) },
 ];

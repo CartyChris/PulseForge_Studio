@@ -20,9 +20,9 @@ const copyPaste = (what: string) => s("⌘C / ⌘V", `Copy ${what}, paste at the
 export const SHORTCUTS: ShortcutGroup[] = [
   { name: "Everywhere", pages: "all", list: [
     s("Space", "Play / pause", ["space"]), s("Home", "Back to the start", ["home"]),
-    s("← / →", "Move the playhead by a beat", ["left", "right"], ["visualizer"]),
+    s("← / →", "Move the playhead by a beat", ["left", "right"], ["visualizer", "live"]),
     s("L", "Loop region on / off", ["l"]), s("M", "Metronome", ["m"]),
-    s("R", "Record (on Melody with a keyboard on: record notes)", ["r"]), s("N", "Typing keyboard on / off", ["n"]),
+    s("R", "Record (on Melody with a keyboard on: record notes)", ["r"], ["live"]), s("N", "Typing keyboard on / off", ["n"]),
     s("X", "Your song / the reference track", ["x"], ["piano-roll"]),
     s("⌘Z / ⌘⇧Z", "Undo / redo", ["mod+z", "mod+shift+z"]), s("⌘S", "Save now", ["mod+s"]),
     s("⌘K", "Search every action", ["mod+k"]), s("⌥1 … ⌥9", "Jump to a section", Array.from({ length: 9 }, (_, i) => `alt+${i + 1}`)),
@@ -48,6 +48,11 @@ export const SHORTCUTS: ShortcutGroup[] = [
     s("⌘A", "Select all notes", ["mod+a"]), s("⌘D", "Duplicate", ["mod+d"]), copyPaste("notes"), s("Delete", "Delete the selected notes", ["selection:delete"]),
     s("Enter on the grid", "Add or pick up a note; arrows move, ⇧← ⇧→ resize", ["grid:enter", "grid:left", "grid:right", "grid:up", "grid:down"]),
     s(". / ⌫", "Rest / step back, while step input is on", [".", "backspace"]),
+  ] },
+  { name: "Live", pages: ["live"], list: [
+    s("1 … 9", "Start a scene", ["1", "2", "3", "4", "5", "6", "7", "8", "9"]), s("0", "Stop every column", ["0"]),
+    s("Q W E R T Y U I", "Start that column in the marked scene", [..."qwertyui"]), s("⇧Q … ⇧I", "Stop that column", [..."qwertyui"].map((k) => `shift+${k}`)),
+    s("↑ / ↓", "Mark the scene above / below", ["up", "down"]),
   ] },
   { name: "Song", pages: ["playlist"], list: [
     s("B / S", "Select / split tool", ["b", "s"]), s("+ / −", "Zoom", ["+", "-"]), s("← / →", "Nudge the selected clips", ["selection:left", "selection:right"]),

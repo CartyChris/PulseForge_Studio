@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStudio, usePlayhead } from "../state/store";
 import { engine } from "../engine/engine";
+import { playOnLive } from "../state/launcher";
 import { formatPosition, formatSeconds, ticksPerBar } from "../../shared/time";
 import { secAt, tempoOf } from "../../shared/tempo";
 import { ProjectMenu } from "./ProjectMenu";
@@ -99,6 +100,7 @@ export function TransportBar() {
   }, [fit]);
 
   const togglePlay = async () => {
+    if (playOnLive()) return;
     if (engine.playing) engine.pause();
     else await engine.play();
   };

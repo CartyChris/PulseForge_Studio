@@ -300,6 +300,29 @@ export const SectionSchema = z.object({
 });
 export type Section = z.infer<typeof SectionSchema>;
 
+/** What a slot of the Live page does by itself once it has played this many bars. */
+export const FollowSchema = z.object({ bars: z.number().int().min(1).max(64), action: z.enum(["next", "random", "stop", "back"]) });
+export type Follow = z.infer<typeof FollowSchema>;
+export const LiveColumnSchema = z.object({ id, name: z.string(), color: z.string().default("#4cc2ff"), channelIds: z.array(z.string()).default([]) });
+export type LiveColumn = z.infer<typeof LiveColumnSchema>;
+export const LiveSceneSchema = z.object({
+  id,
+  name: z.string(),
+  /** columnId -> the pattern in that slot; only the column's channels sound from it */
+  slots: z.record(z.string(), z.string().nullable()).default({}),
+  /** columnId -> what follows the slot */
+  follow: z.record(z.string(), FollowSchema).optional(),
+});
+export type LiveScene = z.infer<typeof LiveSceneSchema>;
+/** The Live page: columns of rack channels, rows of patterns to start by hand. */
+export const LiveSchema = z.object({
+  columns: z.array(LiveColumnSchema).max(32).default([]),
+  scenes: z.array(LiveSceneSchema).max(200).default([]),
+  /** started patterns wait for the next multiple of this; numbers are bars */
+  quantize: z.enum(["none", "1/4", "1/2", "1", "2", "4"]).default("1"),
+});
+export type LiveGrid = z.infer<typeof LiveSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.number().int(),
   /** free-form session/collab notes; travels with portable project export */
@@ -323,6 +346,7 @@ export const ProjectSchema = z.object({
   markers: z.array(MarkerSchema).default([]),
   sections: z.array(SectionSchema).default([]),
   loop: z.object({ enabled: z.boolean().default(false), startTick: z.number().min(0).default(0), endTick: z.number().min(0).default(0) }).default({ enabled: false, startTick: 0, endTick: 0 }),
+  live: LiveSchema.optional(),
   metronome: z.boolean().default(false),
   countInBars: z.number().int().min(0).max(4).default(1),
   ui: z.record(z.string(), z.unknown()).default({}),

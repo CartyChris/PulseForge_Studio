@@ -17,9 +17,14 @@ export const LearnTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("macro"), macro: z.enum(["loudness", "drums", "bass", "music", "space"]) }),
   z.object({ kind: z.literal("instrument"), ...Named, param: z.string().max(80) }),
   z.object({ kind: z.literal("effect"), ...Named, effectId: z.string().max(200), type: z.string().max(40), param: z.string().max(80) }),
+  /** by place, not by name: pad 1 is the first scene of every song */
+  z.object({ kind: z.literal("launch"), what: z.enum(["slot", "scene", "stop", "stop-all"]), scene: z.number().int().min(0).max(199), column: z.number().int().min(0).max(31) }),
   z.object({ kind: z.literal("transport"), action: z.enum(["play", "stop", "record"]) }),
 ]);
 export type LearnTarget = z.infer<typeof LearnTargetSchema>;
+export type LaunchTarget = Extract<LearnTarget, { kind: "launch" }>;
+/** these take a button or a pad as well as a knob */
+export const isButton = (t: LearnTarget): boolean => t.kind === "transport" || t.kind === "launch";
 
 /** One physical control: a CC number or a note, on a MIDI channel. */
 export const MidiLinkSchema = z.object({ source: z.string().regex(/^(cc|note):\d{1,3}:\d{1,2}$/), target: LearnTargetSchema });
@@ -59,7 +64,7 @@ interface Control { value: number; set(v: number): Project }
 
 /** The control in this project, or null when this song has no such thing. */
 export function controlFor(p: Project, t: LearnTarget): Control | null {
-  if (t.kind === "transport") return null;
+  if (t.kind === "transport" || t.kind === "launch") return null;
   if (t.kind === "macro") {
     const drive = t.macro === "loudness" ? loudnessDrive(p) : undefined;
     if (drive) {
@@ -102,6 +107,7 @@ export function controlFor(p: Project, t: LearnTarget): Control | null {
 export function targetName(t: LearnTarget): string {
   switch (t.kind) {
     case "transport": return { play: "Play / pause", stop: "Stop", record: "Record into Melody" }[t.action];
+    case "launch": return { slot: `Live: column ${t.column + 1}, scene ${t.scene + 1}`, scene: `Live: scene ${t.scene + 1}`, stop: `Live: stop column ${t.column + 1}`, "stop-all": "Live: stop everything" }[t.what];
     case "macro": return `Quick Mix: ${t.macro === "loudness" ? "Loudness" : MACROS[t.macro][0]}`;
     case "volume": return `${t.name} volume`;
     case "pan": return `${t.name} pan`;
@@ -119,6 +125,11 @@ export function learnTargets(p: Project): Array<{ group: string; items: Array<{ 
     if (targets.length) groups.push({ group, items: targets.map((t) => ("target" in t ? t : { label: targetName(t), target: t })) });
   };
   add("Transport", (["play", "stop", "record"] as const).map((action) => ({ kind: "transport", action })));
+  if (p.live?.scenes.length) {
+    const scenes = p.live.scenes.slice(0, 16).map((_, i) => i), columns = p.live.columns.slice(0, 8).map((_, i) => i);
+    const launch = (what: LaunchTarget["what"], scene = 0, column = 0): LearnTarget => ({ kind: "launch", what, scene, column });
+    add("Live", [...scenes.map((s) => launch("scene", s)), ...columns.map((c) => launch("stop", 0, c)), launch("stop-all"), ...scenes.flatMap((s) => columns.map((c) => launch("slot", s, c)))]);
+  }
   add("Quick Mix", (["loudness", "drums", "bass", "music", "space"] as const).map((macro) => ({ kind: "macro" as const, macro })).filter((t) => macroChannels(p, t.macro).length));
   const buses = p.mixer.channels.filter((c) => c.kind === "bus");
   for (const m of p.mixer.channels) {

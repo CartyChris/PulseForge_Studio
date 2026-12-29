@@ -12,7 +12,8 @@ import { clamp, secondsToTicks, snapTicks, ticksToSeconds, TICKS_PER_STEP, type 
 import { engine } from "../engine/engine";
 import { keyIsTaken } from "../keys";
 import { listenToMidi, midiSupported, type MidiDevice, type MidiMessage } from "../midi-input";
-import { controlFor, loadLinks, sameTarget, saveLinks, targetName, type LearnTarget, type MidiLink } from "./midi-map";
+import { controlFor, isButton, loadLinks, sameTarget, saveLinks, targetName, type LearnTarget, type MidiLink } from "./midi-map";
+import { launchByPlace, playOnLive } from "./launcher";
 import { useStudio } from "./store";
 import { sliderInput } from "./undo-gesture";
 
@@ -343,7 +344,7 @@ function onMessage(m: MidiMessage, device: string, timeStamp: number): void {
   const late = lateness(timeStamp);
   if (m.type === "on" || m.type === "cc") {
     const source = m.type === "on" ? `note:${m.note}:${m.ch}` : `cc:${m.num}:${m.ch}`;
-    if (s.learning && (m.type === "cc" ? m.num !== 64 && m.num < 120 : s.learning.kind === "transport")) return link(source, s.learning);
+    if (s.learning && (m.type === "cc" ? m.num !== 64 && m.num < 120 : isButton(s.learning))) return link(source, s.learning);
     const tied = s.links.find((l) => l.source === source);
     if (tied) return moved(tied, m.type === "on" ? 1 : m.value / 127);
   }
@@ -384,12 +385,13 @@ const buttons = new Map<string, number>();
 const knobs = new Map<string, Takeover>();
 const turned = new Map<MidiLink, number>();
 function moved(l: MidiLink, value: number): void {
-  if (l.target.kind === "transport") {
+  if (l.target.kind === "transport" || l.target.kind === "launch") {
     const was = l.source.startsWith("note") ? 0 : buttons.get(l.source) ?? 0;
     buttons.set(l.source, value);
     if (value < 0.5 || was >= 0.5) return;
-    if (l.target.action === "stop") engine.stop();
-    else if (l.target.action === "play") { if (engine.playing) engine.pause(); else void engine.play(); }
+    if (l.target.kind === "launch") launchByPlace(l.target);
+    else if (l.target.action === "stop") engine.stop();
+    else if (l.target.action === "play") { if (playOnLive()) return; if (engine.playing) engine.pause(); else void engine.play(); }
     else { if (!take) studio().setTab("piano-roll"); toggleRecording(); }
     return;
   }

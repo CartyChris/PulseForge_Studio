@@ -37,7 +37,7 @@ const GENERATED = /^~[0-9a-z]+$|^[a-z]+_[0-9a-z]{8,}$/i;
 /** Every generated id other parts of the song may point at. Note ids are not among them. */
 function idsOf(p: Project): string[] {
   return [p.id, ...p.channels.map((c) => c.id), ...p.patterns.map((x) => x.id), ...p.tracks.map((t) => t.id), ...p.clips.map((c) => c.id),
-    ...p.mixer.channels.flatMap((c) => [c.id, ...c.effects.map((e) => e.id)]), ...p.assets.map((a) => a.id), ...p.sections.map((s) => s.id), ...p.markers.map((m) => m.id)]
+    ...p.mixer.channels.flatMap((c) => [c.id, ...c.effects.map((e) => e.id)]), ...p.assets.map((a) => a.id), ...p.sections.map((s) => s.id), ...p.markers.map((m) => m.id), ...(p.live ? [...p.live.columns, ...p.live.scenes].map((x) => x.id) : [])]
     .filter((x) => x !== MASTER_ID && GENERATED.test(x));
 }
 

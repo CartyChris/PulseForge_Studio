@@ -6,6 +6,7 @@ import { GENRES, GENRE_IDS } from "../../shared/producer";
 import { useModels } from "../ai/models";
 import { useProducer } from "../ai/useProducer";
 import { engine } from "../engine/engine";
+import { playOnLive } from "../state/launcher";
 import { capture, setTyping, toggleRecording, useLive } from "../state/live";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
@@ -34,7 +35,7 @@ export function CommandPalette() {
       { name: "Restore projects from a backup", kbd: "", run: () => void restoreFromBackup() },
       { name: "Your data: storage, backups", kbd: "", run: () => window.dispatchEvent(new CustomEvent("pf-settings", { detail: "data" })) },
       { name: "Show help & shortcuts", kbd: "?", run: () => window.dispatchEvent(new CustomEvent("pf-cheatsheet")) },
-      { name: "Play / Pause", kbd: "Space", run: () => (engine.playing ? engine.pause() : engine.play()) },
+      { name: "Play / Pause", kbd: "Space", run: () => { if (playOnLive()) return; if (engine.playing) engine.pause(); else void engine.play(); } },
       { name: "Stop", kbd: "", run: () => engine.stop() },
       { name: "Save project", kbd: "⌘S", run: () => studio.save(true) },
       { name: "Version history: go back to an earlier state of this song", kbd: "", run: () => openPanel("versions") },

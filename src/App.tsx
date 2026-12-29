@@ -22,6 +22,7 @@ import { engine } from "./engine/engine";
 import { pagePlayMode } from "./engine/playback-plan";
 import { openBeatLink } from "./state/open-beat-link";
 import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
+import { useLauncher } from "./state/launcher";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
 import { loadLaterWindows } from "./ui/shell/later";
 
@@ -32,6 +33,7 @@ const PAGE_CHUNKS = {
   PianoRoll: () => import("./ui/PianoRoll").then((m) => ({ default: m.PianoRoll })),
   Playlist: () => import("./ui/Playlist").then((m) => ({ default: m.Playlist })),
   SongTools: () => import("./ui/pages/SongTools").then((m) => ({ default: m.SongTools })),
+  LivePage: () => import("./ui/pages/Live").then((m) => ({ default: m.LivePage })),
   MixPage: () => import("./ui/pages/Mix").then((m) => ({ default: m.MixPage })),
   AudioEditor: () => import("./ui/AudioEditor").then((m) => ({ default: m.AudioEditor })),
   InstrumentEditor: () => import("./ui/InstrumentEditor").then((m) => ({ default: m.InstrumentEditor })),
@@ -48,6 +50,7 @@ const BeatPage = lazy(PAGE_CHUNKS.BeatPage);
 const PianoRoll = lazy(PAGE_CHUNKS.PianoRoll);
 const Playlist = lazy(PAGE_CHUNKS.Playlist);
 const SongTools = lazy(PAGE_CHUNKS.SongTools);
+const LivePage = lazy(PAGE_CHUNKS.LivePage);
 const MixPage = lazy(PAGE_CHUNKS.MixPage);
 const AudioEditor = lazy(PAGE_CHUNKS.AudioEditor);
 const InstrumentEditor = lazy(PAGE_CHUNKS.InstrumentEditor);
@@ -69,7 +72,7 @@ function prefetchPages(): void {
 let bootOnce: Promise<void> | null = null;
 
 /** Pages that use the full width (no browser/inspector side panels). */
-const FULL_WIDTH: Tab[] = ["home", "producer", "connections", "library", "resources", "visualizer"];
+const FULL_WIDTH: Tab[] = ["home", "producer", "connections", "library", "resources", "visualizer", "live"];
 const isDesktop = typeof window !== "undefined" && !!(window as unknown as { pulseforgeDesktop?: { isDesktop?: boolean } }).pulseforgeDesktop?.isDesktop;
 
 function Library() {
@@ -129,6 +132,7 @@ function renderTab(tab: Tab) {
     case "connections": return <Connections />;
     case "library": return <Library />;
     case "channel-rack": return <BeatPage />;
+    case "live": return <LivePage />;
     case "mixer": return <MixPage />;
     case "piano-roll": return <MelodyPage />;
     case "playlist": return (
@@ -173,6 +177,7 @@ export function App() {
   // Sections hidden with Customize stay reachable (⌘K), so they don't bounce.
   // With AI off, AI pages (producer, chat, sound lab, connect) are closed even if pinned.
   const overrides = useNavCustom((s) => s.overrides);
+  const performing = useLauncher((s) => s.performing);
   const aiEnabled = useStudio((s) => s.aiEnabled);
   useEffect(() => {
     const aiPage = NAV.find((n) => n.tab === tab)?.ai ?? false;
@@ -249,11 +254,11 @@ export function App() {
   useEffect(() => {
     let follow = true;
     try { follow = localStorage.getItem("pf_follow_page") !== "0"; } catch {}
-    if (!follow) return;
+    if (!follow || performing) return; // a set plays on whatever page you look at
     const want = pagePlayMode(tab);
     const st = useStudio.getState();
     if (want && st.playMode !== want) st.setPlayMode(want);
-  }, [tab, level]);
+  }, [tab, level, performing]);
 
   // engine → store: a loop region you start outside of is released (and you're told why);
   // a song that reaches its end returns to the top
