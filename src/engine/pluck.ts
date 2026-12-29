@@ -4,7 +4,7 @@ import { mulberry32 } from "./dsp";
 export interface PluckTone { brightness: number; damping: number; pick: number }
 
 export function pluckString(freq: number, rate: number, tone: PluckTone): Float32Array {
-  const soft = 0.04 + 0.42 * (1 - tone.brightness); // how much the string's own filter blurs each trip
+  const soft = 0.02 + 0.33 * (1 - tone.brightness); // how much the string's own filter blurs each trip
   const period = rate / freq;
   const n = Math.max(2, Math.floor(period - soft - 0.1));
   const frac = period - soft - n;
@@ -38,7 +38,7 @@ export function pluckString(freq: number, rate: number, tone: PluckTone): Float3
     line[at] = y;
     at = at + 1 === n ? 0 : at + 1;
   }
-  const g = peak ? 0.7 / peak : 0, fade = Math.min(out.length, Math.round(rate * 0.01));
+  const g = peak ? 0.5 / peak : 0, fade = Math.min(out.length, Math.round(rate * 0.01));
   for (let i = 0; i < out.length; i++) out[i]! *= g * Math.min(1, (out.length - 1 - i) / fade);
   return out;
 }

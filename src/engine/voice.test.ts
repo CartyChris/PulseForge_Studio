@@ -75,7 +75,7 @@ describe("plucked string", () => {
     for (const tone of [{ brightness: 0.42, damping: 0.1, pick: 0.08 }, { brightness: 0.32, damping: 0.34, pick: 0.22 }]) {
       for (let midi = 36; midi <= 100; midi += 4) {
         const db = 20 * Math.log10(rms(pluckString(440 * 2 ** ((midi - 69) / 12), 44100, tone), 2205));
-        expect(db, `note ${midi}`).toBeGreaterThan(-24);
+        expect(db, `note ${midi}`).toBeGreaterThan(-27);
         expect(db, `note ${midi}`).toBeLessThan(-5);
       }
     }
@@ -83,7 +83,7 @@ describe("plucked string", () => {
   it("ends in silence and never blows up at the extremes", () => {
     for (const brightness of [0, 1]) for (const damping of [0, 1]) for (const pick of [0, 1]) for (const f of [27.5, 440, 8000]) {
       const x = pluckString(f, 44100, { brightness, damping, pick });
-      expect(x.every((v) => Number.isFinite(v) && Math.abs(v) <= 0.71)).toBe(true);
+      expect(x.every((v) => Number.isFinite(v) && Math.abs(v) <= 0.51)).toBe(true);
       expect(Math.abs(x[x.length - 1]!)).toBe(0);
     }
   });

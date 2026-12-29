@@ -51,15 +51,15 @@ export class Curve {
     else this.param.linearRampToValueAtTime(v, m.t);
   }
 
-  /** forget everything planned from t on and hold the value reached there */
-  cut(t: number): number {
+  /** drop everything planned from t on and hold the value reached there; `fresh` = nobody will ask about before t again */
+  cut(t: number, fresh = false): number {
     const v = this.at(t);
     const next = this.moves.find((m) => m.t >= t);
     const midRamp = next?.kind === "line"; // on its way (or just arriving): keep the way there
     let kept = this.moves.filter((m) => m.t < t);
     let last = kept.length - 1;
-    while (last > 0 && kept[last]!.kind === "near") last--;
-    if (last > 0) kept = kept.slice(last); // what is over no longer matters
+    while (fresh && last > 0 && kept[last]!.kind === "near") last--;
+    if (fresh && last > 0) kept = kept.slice(last);
     this.moves = kept;
     this.param.cancelScheduledValues(Math.max(0, t));
     this.add({ kind: midRamp && kept.length ? "line" : "set", t, v });
@@ -94,7 +94,7 @@ export class Env {
   constructor(readonly curve: Curve, private linear = false) {}
 
   strike(t: number, peak: number, s: Adsr): void {
-    const from = this.curve.cut(t);
+    const from = this.curve.cut(t, true);
     const attack = Math.max(0.001, s.attack * (1 - Math.min(1, from / Math.max(0.001, peak))));
     this.curve.line(peak, t + attack);
     if (this.linear) this.curve.line(peak * s.sustain, t + attack + Math.max(0.001, s.decay));
@@ -230,7 +230,6 @@ interface Body {
   filter: { nodes: BiquadFilterNode[]; env: Env; amount: GainNode; lfo: GainNode } | null;
   wobble: GainNode;
   bend: GainNode | null;
-  root: number;
   sources: Source[];
   lfos: Set<GainNode>;
   notes: Held[];
@@ -335,8 +334,8 @@ export class VoiceBank {
       return { layer, level, env, modEnv, modGain, modDepth, into };
     });
     const body: Body = {
-      pitchNode, tail, pan: null, layers, input, filter, wobble, bend: null, root: REF, sources: [], lfos: new Set(), notes: [], start: -1, offAt: -1, end: -1, all,
-      amp: new Env(new Curve(ampNode.gain), spec.linear), pitch: new Curve(pitchNode.offset),
+      pitchNode, tail, pan: null, layers, input, filter, wobble, bend: null, sources: [], lfos: new Set(), notes: [], start: -1, offAt: -1, end: -1, all,
+      amp: new Env(new Curve(ampNode.gain), spec.linear), pitch: new Curve(pitchNode.offset, 0, (c) => c - REF),
     };
     if (spec.sample) {
       body.bend = this.gain(Math.pow(2, this.bendSemis / 12), all);
@@ -544,7 +543,7 @@ export class VoiceBank {
       const root = hit.root * 100;
       b.pitch.toParam = (c) => Math.pow(2, (c - root) / 1200);
     }
-    b.pitch.cut(t);
+    b.pitch.cut(t, true);
     b.pitch.set(from ?? n.midi * 100, t);
     this.place(b, n.pan, t, (hit?.buffer.numberOfChannels ?? 1) > 1);
     if (!running) this.startSources(b, n.midi, t, hit);
