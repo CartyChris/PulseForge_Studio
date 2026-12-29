@@ -16,7 +16,9 @@ import { parseWavHeader, decodeWavSamples, peakLevel } from "../shared/wav";
 import { saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES } from "./storage/projects";
 import { applyPulseTune } from "./ui/PulseTune";
 import { EFFECT_DEFS } from "./engine/effects";
-import { INSTRUMENT_PRESETS } from "./engine/instruments";
+import { INSTRUMENT_PRESETS, createInstrument, SYNTH_ENGINES } from "./engine/instruments";
+import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS } from "./engine/sampler";
+import * as Tone from "tone";
 import { DRUM_KITS } from "./engine/kits";
 import * as notetools from "../shared/notetools";
 import * as patterntools from "../shared/patterntools";
@@ -37,6 +39,7 @@ import * as patterntools from "../shared/patterntools";
   notetools, patterntools,
   parseWavHeader, decodeWavSamples, peakLevel,
   saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES,
+  Tone, createInstrument, SYNTH_ENGINES, SamplerInstrument, DEFAULT_SAMPLER_PARAMS,
 };
 
 installViewportFix();

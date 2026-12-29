@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 import { useStudio } from "../state/store";
 import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
 import { engine } from "../engine/engine";
-import { midiToName } from "../../shared/time";
+import { DEFAULT_SAMPLER_PARAMS, SAMPLER_CONTROLS, type SamplerParams } from "../engine/sampler";
+import { SoundControls } from "./SoundControls";
+import { HoldKeys } from "./HoldKeys";
+import { SampleZones } from "./SampleZones";
 import { idb } from "../storage/db";
 
 interface UserPreset { name: string; engineId: string; params: Record<string, number> }
@@ -11,7 +14,6 @@ const USER_PRESETS_KEY = "userPresets";
 
 export function InstrumentEditor() {
   const { project, selection, select, update, toast } = useStudio();
-  const [octave, setOctave] = useState(4);
   const [userPresets, setUserPresets] = useState<UserPreset[]>([]);
   useEffect(() => { idb.get<UserPreset[]>("kv", USER_PRESETS_KEY).then((v) => setUserPresets(v ?? [])); }, []);
   const channel = project.channels.find((c) => c.id === selection.channelId) ?? project.channels[0];
@@ -33,6 +35,18 @@ export function InstrumentEditor() {
     }));
     engine.setInstrumentParam(channel.id, key, v);
   };
+
+  const setSampler = (patch: Partial<SamplerParams>) => {
+    update((p) => ({
+      ...p,
+      channels: p.channels.map((c) =>
+        c.id === channel.id && c.instrument.type === "sampler"
+          ? { ...c, instrument: { ...c.instrument, params: { ...c.instrument.params, ...patch } } }
+          : c,
+      ),
+    }));
+  };
+  const sampler: SamplerParams | null = inst.type === "sampler" ? { ...DEFAULT_SAMPLER_PARAMS, ...inst.params } : null;
 
   return (
     <div className="rack">
@@ -85,55 +99,20 @@ export function InstrumentEditor() {
         )}
       </div>
 
-      {inst.type === "synth" && (() => {
-        const eng = getEngine(inst.synthId);
-        return (
-          <div className="card" style={{ maxWidth: 640 }}>
-            <h3>{eng.name}</h3>
-            {eng.params.map((p) => {
-              const value = inst.params[p.key] ?? p.default;
-              return (
-                <div className="knob-row" key={p.key}>
-                  <label>{p.name}</label>
-                  <input type="range" min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value}
-                    onChange={(e) => setParam(p.key, Number(e.target.value))} />
-                  <span className="val">{Number(value).toFixed(2)}</span>
-                </div>
-              );
-            })}
-          </div>
-        );
-      })()}
-      {inst.type === "sampler" && <p className="dim">Sampler parameters are in the Inspector (right panel). Play it below.</p>}
+      {inst.type === "synth" && <SoundControls params={getEngine(inst.synthId).params} values={inst.params} onChange={setParam} />}
+      {sampler && (
+        <>
+          <SoundControls params={SAMPLER_CONTROLS} values={Object.fromEntries(SAMPLER_CONTROLS.map((d) => [d.key, Number(sampler[d.key as keyof SamplerParams])]))}
+            onChange={(key, v) => setSampler({ [key]: typeof DEFAULT_SAMPLER_PARAMS[key as keyof SamplerParams] === "boolean" ? v > 0.5 : v })} />
+          <SampleZones assets={project.assets} mainRoot={inst.type === "sampler" && inst.assetId ? sampler.rootNote : null} zones={sampler.zones} onChange={(zones) => setSampler({ zones })} />
+        </>
+      )}
       {(inst.type === "drum-sound" || inst.type === "drum-kit") && <p className="dim">Drum channel — audition below, program it in the Channel Rack.</p>}
 
       <div className="card" style={{ maxWidth: 640, marginTop: 12 }}>
         <h3>Keyboard</h3>
-        <p className="dim small" style={{ margin: "-4px 0 8px" }}>Octave {octave}. Z/X shifts it; A–K plays while this tab is open.</p>
-        <div className="row">
-          <button className="btn small" onClick={() => setOctave((o) => Math.max(0, o - 1))}>− oct</button>
-          <button className="btn small" onClick={() => setOctave((o) => Math.min(7, o + 1))}>+ oct</button>
-        </div>
-        <div className="row" style={{ gap: 2, marginTop: 8, alignItems: "flex-start", overflowX: "auto", paddingBottom: 4 }}>{/* the octave scrolls inside its card on a narrow screen instead of poking out */}
-          {Array.from({ length: 13 }, (_, i) => {
-            const pitch = (octave + 1) * 12 + i;
-            const black = [1, 3, 6, 8, 10].includes(i % 12);
-            return (
-              <button key={i}
-                style={{
-                  width: black ? 26 : 34, height: black ? 60 : 96,
-                  background: black ? "#0a0d14" : "#dde4f2", color: black ? "#dde4f2" : "#0a0d14",
-                  border: "1px solid var(--line)", borderRadius: "0 0 4px 4px", cursor: "pointer", fontSize: 9,
-                  marginLeft: black ? -14 : 0, marginRight: black ? -14 : 0, zIndex: black ? 2 : 1, position: "relative",
-                  display: "flex", alignItems: "flex-end", justifyContent: "center", padding: "0 0 6px", flexShrink: 0, // names sit below the black keys
-                }}
-                title={midiToName(pitch)}
-                onMouseDown={() => engine.auditionNote(channel.id, pitch, 0.5, 0.85)}>
-                {!black && midiToName(pitch)}
-              </button>
-            );
-          })}
-        </div>
+        <p className="dim small" style={{ margin: "-4px 0 8px" }}>Keys sound while you hold them; slide across to play a run. Turn on Typing keyboard in the top bar to play from your computer keys.</p>
+        <HoldKeys channelId={channel.id} />
       </div>
     </div>
   );
