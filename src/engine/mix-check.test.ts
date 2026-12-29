@@ -18,7 +18,7 @@ const song = (patch: (p: Project) => Partial<Project> = () => ({})): Project => 
   const base = { ...p, mixer: { channels: [{ ...p.mixer.channels[0]!, id: "bass-strip", name: "Bass", kind: "track" as const }, ...p.mixer.channels] } };
   return ProjectSchema.parse({ ...base, ...patch(base) });
 };
-const synth = (id: string, name: string, extra: object = {}) => ({ id, name, instrument: { type: "synth", synthId: "sub", params: {} }, ...extra });
+const synth = (id: string, name: string, extra: object = {}) => ({ id, name, instrument: { type: "synth", synthId: "sub", presetId: "sub", params: {} }, ...extra });
 const note = (pitch: number, startTick: number, lengthTicks: number) => ({ id: `n${pitch}${startTick}`, pitch, startTick, lengthTicks, velocity: 0.8 });
 const arranged = (channels: object[], notes: Record<string, object[]>) => song(() => ({
   channels, patterns: [{ id: "pat", name: "x", lengthSteps: 16, notes }], tracks: [{ id: "t", name: "t" }], clips: [{ id: "c", trackId: "t", kind: "pattern", patternId: "pat", startTick: 0, lengthTicks: 384 }],

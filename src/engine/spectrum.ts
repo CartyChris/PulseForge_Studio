@@ -6,7 +6,7 @@ const EDGE = 2 ** (1 / 12);
 export const BAND_HZ = Array.from({ length: BAND_COUNT }, (_, i) => 20 * 2 ** (i / 6));
 
 /** Power per FFT bin → dB per band. Bins count for the share of them inside the band, so narrow low bands work too. */
-export function bandLevels(power: ArrayLike<number>, binHz: number, out = new Float32Array(BAND_COUNT)): Float32Array {
+export function bandLevels(power: ArrayLike<number>, binHz: number, out: Float32Array = new Float32Array(BAND_COUNT)): Float32Array {
   for (let b = 0; b < BAND_COUNT; b++) {
     const lo = BAND_HZ[b]! / EDGE / binHz + 0.5, hi = (BAND_HZ[b]! * EDGE) / binHz + 0.5; // bin k covers k-0.5 … k+0.5
     let sum = 0;

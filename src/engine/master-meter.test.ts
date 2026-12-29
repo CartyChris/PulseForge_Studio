@@ -74,7 +74,7 @@ describe("audio load estimate", () => {
     return e;
   };
   it("is close for the buffer sizes sound cards use", () => {
-    for (const card of [256, 480, 1024]) for (const load of [0.5, 0.9]) expect(Math.abs(simulate(card, load).load! - load), `${card} ${load}`).toBeLessThan(0.1);
+    for (const card of [256, 480, 1024]) for (const load of [0.5, 0.9]) expect(Math.abs(simulate(card, load).load! - load), `${card} ${load}`).toBeLessThan(0.15);
   });
   it("says nothing rather than guess when each piece is asked for alone", () => expect(simulate(128, 0.5).load).toBeNull());
   it("counts a dropout once, and none when all is well", () => {

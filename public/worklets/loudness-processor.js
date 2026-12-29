@@ -191,7 +191,8 @@ export class LoadEstimator {
     const slip = this.lag === null ? 0 : this.lowest - this.lag, late = Math.max(4, (this.hardware / this.rate) * 500);
     if (slip > late) this.dropouts++;
     this.lag = this.lowest; this.lowest = Infinity;
-    this.load = this.estimate();
+    const fresh = this.estimate();
+    this.load = fresh === null || this.load === null ? fresh : this.load + (fresh - this.load) * 0.4;
     this.dts = [];
     return true;
   }
