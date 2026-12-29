@@ -44,22 +44,3 @@ export function spectrum(x: Float32Array, at: number, N = 16384): Float64Array {
   return Float64Array.from({ length: N / 2 }, (_, k) => (Math.hypot(re[k]!, im[k]!) * 2) / N / 0.35875);
 }
 export const hzOf = (midi: number): number => 440 * Math.pow(2, (midi - 69) / 12);
-
-/** Loudest 0.4 s, K-weighted (ITU BS.1770 at 48 kHz). */
-export function loudness(L: Float32Array, R: Float32Array): number {
-  const biquad = (x: ArrayLike<number>, b: number[], a: number[]) => {
-    const y = new Float64Array(x.length);
-    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-    for (let i = 0; i < x.length; i++) { const v = b[0]! * x[i]! + b[1]! * x1 + b[2]! * x2 - a[0]! * y1 - a[1]! * y2; x2 = x1; x1 = x[i]!; y2 = y1; y1 = v; y[i] = v; }
-    return y;
-  };
-  const chs = [L, R].map((c) => biquad(biquad(c, [1.53512485958697, -2.69169618940638, 1.19839281085285], [-1.69065929318241, 0.73248077421585]), [1, -2, 1], [-1.99004745483398, 0.99007225036621]));
-  const w = 0.4 * SR;
-  let best = 0;
-  for (let at = 0; at + w <= L.length; at += w / 8) {
-    let s = 0;
-    for (const c of chs) for (let i = at; i < at + w; i++) s += c[i]! ** 2;
-    best = Math.max(best, s / w);
-  }
-  return -0.691 + 10 * Math.log10(best || 1e-12);
-}

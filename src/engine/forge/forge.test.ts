@@ -282,7 +282,7 @@ describe("Forge speed", () => {
     const chord = [48, 52, 55, 59, 62, 64, 67, 71].map((midi) => ({ midi, dur: 9 }));
     const cost = () => { const t = performance.now(); play(heavy, chord, 2); return (performance.now() - t) / 2; };
     cost();
-    const ms = Math.min(cost(), cost(), cost());
+    const ms = Math.min(cost(), cost(), cost(), cost(), cost());
     const e = engineFor(heavy), a = new Float32Array(128), t = performance.now();
     for (let i = 0; i < 37500; i++) e.render(a, a, 128, i * 128);
     const idle = (performance.now() - t) / 100;

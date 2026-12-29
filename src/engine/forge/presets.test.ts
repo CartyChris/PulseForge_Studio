@@ -2,7 +2,10 @@
 import { describe, it, expect } from "vitest";
 import { FORGE_PRESETS, forgePresetNote } from "./presets";
 import { completeForgeParams, FORGE_PARAMS } from "./params";
-import { db, hzOf, loudness, play, rms, spectrum, SR } from "./testkit";
+import { loudness } from "./loudness";
+import { surprise } from "./surprise";
+import { levelledGain } from "./core";
+import { db, Forge, hzOf, play, rms, spectrum, SR } from "./testkit";
 
 describe("Forge presets", () => {
   it("at least 64, spread over what a producer reaches for, all with their own settings", () => {
@@ -61,6 +64,23 @@ describe("Forge presets", () => {
     }
     expect(bad).toEqual([]);
   }, 120_000);
+
+  it("Surprise me: always different, always playable, always as loud", () => {
+    let seed = 11;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const kinds = [...new Set(FORGE_PRESETS.map((p) => p.category))].filter((c) => c !== "FX"), seen = new Set<string>(), bad: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      const kind = kinds[i % kinds.length]!, { params, from } = surprise(kind, rnd), base = completeForgeParams(FORGE_PRESETS.find((p) => p.id === from)!.params), note = forgePresetNote(from);
+      expect(completeForgeParams(params)).toEqual(params);
+      for (const k of ["mode", "aOct", "aSemi", "aFine", "bOct", "bSemi", "bFine", "subOct", "glide"]) expect(params[k], `${from} ${k}`).toBe(base[k]!);
+      params.gain = levelledGain(Forge, params, note);
+      const { L, R } = play(params, [{ midi: note, dur: 1.2 }], 1.5), lufs = loudness(L, R);
+      if (Math.abs(lufs + 21) > 2) bad.push(`${from}: ${lufs.toFixed(1)} LUFS`);
+      seen.add(JSON.stringify(params));
+    }
+    expect(bad).toEqual([]);
+    expect(seen.size).toBe(60);
+  }, 90_000);
 
   it("the four macros do something on every sound", () => {
     const dull: string[] = [];

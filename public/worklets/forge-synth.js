@@ -583,21 +583,18 @@
       const gT = Math.tan((Math.PI * hz) / sr), g0 = F.g < 0 ? gT : F.g, dg = (gT - g0) / len;
       if (type === 1) { // four-pole ladder, feedback solved for this very sample, input stage saturates
         const kT = res * 4.15, k0 = F.g < 0 ? kT : F.k, dk = (kT - k0) / len;
-        for (let c = 0; c < 2; c++) {
-          const X = c ? R : L, s = c * 12;
-          let z1 = z[s], z2 = z[s + 1], z3 = z[s + 2], z4 = z[s + 3], g = g0, k = k0;
-          for (let i = 0; i < len; i++) {
-            g += dg; k += dk;
-            const h = 1 / (1 + g), G = g * h, S = h * (((z1 * G + z2) * G + z3) * G + z4), G2 = G * G;
-            const u = 1.5 * sat((X[i] * (1 + k * 0.45) - k * S) / (1 + k * G2 * G2) / 1.5);
-            let y = (u - z1) * G, y1 = y + z1; z1 = y1 + y;
-            y = (y1 - z2) * G; y1 = y + z2; z2 = y1 + y;
-            y = (y1 - z3) * G; y1 = y + z3; z3 = y1 + y;
-            y = (y1 - z4) * G; y1 = y + z4; z4 = y1 + y;
-            X[i] = y1;
-          }
-          z[s] = z1; z[s + 1] = z2; z[s + 2] = z3; z[s + 3] = z4;
+        let a1 = z[0], a2 = z[1], a3 = z[2], a4 = z[3], b1 = z[12], b2 = z[13], b3 = z[14], b4 = z[15], g = g0, k = k0;
+        for (let i = 0; i < len; i++) {
+          g += dg; k += dk;
+          const h = 1 / (1 + g), G = g * h, G2 = G * G, inv = 1 / ((1 + k * G2 * G2) * 1.5), lift = 1 + k * 0.45;
+          let u = 1.5 * sat((L[i] * lift - k * h * (((a1 * G + a2) * G + a3) * G + a4)) * inv), y = (u - a1) * G;
+          u = y + a1; a1 = u + y; y = (u - a2) * G; u = y + a2; a2 = u + y; y = (u - a3) * G; u = y + a3; a3 = u + y; y = (u - a4) * G; u = y + a4; a4 = u + y;
+          L[i] = u;
+          u = 1.5 * sat((R[i] * lift - k * h * (((b1 * G + b2) * G + b3) * G + b4)) * inv); y = (u - b1) * G;
+          u = y + b1; b1 = u + y; y = (u - b2) * G; u = y + b2; b2 = u + y; y = (u - b3) * G; u = y + b3; b3 = u + y; y = (u - b4) * G; u = y + b4; b4 = u + y;
+          R[i] = u;
         }
+        z[0] = a1; z[1] = a2; z[2] = a3; z[3] = a4; z[12] = b1; z[13] = b2; z[14] = b3; z[15] = b4;
         F.k = kT;
       } else { // state-variable: 2 low, 3 high, 4 band, 5 notch
         const kT = 1.42 - Math.sqrt(res) * 1.38, k0 = F.g < 0 ? kT : F.k, dk = (kT - k0) / len;

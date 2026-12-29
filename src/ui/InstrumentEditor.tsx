@@ -5,6 +5,8 @@ import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
 import { engine } from "../engine/engine";
 import { midiToName } from "../../shared/time";
 import { idb } from "../storage/db";
+import { FORGE_ID } from "../engine/forge";
+import { ForgePanel, openInForge } from "./forge/ForgePanel";
 
 interface UserPreset { name: string; engineId: string; params: Record<string, number> }
 const USER_PRESETS_KEY = "userPresets";
@@ -65,6 +67,7 @@ export function InstrumentEditor() {
               setUserPresets(next);
               toast(`Preset "${name}" saved`, "success");
             }}>Save Preset</button>
+            {inst.synthId !== FORGE_ID && <button className="btn small" title="Swap this channel to Forge, the studio's wavetable synth, starting from a sound of the same kind" onClick={() => { openInForge(channel, INSTRUMENT_PRESETS.find((p) => p.id === inst.presetId)?.category); toast("This channel now plays Forge. Undo brings the old sound back", "success"); }}>Open in Forge</button>}
             {userPresets.some((u) => u.engineId === inst.synthId) && (
               <select className="sel" value="" aria-label="User presets" onChange={(e) => {
                 const u = userPresets.find((x) => x.name === e.target.value);
@@ -73,7 +76,7 @@ export function InstrumentEditor() {
                   ...p,
                   channels: p.channels.map((c) =>
                     c.id === channel.id && c.instrument.type === "synth"
-                      ? { ...c, instrument: { ...c.instrument, params: { ...u.params } } } : c),
+                      ? { ...c, instrument: { ...c.instrument, params: { ...Object.fromEntries(getEngine(u.engineId).params.map((d) => [d.key, d.default])), ...u.params } } } : c),
                 }));
                 toast(`Loaded "${u.name}"`);
               }}>
@@ -85,7 +88,8 @@ export function InstrumentEditor() {
         )}
       </div>
 
-      {inst.type === "synth" && (() => {
+      {inst.type === "synth" && inst.synthId === FORGE_ID && <ForgePanel key={channel.id} channel={channel} params={inst.params} presetId={inst.presetId} />}
+      {inst.type === "synth" && inst.synthId !== FORGE_ID && (() => {
         const eng = getEngine(inst.synthId);
         return (
           <div className="card" style={{ maxWidth: 640 }}>

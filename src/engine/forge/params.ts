@@ -40,7 +40,7 @@ const lfo = (k: string, n: string, rate: number): ParamDesc[] => [
 ];
 
 export const FORGE_PARAMS: ParamDesc[] = [
-  p("mac1", "Macro 1", 0, 1, 0), p("mac2", "Macro 2", 0, 1, 0), p("mac3", "Macro 3", 0, 1, 0), p("mac4", "Macro 4", 0, 1, 0),
+  p("mac1", "Tone (macro 1)", 0, 1, 0), p("mac2", "Shape (macro 2)", 0, 1, 0), p("mac3", "Space (macro 3)", 0, 1, 0), p("mac4", "Dirt (macro 4)", 0, 1, 0),
   p("gain", "Volume (dB)", -24, 18, 0),
   ...osc("a", "A", 1, 0), ...osc("b", "B", 0, 0),
   p("subLevel", "Sub level", 0, 1, 0), p("subOct", "Sub octave", -2, 0, -1, 1), p("subShape", "Sub shape", 0, 2, 0, 1), p("subRoute", "Sub goes to", 0, 2, 2, 1),
