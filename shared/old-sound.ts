@@ -8,7 +8,7 @@ import type { Project } from "./project";
 export const SOUND_VERSION = 2;
 
 /** What the rebuilt plucked strings gained in level, dB: old songs turn them back down by this. */
-export const PLUCK_GAIN: Record<string, number> = {};
+export const PLUCK_GAIN: Record<string, number> = { "nylon-guitar": 6.5, "harp-plucked": 12, "electric-guitar-clean": 3 };
 
 export function keepOldSound(p: Project): Project {
   return {

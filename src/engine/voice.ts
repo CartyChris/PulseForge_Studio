@@ -149,7 +149,7 @@ function periodicWave(ctx: Tone.BaseContext, wave: WaveName | number[], phase: n
         : wave === "sine" ? 1
           : wave === "sawtooth" ? ((k % 2 ? 2 : -2) / (k * Math.PI))
             : k % 2 === 0 ? 0 : wave === "square" ? 4 / (k * Math.PI) : (8 * (k % 4 === 1 ? 1 : -1)) / (Math.PI * k) ** 2;
-      real[k] = b * Math.sin(k * phase);
+      real[k] = -b * Math.sin(k * phase); // later in its cycle, as Tone counts it: the other way round a detuned stack starts by cancelling itself
       imag[k] = b * Math.cos(k * phase);
     }
     if (mine.size > 60) mine.clear();
