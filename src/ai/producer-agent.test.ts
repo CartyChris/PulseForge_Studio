@@ -154,8 +154,8 @@ describe("runProducer (end-to-end harness)", () => {
 describe("autoMixCommands", () => {
   it("does nothing on silence and targets genre loudness", () => {
     expect(autoMixCommands(createEmptyProject(), mixMetrics([new Float32Array(10)], 8000), -9).commands).toHaveLength(0);
-    expect(loudnessTarget({ genre: "house" })).toBe(-8.5);
-    expect(loudnessTarget({ genre: "lofi" })).toBe(-12);
+    expect(loudnessTarget({ genre: "house" })).toBe(-7.5);
+    expect(loudnessTarget({ genre: "lofi" })).toBe(-11);
   });
   it("uses the master fader first while the peaks have room, makeup only for the rest", () => {
     const p = applyCommands(createEmptyProject(), [{ type: "addEffect", mixerChannelId: MASTER_ID, effectType: "compressor", params: {} }]);

@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio, flushAutosave } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
-import { exportMixWav, exportLoopWav, exportStems, exportMidi, exportPortable, cancelExport, type ExportSummary } from "../audio/export";
+import { exportMidi, exportPortable } from "../audio/export";
 import { getHost } from "../host/adapter";
 import { newId } from "../../shared/project";
 import { engine } from "../engine/engine";
-import type { BitDepth } from "../../shared/wav";
+import { ExportDialog } from "./ExportDialog";
 import { Portal, placeMenu } from "./shell/Portal";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
@@ -212,102 +212,6 @@ function NameDialog({ title, initial, onSubmit, onClose }: { title: string; init
         <div className="row end">
           <button className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" onClick={() => onSubmit(name)}>OK</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function ExportDialog({ onClose }: { onClose: () => void }) {
-  const { project, toast } = useStudio();
-  const [mode, setMode] = useState<"mix" | "region" | "loop" | "stems">("mix");
-  const [sampleRate, setSampleRate] = useState(44100);
-  const [bitDepth, setBitDepth] = useState<BitDepth>(16);
-  const [normalize, setNormalize] = useState(false);
-  const [tailSec, setTailSec] = useState(2);
-  const [busy, setBusy] = useState(false);
-  const [summaries, setSummaries] = useState<ExportSummary[]>([]);
-
-  const cancelled = useRef(false);
-
-  const run = async () => {
-    setBusy(true);
-    cancelled.current = false;
-    setSummaries([]);
-    try {
-      const settings = {
-        sampleRate, bitDepth, normalize, tailSec,
-        ...(mode === "region" && project.loop.endTick > project.loop.startTick
-          ? { fromTick: project.loop.startTick, toTick: project.loop.endTick }
-          : {}),
-      };
-      if (mode === "stems") {
-        const res = await exportStems(project, settings);
-        setSummaries(res);
-        if (res.length) toast(`Exported ${res.length} stem${res.length === 1 ? "" : "s"}`, "success");
-        else if (!cancelled.current) toast("No stems to export: nothing in this song makes a sound yet", "error");
-      } else {
-        if (mode !== "mix" && !(project.loop.endTick > project.loop.startTick)) {
-          toast("Set a loop region first (region export uses the loop range)", "error");
-          setBusy(false);
-          return;
-        }
-        const res = await (mode === "loop" ? exportLoopWav : exportMixWav)(project, settings);
-        if (res) {
-          setSummaries([res]);
-          toast(res.clipped ? "Exported — WARNING: output clipped, consider normalize or lower master" : "WAV exported", res.clipped ? "error" : "success");
-        }
-      }
-    } catch (e) {
-      toast(`Export failed: ${e}`, "error");
-    }
-    setBusy(false);
-  };
-
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="modal">
-        <h2>Export Audio</h2>
-        <div className="field"><label>What</label>
-          <select value={mode} onChange={(e) => setMode(e.target.value as any)}>
-            <option value="mix">Full song (WAV)</option>
-            <option value="region">Loop region (WAV)</option>
-            <option value="loop">Loop region, seamless: exact length, ready to loop anywhere</option>
-            <option value="stems">Stems: one WAV per part, with its own effects</option>
-          </select></div>
-        <div className="row">
-          <div className="field" style={{ flex: 1 }}><label>Sample rate</label>
-            <select value={sampleRate} onChange={(e) => setSampleRate(Number(e.target.value))}>
-              {[44100, 48000, 88200, 96000].map((r) => <option key={r} value={r}>{r} Hz</option>)}
-            </select></div>
-          <div className="field" style={{ flex: 1 }}><label>Bit depth</label>
-            <select value={bitDepth} onChange={(e) => setBitDepth(Number(e.target.value) as BitDepth)}>
-              <option value={16}>16-bit PCM</option>
-              <option value={24}>24-bit PCM</option>
-              <option value={32}>32-bit float</option>
-            </select></div>
-        </div>
-        <div className="row">
-          <div className="field" style={{ flex: 1 }}><label>Reverb/delay tail</label>
-            <select value={tailSec} onChange={(e) => setTailSec(Number(e.target.value))}>
-              {[0, 1, 2, 4, 8].map((t) => <option key={t} value={t}>{t}s</option>)}
-            </select></div>
-          <label className="row" style={{ flex: 1, marginTop: 12 }}>
-            <input type="checkbox" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} /> Normalize to -0.2 dBFS
-          </label>
-        </div>
-        {busy && <p className="dim">Rendering offline… this uses the exact same engine as playback.</p>}
-        {summaries.map((s, i) => (
-          <div key={i} className="take-row">
-            <span style={{ flex: 1 }}>{s.file}</span>
-            <span className="dim small">{s.durationSec.toFixed(1)}s · peak {s.peakDb === -Infinity ? "-∞" : s.peakDb} dB</span>
-            {s.clipped && <span style={{ color: "var(--red)" }}>CLIPPED</span>}
-          </div>
-        ))}
-        <div className="row end">
-          {busy && <button className="btn danger" onClick={() => { cancelled.current = true; cancelExport(); }}>Cancel render</button>}
-          <button className="btn" onClick={onClose} disabled={busy}>Close</button>
-          <button className="btn primary" onClick={run} disabled={busy}>{busy ? "Rendering…" : "Export"}</button>
         </div>
       </div>
     </div>

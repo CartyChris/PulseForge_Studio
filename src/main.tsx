@@ -14,6 +14,7 @@ import { validateComposition } from "../shared/composition";
 import { validateEditPlan } from "../shared/commands";
 import { parseWavHeader, decodeWavSamples, peakLevel } from "../shared/wav";
 import { saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES } from "./storage/projects";
+import { encodeInWorker } from "./workers/encode-client";
 import { applyPulseTune } from "./ui/PulseTune";
 import { EFFECT_DEFS } from "./engine/effects";
 import { INSTRUMENT_PRESETS, createInstrument, SYNTH_ENGINES } from "./engine/instruments";
@@ -36,7 +37,7 @@ import * as patterntools from "../shared/patterntools";
   useStudio, usePlayhead, engine,
   insertComposition, projectSummary, applyCommands,
   importAudioData, assetFromChannelData, sliceAsset, ensureProjectAssetsLoaded,
-  renderProjectToWav, renderProject,
+  renderProjectToWav, renderProject, encodeInWorker,
   validateComposition, validateEditPlan,
   applyPulseTune,
   EFFECT_DEFS, INSTRUMENT_PRESETS, DRUM_KITS,

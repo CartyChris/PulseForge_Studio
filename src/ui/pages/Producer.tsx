@@ -11,7 +11,7 @@ import { BrainButton } from "../BrainPicker";
 import { Icon, type IconName } from "../shell/Icons";
 import { ShowAt, Coach, useLevel } from "../shell/Level";
 import { GENRE_COLORS, IDEAS } from "./Home";
-import { ExportDialog } from "../ProjectMenu";
+import { ExportDialog } from "../ExportDialog";
 import { useGenerate, previewAsset, placeOnSong, stopPreview } from "../../audio/sampling";
 import type { AudioOutput } from "../../ai/generate-audio";
 

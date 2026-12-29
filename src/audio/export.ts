@@ -1,112 +1,152 @@
 /**
- * Export pipeline: full-mix / region / stem WAV via the offline renderer,
- * MIDI export, portable project archives. Files leave through the host adapter.
+ * Export pipeline: song, region, seamless loop or stems through the offline renderer, then loudness and
+ * encoding in a worker (encode.ts); MIDI export; portable project archives. Files leave through the host adapter.
  */
 import type { Project } from "../../shared/project";
 import { ticksToSeconds } from "../../shared/time";
-import { renderProject, renderProjectToWav, cancelRender, type RenderOptions } from "../engine/render";
+import type { AudioTags, CoverArt } from "../../shared/audio-tags";
+import type { Dither } from "../../shared/dither";
+import type { Loudness } from "../../shared/loudness";
+import { foldTail, peakLevel, type BitDepth } from "../../shared/wav";
+import { renderProject, cancelRender, type RenderResult } from "../engine/render";
+import { songEndTick } from "../engine/events";
 import { engine } from "../engine/engine";
 import { ensureProjectAssetsLoaded } from "./assets";
-import { getHost } from "../host/adapter";
+import { getHost, type ExportedFile } from "../host/adapter";
+import { encodeInWorker, zipInWorker } from "../workers/encode-client";
+import type { AudioFormat, EncodeJob, LoudnessGoal } from "./encode";
+import { fileName } from "./file-name";
 import { writeMidi } from "../midi";
 import { planStems } from "./stems";
 import { songToMidi } from "./song-midi";
 import { withoutReference } from "../engine/reference-data";
 import { exportPortableProject } from "../storage/projects";
-import type { BitDepth } from "../../shared/wav";
-import { encodeWav, foldTail, peakLevel } from "../../shared/wav";
+
+export type ExportWhat = "song" | "region" | "loop" | "stems";
 
 export interface ExportSettings {
+  what: ExportWhat;
+  formats: AudioFormat[];
   sampleRate: number;
   bitDepth: BitDepth;
-  normalize: boolean;
+  mp3Kbps: number;
+  dither: Dither;
+  /** ignored for stems: they keep their levels, so together they are still your mix */
+  loudness: LoudnessGoal;
   tailSec: number;
-  fromTick?: number;
-  toTick?: number;
+  /** see file-name.ts */
+  namePattern: string;
+  title: string;
+  artist: string;
+  cover?: CoverArt;
+  zipStems: boolean;
 }
 
 export interface ExportSummary {
   file: string;
+  bytes: number;
   durationSec: number;
-  peakDb: number;
+  before: Loudness;
+  after: Loudness;
+  limitedDb: number;
   clipped: boolean;
 }
+/** `done` runs 0 to 1 within a stage; null while a stage can't say how far it is. */
+export interface ExportHooks { onProgress?: (stage: string, done: number | null) => void; signal?: AbortSignal }
 
 const resolveBuffer = (id: string) => engine.getAssetBuffer(id);
+const aborted = () => new DOMException("Cancelled", "AbortError");
 
-export async function exportMixWav(project: Project, settings: ExportSettings, fileName?: string): Promise<ExportSummary | null> {
-  await ensureProjectAssetsLoaded(project);
-  const out = await renderProjectToWav(project, resolveBuffer, toRenderOptions(settings), "export");
-  if (!out) return null;
-  const name = fileName ?? `${project.name}.wav`;
-  await getHost().exportFiles([{ name, mime: "audio/wav", data: out.wav }]);
-  return summary(name, out.result.durationSec, out.result.peak, out.result.clipped);
+/** What will be rendered, in ticks. */
+export function exportRange(project: Project, what: ExportWhat): { from: number; to: number } {
+  return what === "region" || what === "loop" ? { from: project.loop.startTick, to: project.loop.endTick } : { from: 0, to: songEndTick(project) };
 }
 
-export function cancelExport(): void {
-  cancelRender("export");
+/** The renderer only notices a cancel once it is finished; the person shouldn't have to wait for that. */
+function render(project: Project, opts: Parameters<typeof renderProject>[2], signal?: AbortSignal): Promise<RenderResult> {
+  return new Promise((resolve, reject) => {
+    const stop = () => { cancelRender("export"); reject(aborted()); };
+    if (signal?.aborted) return reject(aborted());
+    signal?.addEventListener("abort", stop, { once: true });
+    renderProject(project, resolveBuffer, opts, "export")
+      .then((r) => (r ? resolve(r) : reject(aborted())), reject)
+      .finally(() => signal?.removeEventListener("abort", stop));
+  });
 }
 
-/** One WAV per part of the mix (see stems.ts). Parts that never make a sound get no file. */
-export async function exportStems(project: Project, settings: ExportSettings): Promise<ExportSummary[]> {
+/** Render, set the loudness, encode every chosen format and hand the files over. Rejects with an AbortError when cancelled: then nothing was written. */
+export async function exportAudio(project: Project, s: ExportSettings, hooks: ExportHooks = {}): Promise<ExportSummary[]> {
+  const { signal } = hooks, say = (stage: string, done: number | null = null) => hooks.onProgress?.(stage, done);
+  const { from, to } = exportRange(project, s.what);
+  if (!(to > from)) throw new Error(s.what === "song" || s.what === "stems" ? "Nothing to export yet: put something in the song first" : "Set a loop region on the song's ruler first");
+  say("Loading sounds");
   await ensureProjectAssetsLoaded(project);
-  const results: ExportSummary[] = [];
-  const files: Array<{ name: string; mime: string; data: ArrayBuffer }> = [];
-  for (const stem of planStems(project)) {
-    const out = await renderProjectToWav(stem.project, resolveBuffer, { ...toRenderOptions(settings), onlySources: stem.sources }, "export");
-    if (!out) return []; // cancelled: nothing was written
-    if (out.result.peak < 1e-4) continue;
-    files.push({ name: `${project.name} - ${stem.name}.wav`, mime: "audio/wav", data: out.wav });
-    results.push(summary(`${stem.name}.wav`, out.result.durationSec, out.result.peak, out.result.clipped));
+  const key = `${project.key} ${project.scale}`, seconds = ticksToSeconds(to - from, project.bpm), region = s.what !== "song" && s.what !== "stems";
+  const tags: AudioTags = { title: s.title || project.name, artist: s.artist, bpm: project.bpm, key, cover: s.cover };
+  const range = { sampleRate: s.sampleRate, tailSec: s.tailSec, ...(region ? { fromTick: from, toTick: to } : {}) };
+  const beats = ((to - from) / 96) * (project.timeSignature.den / 4);
+  const markers = [...project.markers.map((m) => ({ name: m.name, tick: m.tick })), ...project.sections.map((m) => ({ name: m.name, tick: m.startTick }))]
+    .filter((m) => m.tick >= from && m.tick < to).sort((a, b) => a.tick - b.tick)
+    .map((m) => ({ name: m.name, sample: Math.round(ticksToSeconds(m.tick - from, project.bpm) * s.sampleRate) }));
+
+  const files: ExportedFile[] = [], out: ExportSummary[] = [];
+  const encode = async (data: Float32Array[], part: string | undefined, where: string, more: Partial<EncodeJob> = {}) => {
+    const job: EncodeJob = {
+      kind: "encode", data, sampleRate: s.sampleRate, formats: s.formats, bitDepth: s.bitDepth, mp3Kbps: s.mp3Kbps,
+      dither: s.dither === "shaped" && s.sampleRate > 48000 ? "tpdf" : s.dither, // the shaping curve is made for 44.1 and 48 kHz
+      loudness: s.loudness, tags: { ...tags, title: part ? `${tags.title} - ${part}` : tags.title }, markers, ...more,
+    };
+    const res = await encodeInWorker(job, { signal, onProgress: (stage, done) => say(where + stage, done) });
+    const name = fileName(s.namePattern, project, part);
+    for (const f of res.files) {
+      files.push({ name: `${name}.${f.format}`, mime: f.mime, data: f.data });
+      out.push({ file: `${name}.${f.format}`, bytes: f.data.byteLength, durationSec: data[0]!.length / s.sampleRate, before: res.before, after: res.after, limitedDb: res.limitedDb, clipped: res.clipped });
+    }
+  };
+
+  if (s.what === "stems") {
+    const stems = planStems(project);
+    for (const [i, stem] of stems.entries()) {
+      const where = `${stem.name} (${i + 1} of ${stems.length}): `;
+      say(`${where}rendering`, i / stems.length);
+      const res = await render(stem.project, { ...range, onlySources: stem.sources }, signal);
+      if (peakLevel(res.channelData) < 1e-4) continue; // parts that never make a sound get no file
+      await encode(res.channelData, stem.name, where, { loudness: { kind: "off" } });
+    }
+    if (!out.length) throw new Error("No stems to export: nothing in this song makes a sound yet");
+    if (s.zipStems) {
+      say("Zipping");
+      const data = await zipInWorker({ kind: "zip", files: files.map((f) => ({ name: f.name, data: f.data as ArrayBuffer })) }, { signal });
+      files.splice(0, files.length, { name: `${fileName(s.namePattern, project, "stems")}.zip`, mime: "application/zip", data });
+    }
+  } else {
+    say("Playing it through");
+    if (s.what === "loop") {
+      const res = await render(project, { ...range, tailSec: Math.max(2, s.tailSec) }, signal);
+      const loop = foldTail(res.channelData, Math.round(seconds * res.sampleRate), 0);
+      await encode(loop, "loop", "", { seamless: true, loop: { beats, timeSignature: project.timeSignature } });
+    } else {
+      const res = await render(project, range, signal);
+      await encode(res.channelData, s.what === "region" ? "part" : undefined, "", s.what === "region" && !s.tailSec ? { loop: { beats, timeSignature: project.timeSignature } } : {});
+    }
   }
-  if (files.length) await getHost().exportFiles(files);
-  return results;
-}
-
-/** The loop region as a file exactly that long, with the reverb and release tails folded back onto
- *  the start: it repeats without a gap or a click in any other app. */
-export async function exportLoopWav(project: Project, settings: ExportSettings): Promise<ExportSummary | null> {
-  await ensureProjectAssetsLoaded(project);
-  const { startTick, endTick } = project.loop;
-  const res = await renderProject(project, resolveBuffer, { ...toRenderOptions(settings), normalize: false, fromTick: startTick, toTick: endTick }, "export");
-  if (!res) return null;
-  const seconds = ticksToSeconds(endTick - startTick, project.bpm);
-  const loop = foldTail(res.channelData, Math.round(seconds * res.sampleRate));
-  let peak = peakLevel(loop);
-  if (settings.normalize && peak > 0) {
-    for (const ch of loop) for (let i = 0; i < ch.length; i++) ch[i]! *= 0.98 / peak;
-    peak = 0.98;
-  }
-  const name = `${project.name} loop ${project.bpm}bpm.wav`;
-  await getHost().exportFiles([{ name, mime: "audio/wav", data: encodeWav(loop, res.sampleRate, settings.bitDepth) }]);
-  return summary(name, seconds, peak, false);
+  if (signal?.aborted) throw aborted();
+  say("Saving", 1);
+  await getHost().exportFiles(files);
+  return out;
 }
 
 /** Every part as its own track, drums included: the song, or the given pattern when nothing is arranged yet. */
-export async function exportMidi(project: Project, patternId?: string | null): Promise<void> {
+export async function exportMidi(project: Project, patternId?: string | null, name = project.name): Promise<string> {
   const tracks = songToMidi(project, patternId);
   if (!tracks.length) throw new Error("Nothing to export yet: add some steps or notes first");
-  await getHost().exportFiles([{ name: `${project.name}.mid`, mime: "audio/midi", data: writeMidi(tracks, project.bpm, project.timeSignature) }]);
+  await getHost().exportFiles([{ name: `${name}.mid`, mime: "audio/midi", data: writeMidi(tracks, project.bpm, project.timeSignature) }]);
+  return `${name}.mid`;
 }
 
 export async function exportPortable(project: Project): Promise<void> {
   const blob = await exportPortableProject(withoutReference(project));
   await getHost().exportFiles([{ name: `${project.name}.pfproj`, mime: "application/zip", data: blob }]);
-}
-
-function toRenderOptions(s: ExportSettings): RenderOptions {
-  return {
-    sampleRate: s.sampleRate,
-    bitDepth: s.bitDepth,
-    normalize: s.normalize,
-    tailSec: s.tailSec,
-    fromTick: s.fromTick,
-    toTick: s.toTick,
-  };
-}
-
-function summary(file: string, durationSec: number, peak: number, clipped: boolean): ExportSummary {
-  return { file, durationSec, peakDb: peak > 0 ? Math.round(20 * Math.log10(peak) * 10) / 10 : -Infinity, clipped };
 }
 
 /** Render a project region to an asset-ready buffer (resampling workflow). */

@@ -73,10 +73,11 @@ const STAGE_LABELS: Record<StageId, string> = {
   plan: "Planning the beat", compose: "Writing the music", arrange: "Arranging the song", mix: "Mixing & mastering", review: "Producer review",
 };
 
-/** Loudness targets by form (≈ LUFS). */
+/** Loudness targets by form (LUFS). One higher than they were with the old estimate, which read bass-heavy
+ *  beats about 1 dB too quiet: the mixes come out at the same level as before. */
 export function loudnessTarget(spec: Pick<ProductionSpec, "genre">): number {
   const form = GENRES[spec.genre].form;
-  return form === "edm" ? -8.5 : form === "chill" ? -12 : spec.genre === "rnb" ? -11 : -9.5;
+  return form === "edm" ? -7.5 : form === "chill" ? -11 : spec.genre === "rnb" ? -10 : -8.5;
 }
 
 /**
