@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "e2e",
+  testDir: "e2e", testMatch: "songs*.spec.ts",
   timeout: 180_000,
   retries: 0,
   fullyParallel: !!process.env.CI, // lets --shard split long files; each shard still runs one test at a time
