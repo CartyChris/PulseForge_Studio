@@ -1,0 +1,22 @@
+import { useState } from "react";
+import { parseNumber } from "./text";
+
+/** A number you can click and type over. Enter keeps it, Esc puts the old one back, arrows nudge. */
+export function NumField({ value, min, max, step = 0.1, show, label, onChange, className = "" }: {
+  value: number; min: number; max: number; step?: number; show(v: number): string; label: string; onChange(v: number): void; className?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const put = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v * 1000) / 1000)));
+  const keep = () => { const v = draft === null ? null : parseNumber(draft); if (v !== null) put(v); setDraft(null); };
+  return (
+    <input className={`num-field ${className}`} type="text" inputMode="text" aria-label={label} title={`${label}: click to type a value`} value={draft ?? show(value)}
+      onClick={(e) => e.stopPropagation()} onFocus={(e) => { setDraft(show(value)); const el = e.currentTarget; requestAnimationFrame(() => el.select()); }}
+      onChange={(e) => setDraft(e.target.value)} onBlur={keep}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") { keep(); e.currentTarget.blur(); }
+        else if (e.key === "Escape") { setDraft(null); const el = e.currentTarget; requestAnimationFrame(() => el.blur()); }
+        else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); put(value + (e.key === "ArrowUp" ? step : -step)); setDraft(null); }
+      }} />
+  );
+}

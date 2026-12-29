@@ -2,12 +2,15 @@
  * sends, sidechain, buses, routing display, chain presets. */
 import { useEffect, useState } from "react";
 import { useStudio } from "../state/store";
-import type { MixerChannel, EffectInstance } from "../../shared/project";
-import { MASTER_ID, newId } from "../../shared/project";
-import { EFFECT_DEFS, EFFECT_CHAIN_PRESETS } from "../engine/effects";
-import type { AutomationTarget, EffectType } from "../../shared/project";
+import type { MixerChannel } from "../../shared/project";
+import { MASTER_ID } from "../../shared/project";
 import { addReturn, isReturn, setSend } from "../../shared/returns";
-import { automateControl } from "../state/automation-targets";
+import { automate } from "./fx/edit";
+import { EffectEditor } from "./fx/EffectEditor";
+import { Fader } from "./fx/Fader";
+import { FxList } from "./fx/FxList";
+import { MixerAB } from "./fx/MixerAB";
+import { NumField } from "./fx/NumField";
 import { engine } from "../engine/engine";
 import { atLeast, useLevel } from "./shell/Level";
 import { useRef } from "react";
@@ -82,13 +85,14 @@ export function Mixer() {
 
   return (
     <>
-      {canDuck && (
-        <div className="mixer-tools"><button className={`btn small ${ducked ? "primary" : ""}`} aria-pressed={ducked}
+      <div className="mixer-tools" style={{ overflowX: "auto" }}>
+        <MixerAB />
+        {canDuck && <button className={`btn small ${ducked ? "primary" : ""}`} aria-pressed={ducked}
           title={ducked ? `${bassCh!.name} ducks under ${kickCh!.name}. Click to turn off.` : `Make ${bassCh!.name} duck under ${kickCh!.name} (pumping sidechain, keeps the low end clean)`}
           onClick={() => dispatch({ type: "setSidechain", mixerChannelId: bassCh!.id, fromMixerChannelId: ducked ? null : kickCh!.id })}>
           {ducked ? "✓ Bass ducks under the kick" : "Duck the bass under the kick"}
-        </button></div>
-      )}
+        </button>}
+      </div>
       <div className="mixer">
       {channels.map((c) => {
         const fed = feeding(c.id);
@@ -105,71 +109,13 @@ export function Mixer() {
             {c.kind === "master" && <Spectrum />}
             {fed && <span className="faint" style={{ fontSize: 8, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Fed by: ${fed}`}>← {fed}</span>}
 
-            <div className="fx-list">
-              {c.effects.map((fx) => (
-                <div key={fx.id} className={`fx-chip ${fx.enabled ? "" : "bypassed"}`}
-                  title={`${EFFECT_DEFS[fx.type].name}${fx.presetName ? ` (${fx.presetName})` : ""} — click to edit, right-click or press and hold to bypass`}
-                  onClick={(e) => { e.stopPropagation(); setFxEditor({ channelId: c.id, effectId: fx.id }); }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    update((p) => ({
-                      ...p,
-                      mixer: { channels: p.mixer.channels.map((ch) => (ch.id === c.id ? { ...ch, effects: ch.effects.map((f) => (f.id === fx.id ? { ...f, enabled: !f.enabled } : f)) } : ch)) },
-                    }));
-                  }}>
-                  <span>{EFFECT_DEFS[fx.type].name.split(" ")[0]}</span>
-                  <span className="row" style={{ gap: 1 }}>
-                    <button className="mini-btn" style={{ padding: "0 2px" }} title="Move up" onClick={(e) => {
-                      e.stopPropagation();
-                      const i = c.effects.findIndex((f) => f.id === fx.id);
-                      if (i > 0) {
-                        const effects = [...c.effects];
-                        [effects[i - 1], effects[i]] = [effects[i]!, effects[i - 1]!];
-                        patchChannel(c.id, { effects });
-                      }
-                    }}>↑</button>
-                    <button className="mini-btn" style={{ padding: "0 2px" }} title="Remove" onClick={(e) => {
-                      e.stopPropagation();
-                      dispatch({ type: "removeEffect", mixerChannelId: c.id, effectId: fx.id });
-                    }}>✕</button>
-                  </span>
-                </div>
-              ))}
-              <select className="sel" style={{ fontSize: 9, padding: 2, maxWidth: "100%" }} value=""
-                title="Add effect or chain preset"
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (!v) return;
-                  if (v.startsWith("preset:")) {
-                    const preset = EFFECT_CHAIN_PRESETS.find((p) => p.name === v.slice(7))!;
-                    const effects: EffectInstance[] = preset.effects.map((fx) => ({ id: newId("fx"), type: fx.type, enabled: true, params: fx.params, presetName: preset.name }));
-                    patchChannel(c.id, { effects: [...c.effects, ...effects] });
-                    toast(`Added "${preset.name}" chain`, "success");
-                  } else {
-                    dispatch({ type: "addEffect", mixerChannelId: c.id, effectType: v as EffectType, params: {} });
-                  }
-                  e.target.value = "";
-                }}>
-                <option value="">+ effect…</option>
-                <optgroup label="Effects">
-                  {Object.values(EFFECT_DEFS).map((d) => <option key={d.type} value={d.type}>{d.name}</option>)}
-                </optgroup>
-                <optgroup label="Chain presets">
-                  {EFFECT_CHAIN_PRESETS.map((p) => <option key={p.name} value={`preset:${p.name}`}>{p.name}</option>)}
-                </optgroup>
-              </select>
-            </div>
+            <FxList channel={c} onOpen={(effectId) => setFxEditor({ channelId: c.id, effectId })} />
 
             <div className="fader-area">
-              <input className="fader" type="range" min={-60} max={12} step={0.5} value={c.volumeDb}
-                aria-label={`${c.name} volume`}
-                title={`${c.volumeDb.toFixed(1)} dB`}
-                onChange={(e) => patchChannel(c.id, { volumeDb: Number(e.target.value) })} />
+              <Fader name={c.name} value={c.volumeDb} onChange={(volumeDb) => patchChannel(c.id, { volumeDb })} />
               <StripMeter id={c.id} />
             </div>
-            <span className="row" style={{ gap: 3 }}><span className="mono" style={{ fontSize: 9 }}>{c.volumeDb.toFixed(1)} dB</span>
+            <span className="row" style={{ gap: 3 }}><NumField className="db" label={`${c.name} volume in dB`} value={c.volumeDb} min={-60} max={12} step={0.5} show={(v) => `${v.toFixed(1)} dB`} onChange={(v) => patchChannel(c.id, { volumeDb: Math.round(v * 10) / 10 })} />
               {showRouting && <button className="mini-btn" style={{ padding: "0 3px" }} title="Automate the volume: draw it over the song" aria-label={`Automate ${c.name} volume`}
                 onClick={(e) => { e.stopPropagation(); automate({ kind: "mixer-volume", mixerChannelId: c.id }, (c.volumeDb + 60) / 72); }}>∿</button>}</span>
             <input className="pan-knob" type="range" min={-1} max={1} step={0.05} value={c.pan}
@@ -275,49 +221,5 @@ export function Mixer() {
       {fxEditor && <EffectEditor channelId={fxEditor.channelId} effectId={fxEditor.effectId} onClose={() => setFxEditor(null)} />}
       </div>
     </>
-  );
-}
-
-/** Make the automation clip and go to where it is drawn. */
-function automate(target: AutomationTarget, value: number) {
-  const st = useStudio.getState();
-  const r = automateControl(st.project, target, value);
-  if (!r.existing) st.update(() => r.project);
-  st.select({ clipIds: [r.clipId] });
-  st.setTab("playlist");
-  st.toast(r.existing ? "Already automated: here is its clip" : "Click the line on the new clip to draw the change");
-}
-
-function EffectEditor({ channelId, effectId, onClose }: { channelId: string; effectId: string; onClose: () => void }) {
-  const { project, dispatch } = useStudio();
-  const chan = project.mixer.channels.find((c) => c.id === channelId);
-  const fx = chan?.effects.find((f) => f.id === effectId);
-  if (!chan || !fx) return null;
-  const def = EFFECT_DEFS[fx.type];
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" style={{ minWidth: 380 }}>
-        <h2>{def.name} <span className="dim small">on {chan.name}</span></h2>
-        {def.name.includes("approx") && <p className="dim small">This effect is an approximation — labeled honestly, tuned to be useful.</p>}
-        {def.params.map((p) => {
-          const value = fx.params[p.key] ?? p.default;
-          return (
-            <div className="knob-row" key={p.key}>
-              <label title={p.name}>{p.name}</label>
-              <input type="range" min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  dispatch({ type: "setEffectParameter", mixerChannelId: channelId, effectId, param: p.key, value: v });
-                  engine.setEffectParam(channelId, effectId, p.key, v);
-                }} />
-              <span className="val">{Number(value).toFixed(2)}</span>
-              <button className="mini-btn" title={`Automate ${p.name}: draw how it changes over the song`} aria-label={`Automate ${p.name}`}
-                onClick={() => automate({ kind: "effect-param", mixerChannelId: channelId, effectId, param: p.key }, (Number(value) - p.min) / (p.max - p.min))}>∿</button>
-            </div>
-          );
-        })}
-        <div className="row end"><button className="btn" onClick={onClose}>Close</button></div>
-      </div>
-    </div>
   );
 }

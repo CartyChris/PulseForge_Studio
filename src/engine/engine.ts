@@ -12,6 +12,9 @@ import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSi
 import { SamplerInstrument } from "./sampler";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
+import { loadOtt } from "./fx/ott";
+import { measureLatency } from "./fx/latency";
+import { syncEffects, syncToTransport, type EffectSlot } from "./fx/slot";
 import { setAudioSession } from "./audio-session";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
@@ -95,6 +98,7 @@ class AudioEngine {
       this.meterNode = null; // meter worklet is enhancement-only
     }
     await loadDuckFollower();
+    await Promise.all([loadOtt(), measureLatency(Tone.getContext().sampleRate)]);
     this._initialized = true;
     // a call, the lock screen or another app can stop the sound while "playing" stays on: bring it
     // back when the studio is visible again, or at the next tap if the phone insists on one
@@ -172,6 +176,7 @@ class AudioEngine {
       this.rebuildGraph();
     } else if (prev && prev !== project) {
       applyLiveParams(this.graph, prev, project);
+      if (this.playing && (prev.bpm !== project.bpm || prev.timeSignature !== project.timeSignature)) syncToTransport(this.graph.mixer, project);
     }
     // and only a change in what would be heard needs a reschedule
     if (this.playing && this.currentEventSig() !== this.eventSig) this.debouncedReschedule();
@@ -307,6 +312,7 @@ class AudioEngine {
     Tone.getTransport().pause();
     this.playing = false;
     this.scheduled?.disposeSources();
+    if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.releaseAllVoices();
   }
 
@@ -316,6 +322,7 @@ class AudioEngine {
     transport.ticks = 0;
     this.playing = false;
     this.scheduled?.restoreAutomation();
+    if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.clearSchedule();
     this.releaseAllVoices();
   }
@@ -379,12 +386,13 @@ class AudioEngine {
   }
 
   setEffectParam(mixerChannelId: string, effectId: string, param: string, value: number): void {
-    const chan = this.project?.mixer.channels.find((c) => c.id === mixerChannelId);
-    const nodes = this.graph?.mixer.get(mixerChannelId);
-    if (!chan || !nodes) return;
-    const enabled = chan.effects.filter((f) => f.enabled);
-    const idx = enabled.findIndex((f) => f.id === effectId);
-    if (idx >= 0) nodes.effects[idx]?.set(param, value);
+    this.effectSlot(mixerChannelId, effectId)?.set(param, value);
+  }
+
+  /** The live copy of one effect (editors read its spectrum). */
+  effectSlot(mixerChannelId: string, effectId: string): EffectSlot | null {
+    const at = this.project?.mixer.channels.find((c) => c.id === mixerChannelId)?.effects.findIndex((f) => f.id === effectId) ?? -1;
+    return this.graph?.mixer.get(mixerChannelId)?.effects[at] ?? null;
   }
 
   setInstrumentParam(channelId: string, param: string, value: number): void {

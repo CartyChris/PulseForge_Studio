@@ -3,6 +3,7 @@
  * The ONLY mutation path for AI edits, and reused by UI actions. Immutable-ish:
  * returns a new project object; untouched sub-objects are shared.
  */
+import { startingSync, withEffectParam } from "../engine/fx/notes";
 import type { Project, Clip, Note } from "../../shared/project";
 import { newId, MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
@@ -175,7 +176,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
     }
     case "addEffect": {
       findOrThrow(p.mixer.channels, cmd.mixerChannelId, "Mixer channel");
-      const fx = { id: newId("fx"), type: cmd.effectType, enabled: true, params: cmd.params };
+      const fx = { id: newId("fx"), type: cmd.effectType, enabled: true, params: cmd.params, sync: startingSync(cmd.effectType, cmd.params) };
       return { ...p, mixer: { channels: p.mixer.channels.map((c) => (c.id === cmd.mixerChannelId ? { ...c, effects: [...c.effects, fx] } : c)) } };
     }
     case "setEffectParameter": {
@@ -186,7 +187,7 @@ export function applyCommand(p: Project, cmd: DawCommand): Project {
         mixer: {
           channels: p.mixer.channels.map((c) =>
             c.id === cmd.mixerChannelId
-              ? { ...c, effects: c.effects.map((f) => (f.id === cmd.effectId ? { ...f, params: { ...f.params, [cmd.param]: cmd.value } } : f)) }
+              ? { ...c, effects: c.effects.map((f) => (f.id === cmd.effectId ? withEffectParam(f, cmd.param, cmd.value) : f)) }
               : c,
           ),
         },

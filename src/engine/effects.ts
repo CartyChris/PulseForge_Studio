@@ -3,16 +3,25 @@
  * with declared, editable parameters. "Approximation" effects are labeled as such.
  */
 import * as Tone from "tone";
-import type { EffectType } from "../../shared/project";
+import { newId, type EffectInstance, type EffectType } from "../../shared/project";
 import type { ParamDesc } from "./instruments";
 import { FX_DEFS } from "./fx/defs";
+import { at, glide } from "./fx/glide";
+import { MAX_DELAY_SEC } from "./fx/notes";
 
 export interface EffectNode {
   input: Tone.ToneAudioNode;
   output: Tone.ToneAudioNode;
-  set(key: string, value: number): void;
+  /** with a `time` (automation) the change lands at that moment on the audio clock, over `ramp` seconds */
+  set(key: string, value: number, time?: number, ramp?: number): void;
   dispose(): void;
+  /** the input after the same phase shift as the output, for effects where plain input + output would cancel */
+  dry?: Tone.ToneAudioNode;
+  /** where the song is, for effects that move with the bar */
+  sync?(clock: FxClock): void;
 }
+
+export interface FxClock { playing: boolean; tick: number; /** audio time of that tick */ time: number; bpm: number; /** ticks in a bar */ bar: number }
 
 export interface EffectDef {
   type: EffectType;
@@ -21,11 +30,11 @@ export interface EffectDef {
   create(params: Record<string, number>): EffectNode;
 }
 
-function simple(node: any, map: Record<string, (n: any, v: number) => void>, extras: any[] = []): EffectNode {
+function simple(node: any, map: Record<string, (n: any, v: number, time?: number, ramp?: number) => void>, extras: any[] = []): EffectNode {
   return {
     input: node,
     output: node,
-    set: (k, v) => map[k]?.(node, v),
+    set: (k, v, time, ramp) => map[k]?.(node, v, time, ramp),
     dispose: () => { try { node.dispose(); } catch {} extras.forEach((e) => { try { e.dispose(); } catch {} }); },
   };
 }
@@ -61,12 +70,29 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       { key: "lowFreq", name: "Low X-over", min: 60, max: 1000, default: 400 },
       { key: "highFreq", name: "High X-over", min: 1000, max: 12000, default: 2500 },
     ],
+    // Three bands from Linkwitz-Riley crossovers, which add back up to exactly the level that went in. (Tone's own
+    // EQ3 cancels around each crossover: 3 dB lost with every band at 0.) The low band passes the upper crossover's
+    // phase shift too, so all three stay in step.
     create(p) {
-      const n = new Tone.EQ3({ low: p.low ?? 0, mid: p.mid ?? 0, high: p.high ?? 0, lowFrequency: p.lowFreq ?? 400, highFrequency: p.highFreq ?? 2500 });
-      return simple(n, {
-        low: (x, v) => (x.low.value = v), mid: (x, v) => (x.mid.value = v), high: (x, v) => (x.high.value = v),
-        lowFreq: (x, v) => (x.lowFrequency.value = v), highFreq: (x, v) => (x.highFrequency.value = v),
-      });
+      const f1 = p.lowFreq ?? 400, f2 = p.highFreq ?? 2500, top = Tone.getContext().sampleRate * 0.49;
+      const cut = (type: BiquadFilterType, f: number) => new Tone.BiquadFilter({ type, frequency: Math.min(f, top), Q: type === "allpass" ? Math.SQRT1_2 : 20 * Math.log10(Math.SQRT1_2) });
+      const pair = (type: BiquadFilterType, f: number) => [cut(type, f), cut(type, f)] as const;
+      const input = new Tone.Gain(1), output = new Tone.Gain(1), dry = new Tone.Gain(1);
+      const lo = pair("lowpass", f1), align = cut("allpass", f2), rest = pair("highpass", f1), mi = pair("lowpass", f2), hi = pair("highpass", f2);
+      const gains = { low: new Tone.Gain(Tone.dbToGain(p.low ?? 0)), mid: new Tone.Gain(Tone.dbToGain(p.mid ?? 0)), high: new Tone.Gain(Tone.dbToGain(p.high ?? 0)) };
+      input.chain(...lo, align, gains.low, output);
+      input.chain(...rest, ...mi, gains.mid, output);
+      rest[1].chain(...hi, gains.high, output);
+      for (const n of [align, mi[1], hi[1]]) n.connect(dry);
+      return {
+        input, output, dry,
+        set: (k, v, time, ramp) => {
+          if (k === "low" || k === "mid" || k === "high") glide(gains[k].gain, Tone.dbToGain(v), time, ramp);
+          else if (k === "lowFreq") [...lo, ...rest].forEach((f) => glide(f.frequency, Math.min(v, top), time, ramp));
+          else if (k === "highFreq") [align, ...mi, ...hi].forEach((f) => glide(f.frequency, Math.min(v, top), time, ramp));
+        },
+        dispose: () => { for (const n of [input, output, dry, ...lo, align, ...rest, ...mi, ...hi, ...Object.values(gains)]) { try { n.dispose(); } catch {} } },
+      };
     },
   },
   compressor: {
@@ -85,9 +111,9 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       comp.connect(makeup);
       return {
         input: comp, output: makeup,
-        set: (k, v) => {
-          if (k === "makeup") makeup.gain.value = Tone.dbToGain(v);
-          else if ((comp as any)[k]) (comp as any)[k].value = v;
+        set: (k, v, time, ramp) => {
+          if (k === "makeup") at(() => makeup.gain, Tone.dbToGain)(0, v, time, ramp);
+          else if ((comp as any)[k]) at(() => (comp as any)[k])(0, v, time, ramp);
         },
         dispose: () => { comp.dispose(); makeup.dispose(); },
       };
@@ -131,7 +157,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     ],
     create(p) {
       const n = new Tone.Reverb({ decay: p.decay ?? 2.2, preDelay: p.preDelay ?? 0.02, wet: p.wet ?? 0.35 });
-      return simple(n, { decay: (x, v) => (x.decay = v), preDelay: (x, v) => (x.preDelay = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { decay: (x, v) => (x.decay = v), preDelay: (x, v) => (x.preDelay = v), wet: at((x) => x.wet) });
     },
   },
   delay: {
@@ -144,9 +170,9 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       // maxDelay must cover the param's max (1.5s) — Tone allocates the delay buffer
       // from it and throws if delayTime is later set beyond it.
-      const n = new Tone.FeedbackDelay({ delayTime: p.time ?? 0.375, feedback: p.feedback ?? 0.35, maxDelay: 2 });
+      const n = new Tone.FeedbackDelay({ delayTime: p.time ?? 0.375, feedback: p.feedback ?? 0.35, maxDelay: MAX_DELAY_SEC + 0.1 });
       n.wet.value = p.wet ?? 0.3;
-      return simple(n, { time: (x, v) => (x.delayTime.value = v), feedback: (x, v) => (x.feedback.value = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { time: at((x) => x.delayTime), feedback: at((x) => x.feedback), wet: at((x) => x.wet) });
     },
   },
   chorus: {
@@ -159,7 +185,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.Chorus(p.rate ?? 1.5, 3.5, p.depth ?? 0.5).start();
       n.wet.value = p.wet ?? 0.5;
-      return simple(n, { rate: (x, v) => (x.frequency.value = v), depth: (x, v) => (x.depth = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { rate: at((x) => x.frequency), depth: (x, v) => (x.depth = v), wet: at((x) => x.wet) });
     },
   },
   flanger: {
@@ -179,11 +205,11 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       lfo.start();
       return {
         input: delay, output: delay,
-        set: (k, v) => {
-          if (k === "rate") lfo.frequency.value = v;
+        set: (k, v, time, ramp) => {
+          if (k === "rate") at(() => lfo.frequency)(0, v, time, ramp);
           else if (k === "depth") lfo.max = 0.001 + v / 1000;
-          else if (k === "feedback") delay.feedback.value = v;
-          else if (k === "wet") delay.wet.value = v;
+          else if (k === "feedback") at(() => delay.feedback)(0, v, time, ramp);
+          else if (k === "wet") at(() => delay.wet)(0, v, time, ramp);
         },
         dispose: () => { delay.dispose(); lfo.dispose(); },
       };
@@ -200,7 +226,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.Phaser({ frequency: p.rate ?? 0.6, octaves: p.octaves ?? 3, baseFrequency: p.base ?? 400 });
       n.wet.value = p.wet ?? 0.5;
-      return simple(n, { rate: (x, v) => (x.frequency.value = v), octaves: (x, v) => (x.octaves = v), base: (x, v) => (x.baseFrequency = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { rate: at((x) => x.frequency), octaves: (x, v) => (x.octaves = v), base: (x, v) => (x.baseFrequency = v), wet: at((x) => x.wet) });
     },
   },
   distortion: {
@@ -212,7 +238,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.Distortion(p.amount ?? 0.4);
       n.wet.value = p.wet ?? 1;
-      return simple(n, { amount: (x, v) => (x.distortion = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { amount: (x, v) => (x.distortion = v), wet: at((x) => x.wet) });
     },
   },
   saturation: {
@@ -228,9 +254,9 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       dist.connect(tone);
       return {
         input: dist, output: tone,
-        set: (k, v) => {
+        set: (k, v, time, ramp) => {
           if (k === "drive") dist.distortion = v * 0.5;
-          if (k === "warmth") tone.frequency.value = 20000 - v * 12000;
+          if (k === "warmth") at(() => tone.frequency)(0, 20000 - v * 12000, time, ramp);
         },
         dispose: () => { dist.dispose(); tone.dispose(); },
       };
@@ -248,8 +274,8 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       const n = new Tone.Filter(p.freq ?? 1000, types[Math.round(p.mode ?? 0)] ?? "lowpass");
       n.Q.value = p.q ?? 1;
       return simple(n, {
-        freq: (x, v) => (x.frequency.value = v),
-        q: (x, v) => (x.Q.value = v),
+        freq: at((x) => x.frequency),
+        q: at((x) => x.Q),
         mode: (x, v) => (x.type = types[Math.round(v)] ?? "lowpass"),
       });
     },
@@ -259,7 +285,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     params: [{ key: "width", name: "Width", min: 0, max: 1, default: 0.7 }],
     create(p) {
       const n = new Tone.StereoWidener(p.width ?? 0.7);
-      return simple(n, { width: (x, v) => (x.width.value = v) });
+      return simple(n, { width: at((x) => x.width) });
     },
   },
   tremolo: {
@@ -270,7 +296,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     ],
     create(p) {
       const n = new Tone.Tremolo(p.rate ?? 5, p.depth ?? 0.6).start();
-      return simple(n, { rate: (x, v) => (x.frequency.value = v), depth: (x, v) => (x.depth.value = v) });
+      return simple(n, { rate: at((x) => x.frequency), depth: at((x) => x.depth) });
     },
   },
   gain: {
@@ -278,7 +304,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     params: [{ key: "gain", name: "Gain (dB)", min: -48, max: 24, default: 0 }],
     create(p) {
       const n = new Tone.Gain(Tone.dbToGain(p.gain ?? 0));
-      return simple(n, { gain: (x, v) => (x.gain.value = Tone.dbToGain(v)) });
+      return simple(n, { gain: at((x) => x.gain, Tone.dbToGain) });
     },
   },
   deesser: {
@@ -292,7 +318,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.Filter({ type: "peaking", frequency: p.freq ?? 6500, Q: 3 });
       n.gain.value = -(p.amount ?? 8);
-      return simple(n, { freq: (x, v) => (x.frequency.value = v), amount: (x, v) => (x.gain.value = -v) });
+      return simple(n, { freq: at((x) => x.frequency), amount: at((x) => x.gain, (v) => -v) });
     },
   },
   bitcrusher: {
@@ -304,7 +330,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.BitCrusher(Math.round(p.bits ?? 6));
       n.wet.value = p.wet ?? 1;
-      return simple(n, { bits: (x, v) => (x.bits.value = Math.round(v)), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { bits: (x, v) => (x.bits.value = Math.round(v)), wet: at((x) => x.wet) });
     },
   },
   lofi: {
@@ -321,10 +347,10 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       crush.chain(filter, vibrato);
       return {
         input: crush, output: vibrato,
-        set: (k, v) => {
+        set: (k, v, time, ramp) => {
           if (k === "crush") crush.bits.value = Math.round(12 - v * 8);
-          if (k === "tone") filter.frequency.value = v;
-          if (k === "wobble") vibrato.depth.value = v * 0.4;
+          if (k === "tone") at(() => filter.frequency)(0, v, time, ramp);
+          if (k === "wobble") at(() => vibrato.depth)(0, v * 0.4, time, ramp);
         },
         dispose: () => { crush.dispose(); filter.dispose(); vibrato.dispose(); },
       };
@@ -344,9 +370,9 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       comp.connect(makeup);
       return {
         input: comp, output: makeup,
-        set: (k, v) => {
-          if (k === "attack") comp.attack.value = 0.002 + (1 - v) * 0.03;
-          if (k === "sustain") makeup.gain.value = Tone.dbToGain(-v * 0.5);
+        set: (k, v, time, ramp) => {
+          if (k === "attack") at(() => comp.attack)(0, 0.002 + (1 - v) * 0.03, time, ramp);
+          if (k === "sustain") at(() => makeup.gain, (x) => Tone.dbToGain(-x * 0.5))(0, v, time, ramp);
         },
         dispose: () => { comp.dispose(); makeup.dispose(); },
       };
@@ -369,11 +395,11 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
         low: { threshold: p.lowThresh ?? -24 }, mid: { threshold: p.midThresh ?? -24 }, high: { threshold: p.highThresh ?? -24 },
       });
       return simple(n, {
-        lowThresh: (x, v) => (x.low.threshold.value = v),
-        midThresh: (x, v) => (x.mid.threshold.value = v),
-        highThresh: (x, v) => (x.high.threshold.value = v),
-        lowFreq: (x, v) => (x.lowFrequency.value = v),
-        highFreq: (x, v) => (x.highFrequency.value = v),
+        lowThresh: at((x) => x.low.threshold),
+        midThresh: at((x) => x.mid.threshold),
+        highThresh: at((x) => x.high.threshold),
+        lowFreq: at((x) => x.lowFrequency),
+        highFreq: at((x) => x.highFrequency),
       });
     },
   },
@@ -387,7 +413,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.AutoPanner({ frequency: p.rate ?? 1, depth: p.depth ?? 1, wet: p.wet ?? 1 }).start();
       return simple(n, {
-        rate: (x, v) => (x.frequency.value = v), depth: (x, v) => (x.depth.value = v), wet: (x, v) => (x.wet.value = v),
+        rate: at((x) => x.frequency), depth: at((x) => x.depth), wet: at((x) => x.wet),
       });
     },
   },
@@ -399,9 +425,9 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       { key: "wet", name: "Mix", min: 0, max: 1, default: 0.3 },
     ],
     create(p) {
-      const n = new Tone.PingPongDelay({ delayTime: p.time ?? 0.25, feedback: p.feedback ?? 0.35, wet: p.wet ?? 0.3 });
+      const n = new Tone.PingPongDelay({ maxDelay: MAX_DELAY_SEC + 0.1, delayTime: p.time ?? 0.25, feedback: p.feedback ?? 0.35, wet: p.wet ?? 0.3 });
       return simple(n, {
-        time: (x, v) => (x.delayTime.value = v), feedback: (x, v) => (x.feedback.value = v), wet: (x, v) => (x.wet.value = v),
+        time: at((x) => x.delayTime), feedback: at((x) => x.feedback), wet: at((x) => x.wet),
       });
     },
   },
@@ -418,7 +444,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       // baseFrequency / octaves / sensitivity are plain properties on AutoWah, not signals
       return simple(n, {
         base: (x, v) => (x.baseFrequency = v), octaves: (x, v) => (x.octaves = v),
-        sensitivity: (x, v) => (x.sensitivity = v), wet: (x, v) => (x.wet.value = v),
+        sensitivity: (x, v) => (x.sensitivity = v), wet: at((x) => x.wet),
       });
     },
   },
@@ -432,7 +458,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.PitchShift({ pitch: p.pitch ?? 0, windowSize: p.windowSize ?? 0.1, wet: p.wet ?? 1 });
       return simple(n, {
-        pitch: (x, v) => (x.pitch = v), windowSize: (x, v) => (x.windowSize = v), wet: (x, v) => (x.wet.value = v),
+        pitch: (x, v) => (x.pitch = v), windowSize: (x, v) => (x.windowSize = v), wet: at((x) => x.wet),
       });
     },
   },
@@ -446,7 +472,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     create(p) {
       const n = new Tone.Vibrato({ frequency: p.rate ?? 5, depth: p.depth ?? 0.1, wet: p.wet ?? 1 });
       return simple(n, {
-        rate: (x, v) => (x.frequency.value = v), depth: (x, v) => (x.depth.value = v), wet: (x, v) => (x.wet.value = v),
+        rate: at((x) => x.frequency), depth: at((x) => x.depth), wet: at((x) => x.wet),
       });
     },
   },
@@ -458,23 +484,26 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
     ],
     create(p) {
       const n = new Tone.FrequencyShifter({ frequency: p.shift ?? 0, wet: p.wet ?? 0.5 });
-      return simple(n, { shift: (x, v) => (x.frequency.value = v), wet: (x, v) => (x.wet.value = v) });
+      return simple(n, { shift: at((x) => x.frequency), wet: at((x) => x.wet) });
     },
   },
   ...FX_DEFS,
 };
 
-export function createEffect(type: EffectType, params: Record<string, number>): EffectNode {
-  const def = EFFECT_DEFS[type];
-  const defaults: Record<string, number> = {};
-  for (const p of def.params) defaults[p.key] = p.default;
-  return def.create({ ...defaults, ...params });
-}
+const MIX: ParamDesc = { key: "mix", name: "Mix (dry to wet)", min: 0, max: 1, default: 1 };
+/** An effect with its own wet knob already has a dry/wet, and mixing dry sound past a limiter would undo its ceiling. */
+export const hasMix = (type: EffectType): boolean => type !== "limiter" && !EFFECT_DEFS[type].params.some((p) => p.key === "wet");
+/** Every control of an effect that can be shown and automated. */
+export const effectControls = (type: EffectType): ParamDesc[] => (hasMix(type) ? [...EFFECT_DEFS[type].params, MIX] : EFFECT_DEFS[type].params);
+export const controlValue = (fx: EffectInstance, p: ParamDesc): number => (p.key === "mix" ? fx.mix : fx.params[p.key]) ?? p.default;
 
 export interface EffectPreset {
   name: string;
-  effects: Array<{ type: EffectType; params: Record<string, number> }>;
+  effects: Array<{ type: EffectType; params: Record<string, number>; sync?: Record<string, string>; mix?: number }>;
 }
+
+/** A preset's effects, ready to go into a channel. */
+export const presetEffects = (preset: EffectPreset): EffectInstance[] => preset.effects.map((fx) => ({ ...fx, id: newId("fx"), enabled: true, params: { ...fx.params }, presetName: preset.name }));
 
 /** Channel-strip presets, including the vocal chains used by the Recording Studio. */
 export const EFFECT_CHAIN_PRESETS: EffectPreset[] = [
@@ -547,5 +576,51 @@ export const EFFECT_CHAIN_PRESETS: EffectPreset[] = [
     { type: "compressor", params: { threshold: -12, ratio: 2, attack: 0.03, release: 0.3, makeup: 2 } },
     { type: "widener", params: { width: 0.6 } },
     { type: "limiter", params: { threshold: -1 } },
+  ]},
+  { name: "Vocal Up Front", effects: [
+    { type: "eq8", params: { b1on: 1, b1freq: 90, b3gain: -2.5, b3freq: 300, b5gain: 2, b5freq: 3500, b7gain: 3 } },
+    { type: "compressor", params: { threshold: -22, ratio: 4, attack: 0.006, release: 0.12, makeup: 5 } },
+    { type: "deesser", params: { freq: 7000, amount: 6 } },
+    { type: "ott", params: { depth: 0.15 } },
+    { type: "delay", params: { feedback: 0.25, wet: 0.12 }, sync: { time: "1/8d" } },
+    { type: "reverb", params: { decay: 1.4, wet: 0.12 } },
+  ]},
+  { name: "808 That Cuts Through", effects: [
+    { type: "eq8", params: { b2gain: 2, b2freq: 60, b3gain: -2, b3freq: 220, b8on: 1, b8freq: 7000 } },
+    { type: "clipper", params: { drive: 7, ceiling: -1, soft: 0.7 }, mix: 0.7 },
+    { type: "midside", params: { mono: 150 } },
+  ]},
+  { name: "Drum Bus Smack", effects: [
+    { type: "eq8", params: { b2gain: 1.5, b2freq: 70, b3gain: -2, b3freq: 350, b7gain: 1.5 } },
+    { type: "compressor", params: { threshold: -20, ratio: 6, attack: 0.02, release: 0.09, makeup: 6 }, mix: 0.45 },
+    { type: "clipper", params: { drive: 3, ceiling: -0.5, soft: 0.3 } },
+  ]},
+  { name: "Lo-Fi Keys", effects: [
+    { type: "lofi", params: { crush: 0.35, tone: 3800, wobble: 0.35 } },
+    { type: "saturation", params: { drive: 0.35, warmth: 0.6 } },
+    { type: "tremolo", params: { depth: 0.25 }, sync: { rate: "1/8" } },
+    { type: "eq8", params: { b1on: 1, b1freq: 110, b8on: 1, b8freq: 6500 } },
+  ]},
+  { name: "Wide Pad", effects: [
+    { type: "eq8", params: { b1on: 1, b1freq: 140, b7gain: 2 } },
+    { type: "chorus", params: { rate: 0.5, depth: 0.6, wet: 0.45 } },
+    { type: "midside", params: { side: 2, width: 1.25, mono: 220 } },
+    { type: "reverb", params: { decay: 4, wet: 0.3 } },
+  ]},
+  { name: "Sidechain Pump (no kick needed)", effects: [
+    { type: "shaper", params: { shape: 0, depth: 0.85, split: 0 } },
+  ]},
+  { name: "Master for Streaming", effects: [
+    { type: "eq8", params: { b1on: 1, b1freq: 25, b7gain: 1 } },
+    { type: "compressor", params: { threshold: -14, ratio: 2, attack: 0.03, release: 0.25, makeup: 1.5 }, mix: 0.6 },
+    { type: "midside", params: { mono: 110 } },
+    { type: "limiter", params: { threshold: -1 } },
+  ]},
+  { name: "Master for the Club", effects: [
+    { type: "eq8", params: { b1on: 1, b1freq: 28, b2gain: 1.5, b2freq: 60, b7gain: 1.5 } },
+    { type: "ott", params: { depth: 0.12 } },
+    { type: "midside", params: { mono: 130 } },
+    { type: "clipper", params: { drive: 4, ceiling: -0.8, soft: 0.4 } },
+    { type: "limiter", params: { threshold: -0.5 } },
   ]},
 ];

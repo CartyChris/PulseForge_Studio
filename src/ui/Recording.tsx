@@ -8,9 +8,8 @@ import { importAudioData, ensureAssetLoaded, assetFromChannelData } from "../aud
 import { normalizeBuffer } from "../engine/analysis";
 import { secondsToTicks, ticksPerBar } from "../../shared/time";
 import { newId } from "../../shared/project";
-import { EFFECT_CHAIN_PRESETS } from "../engine/effects";
+import { EFFECT_CHAIN_PRESETS, presetEffects } from "../engine/effects";
 import { PulseTunePanel } from "./PulseTune";
-import type { EffectInstance } from "../../shared/project";
 
 const VOCAL_PRESETS = ["Clean Rap", "Aggressive Rap", "Melodic Rap", "Intimate Vocal", "Ad-Lib Wide", "Vocal Double", "Lo-Fi Vocal", "Telephone Vocal", "Podcast Voice", "Harmonized Vocal", "Background Vocal"];
 
@@ -177,7 +176,7 @@ export function Recording() {
     const track = vocalTrack();
     const mixerChannelId = track.mixerChannelId;
     if (!mixerChannelId) return toast("Vocal track has no mixer channel", "error");
-    const effects: EffectInstance[] = preset.effects.map((fx) => ({ id: newId("fx"), type: fx.type, enabled: true, params: fx.params, presetName: preset.name }));
+    const effects = presetEffects(preset);
     update((p) => ({
       ...p,
       mixer: { channels: p.mixer.channels.map((c) => (c.id === mixerChannelId ? { ...c, effects } : c)) },

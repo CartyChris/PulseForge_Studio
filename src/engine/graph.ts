@@ -7,7 +7,8 @@ import * as Tone from "tone";
 import type { Project, MixerChannel } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import { ticksToSeconds, TICKS_PER_STEP } from "../../shared/time";
-import { createEffect, type EffectNode, EFFECT_DEFS } from "./effects";
+import { controlValue, effectControls } from "./effects";
+import { createSlot, syncEffects, syncToTransport, type EffectSlot } from "./fx/slot";
 import { createInstrument, type InstrumentInstance } from "./instruments";
 import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS, bufferFromMono, isOfflineContext } from "./sampler";
 import { getKit, getKitSound } from "./kits";
@@ -23,7 +24,8 @@ export interface MixerNodes {
   volume: Tone.Volume;
   panner: Tone.Panner;
   post: Tone.Gain;
-  effects: EffectNode[];
+  /** one per effect of the channel, in order, bypassed ones too */
+  effects: EffectSlot[];
   sendGains: Tone.Gain[];
   /** send gain per index of channel.sends (null where the send was skipped) — for live level edits */
   sendByIndex: (Tone.Gain | null)[];
@@ -63,18 +65,13 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     const volume = new Tone.Volume(ch.volumeDb);
     const panner = new Tone.Panner(ch.pan);
     const post = new Tone.Gain(1);
-    const effects: EffectNode[] = [];
+    const effects: EffectSlot[] = [];
     let head: Tone.ToneAudioNode = input;
     for (const fx of ch.effects) {
-      if (!fx.enabled) continue;
-      try {
-        const node = createEffect(fx.type, fx.params);
-        head.connect(node.input);
-        head = node.output;
-        effects.push(node);
-      } catch {
-        // an effect that fails to construct must not silence the channel
-      }
+      const slot = createSlot(fx, project.bpm);
+      head.connect(slot.input);
+      head = slot.output;
+      effects.push(slot);
     }
     let duck: MixerNodes["duck"];
     if (ch.sidechainFromId) {
@@ -222,13 +219,9 @@ export function applyLiveParams(graph: BuiltGraph, prev: Project, next: Project)
       const g = nodes.sendByIndex[i];
       if (g && was.sends[i]?.levelDb !== send.levelDb) g.gain.rampTo(Tone.dbToGain(send.levelDb), RAMP);
     });
-    const enabled = m.effects.filter((f) => f.enabled);
-    const wasFx = new Map(was.effects.map((f) => [f.id, f]));
-    enabled.forEach((fx, i) => {
-      const node = nodes.effects[i];
-      const old = wasFx.get(fx.id);
-      if (!node || !old) return;
-      for (const [k, v] of Object.entries(fx.params)) if (old.params[k] !== v) { try { node.set(k, v); } catch { /* param not live-settable */ } }
+    m.effects.forEach((fx, i) => {
+      const old = was.effects[i];
+      if (old && (old !== fx || prev.bpm !== next.bpm)) nodes.effects[i]?.update(old, fx, prev.bpm, next.bpm);
     });
     nodes.channel = m;
   }
@@ -395,12 +388,14 @@ export function scheduleEvents(
     /** start audio clips already in progress at startTick (seek, mid-song play, edit-while-playing) */
     startAudioAt(startTick: number, atTime = Tone.now() + 0.05) {
       chaseAutomation(startTick, atTime);
+      syncToTransport(graph.mixer, project);
       for (const r of audioInProgress(events.audio, startTick, bpm)) startAudioEvent(events.audio[r.index]!, atTime, r.offsetSec);
     },
     /** loop wrap at `time`: cut whatever is still sounding (it would ring past the loop end and
      *  double up with the next pass), then resume the clips that span the loop start */
     wrapAudio(time: number, loopStartTick: number) {
       chaseAutomation(loopStartTick, time);
+      syncEffects(graph.mixer, project, loopStartTick, time);
       for (const src of liveSources.splice(0)) { try { src.stop(time); } catch { /* already stopped */ } }
       for (const r of audioInProgress(events.audio, loopStartTick, bpm)) startAudioEvent(events.audio[r.index]!, time, r.offsetSec);
     },
@@ -423,8 +418,8 @@ export function settingAsAutomation(project: Project, target: { kind: string; mi
   if (target.kind === "mixer-volume") return (m.volumeDb - VOLUME_MIN) / VOLUME_SPAN;
   if (target.kind === "mixer-pan") return (m.pan + 1) / 2;
   const fx = m.effects.find((f) => f.id === target.effectId);
-  const desc = fx && EFFECT_DEFS[fx.type].params.find((p) => p.key === target.param);
-  return desc ? ((fx.params[desc.key] ?? desc.default) - desc.min) / (desc.max - desc.min) : null;
+  const desc = fx && effectControls(fx.type).find((p) => p.key === target.param);
+  return desc ? (controlValue(fx, desc) - desc.min) / (desc.max - desc.min) : null;
 }
 
 export function applyAutomationValue(
@@ -446,13 +441,10 @@ export function applyAutomationValue(
     Tone.getTransport().bpm.linearRampTo(20 + norm * 380, ramp, time);
   } else if (target.kind === "effect-param" && target.mixerChannelId && target.effectId && target.param) {
     const chan = project.mixer.channels.find((c) => c.id === target.mixerChannelId);
-    const fxIndex = chan?.effects.filter((f) => f.enabled).findIndex((f) => f.id === target.effectId) ?? -1;
-    const nodes = graph.mixer.get(target.mixerChannelId);
-    const fx = chan?.effects.find((f) => f.id === target.effectId);
-    if (nodes && fx && fxIndex >= 0 && nodes.effects[fxIndex]) {
-      const desc = EFFECT_DEFS[fx.type].params.find((p) => p.key === target.param);
-      if (desc) nodes.effects[fxIndex]!.set(target.param, desc.min + norm * (desc.max - desc.min));
-    }
+    const fxIndex = chan?.effects.findIndex((f) => f.id === target.effectId) ?? -1;
+    const slot = graph.mixer.get(target.mixerChannelId)?.effects[fxIndex];
+    const desc = slot && effectControls(chan!.effects[fxIndex]!.type).find((p) => p.key === target.param);
+    if (desc) slot.set(target.param, desc.min + norm * (desc.max - desc.min), time, ramp);
   } else if (target.kind === "channel-volume" && target.channelId) {
     graph.strips.get(target.channelId)?.gain.gain.linearRampTo(Tone.dbToGain(VOLUME_MIN + norm * VOLUME_SPAN), ramp, time);
   }

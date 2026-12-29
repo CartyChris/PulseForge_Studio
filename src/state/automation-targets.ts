@@ -1,11 +1,21 @@
 /** Everything an automation clip can move, with names a person recognises and values in real units. */
-import { ClipSchema, newId, TrackSchema, type AutomationTarget, type Clip, type Project, type Track } from "../../shared/project";
+import { ClipSchema, newId, TrackSchema, type AutomationTarget, type Clip, type EffectInstance, type Project, type Track } from "../../shared/project";
 import { ticksPerBar } from "../../shared/time";
-import { EFFECT_DEFS } from "../engine/effects";
+import { EFFECT_DEFS, effectControls } from "../engine/effects";
+import { eqBand, hasGain, hasQ } from "../engine/fx/eq-math";
 
 export const targetKey = (t: AutomationTarget): string => [t.kind, t.mixerChannelId ?? "", t.channelId ?? "", t.effectId ?? "", t.param ?? ""].join("|");
 
 export interface TargetChoice { key: string; group: string; label: string; target: AutomationTarget }
+
+/** The EQ and the shaper have dozens of numbers: offer the ones that do something and are worth drawing. */
+function worthMoving(fx: EffectInstance, key: string): boolean {
+  if (fx.type === "shaper") return !/^(p\d+|join|shape|rate)$/.test(key);
+  const m = fx.type === "eq8" ? /^b(\d)(\w+)$/.exec(key) : null;
+  if (!m) return true;
+  const b = eqBand(fx.params, Number(m[1]) - 1);
+  return b.on && (m[2] === "freq" || (m[2] === "gain" && hasGain(b.type)) || (m[2] === "q" && hasQ(b.type)));
+}
 
 export function automationTargets(project: Project): TargetChoice[] {
   const out: TargetChoice[] = [];
@@ -14,7 +24,7 @@ export function automationTargets(project: Project): TargetChoice[] {
     add(m.name, `${m.name} volume`, { kind: "mixer-volume", mixerChannelId: m.id });
     add(m.name, `${m.name} pan`, { kind: "mixer-pan", mixerChannelId: m.id });
     for (const fx of m.effects) {
-      for (const p of EFFECT_DEFS[fx.type].params) add(m.name, `${m.name} ${EFFECT_DEFS[fx.type].name}: ${p.name}`, { kind: "effect-param", mixerChannelId: m.id, effectId: fx.id, param: p.key });
+      for (const p of effectControls(fx.type)) if (worthMoving(fx, p.key)) add(m.name, `${m.name} ${EFFECT_DEFS[fx.type].name}: ${p.name}`, { kind: "effect-param", mixerChannelId: m.id, effectId: fx.id, param: p.key });
     }
   }
   for (const c of project.channels) add("Instruments", `${c.name} volume`, { kind: "channel-volume", channelId: c.id });
@@ -32,7 +42,7 @@ export function automationReadout(project: Project, t: AutomationTarget, v: numb
   if (t.kind === "mixer-pan") { const p = Math.round((v * 2 - 1) * 100); return p === 0 ? "C" : p < 0 ? `${-p}L` : `${p}R`; }
   if (t.kind === "bpm") return `${Math.round(20 + v * 380)} BPM`;
   const fx = project.mixer.channels.find((m) => m.id === t.mixerChannelId)?.effects.find((f) => f.id === t.effectId);
-  const d = fx && EFFECT_DEFS[fx.type].params.find((p) => p.key === t.param);
+  const d = fx && effectControls(fx.type).find((p) => p.key === t.param);
   if (!d) return v.toFixed(2);
   const x = d.min + v * (d.max - d.min);
   return Math.abs(x) >= 100 ? String(Math.round(x)) : x.toFixed(2);

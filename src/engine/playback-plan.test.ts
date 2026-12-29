@@ -136,13 +136,15 @@ describe("rebuild / reschedule signatures", () => {
     };
     expect(structuralSignature(moved)).toBe(base);
   });
-  it("signature: swapping an instrument or adding/removing/bypassing an effect does rebuild (control)", () => {
+  it("signature: swapping an instrument or adding/removing an effect does rebuild (control), bypassing one does not", () => {
     const p = song();
     const base = structuralSignature(p);
     const swapped = { ...p, channels: p.channels.map((c) => ({ ...c, instrument: { type: "drum-sound" as const, kitId: "classic-808", soundId: "classic-808/kick" } })) };
     expect(structuralSignature(swapped)).not.toBe(base);
     const withFx = { ...p, mixer: { channels: p.mixer.channels.map((m) => ({ ...m, effects: [{ id: "e", type: "delay" as const, enabled: true, params: {} }] })) } };
     expect(structuralSignature(withFx)).not.toBe(base);
+    const bypassed = { ...withFx, mixer: { channels: withFx.mixer.channels.map((m) => ({ ...m, effects: m.effects.map((f) => ({ ...f, enabled: false })) })) } };
+    expect(structuralSignature(bypassed)).toBe(structuralSignature(withFx));
   });
   it("signature: volume/pan/effect edits don't reschedule; a new step, a mute or a moved clip does", () => {
     const p = song();

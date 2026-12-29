@@ -125,7 +125,7 @@ export function structuralSignature(project: Project): string {
     }),
     project.mixer.channels.map((m) => [
       m.id, m.kind, m.outputId, m.sidechainFromId, m.sidechainFromId && m.sidechainAttack !== undefined,
-      m.effects.map((f) => [f.id, f.type, f.enabled]),
+      m.effects.map((f) => [f.id, f.type]) /* bypass is a live crossfade */,
       m.sends.map((s) => [s.toChannelId, s.preFader]),
     ]),
   ]);

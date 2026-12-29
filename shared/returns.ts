@@ -7,12 +7,12 @@ const SPACE = new Set(["reverb", "delay", "pingpong"]);
 /** A bus that exists for its reverb or delay (an EQ around it is fine). */
 export const isReturn = (c: MixerChannel): boolean => c.kind === "bus" && c.effects.some((f) => SPACE.has(f.type));
 
-/** Add the bus. Delay is timed to a dotted eighth at the song's tempo. */
+/** Add the bus. Delay follows the tempo at a dotted eighth. */
 export function addReturn(project: Project, kind: ReturnKind): Project {
   const eq: EffectInstance = { id: newId("fx"), type: "eq3", enabled: true, params: { low: -12, lowFreq: 300, high: -3 } };
   const fx: EffectInstance = kind === "reverb"
     ? { id: newId("fx"), type: "reverb", enabled: true, params: { decay: 2.4, preDelay: 0.02, wet: 1 } }
-    : { id: newId("fx"), type: "delay", enabled: true, params: { time: Math.min(1.5, Math.round((45 / project.bpm) * 1000) / 1000), feedback: 0.35, wet: 1 } };
+    : { id: newId("fx"), type: "delay", enabled: true, params: { time: Math.min(1.5, Math.round((45 / project.bpm) * 1000) / 1000), feedback: 0.35, wet: 1 }, sync: { time: "1/8d" } };
   const same = project.mixer.channels.filter((c) => c.kind === "bus" && c.name.startsWith(kind === "reverb" ? "Reverb" : "Delay")).length;
   const bus: MixerChannel = {
     id: newId("bus"), name: `${kind === "reverb" ? "Reverb" : "Delay"}${same ? ` ${same + 1}` : ""}`, color: kind === "reverb" ? "#7f8cff" : "#5ad9c9", kind: "bus",

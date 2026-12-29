@@ -13,6 +13,9 @@ import { encodeWav, type BitDepth } from "../../shared/wav";
 import { ensureSampledInstrumentsLoaded } from "./sampled";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
+import { loadOtt, usesOtt } from "./fx/ott";
+import { measureLatency } from "./fx/latency";
+import { syncEffects } from "./fx/slot";
 
 export interface RenderOptions {
   sampleRate?: number;
@@ -85,6 +88,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
   // graph is built, or those notes would be silent in the file
   await ensureSampledInstrumentsLoaded(renderedProject);
   await prepareWarps(events, resolveBuffer);
+  await measureLatency(sampleRate);
   const ducks = renderedProject.mixer.channels.some((c) => c.sidechainFromId && c.sidechainAttack !== undefined);
 
   const buffer = await Tone.Offline(
@@ -95,9 +99,11 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       transport.timeSignature = [renderedProject.timeSignature.num, renderedProject.timeSignature.den];
       bufferResolverRef.current = resolveBuffer;
       if (ducks) await loadDuckFollower();
+      if (usesOtt(renderedProject)) await loadOtt();
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
       const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
       scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });
+      syncEffects(graph.mixer, renderedProject, from, 0);
       transport.start(0);
     },
     durationSec,
