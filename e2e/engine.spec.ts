@@ -125,8 +125,9 @@ test("stereo survives the mixer, and nothing in the middle changes level", async
 test("songs keep their level in the middle", async ({ page }) => {
   test.setTimeout(240_000);
   await lab(page);
-  // the middle of two busy bars with the master's own effects off, measured before the mixer was stereo
-  const before: Record<string, number> = { "screwed-tape": -22.98, "sample-flip": -21.18, "lofi-tape": -22.59, "phonk-memphis": -18.94 };
+  // the middle of two busy bars with the master's own effects off. The songs were remixed on purpose after the mixer
+  // became stereo (it kept their old levels within 0.15 dB), so these are the new mixes: a later change to the engine must not move them
+  const before: Record<string, number> = { "screwed-tape": -18.97, "sample-flip": -19.02, "lofi-tape": -17.41, "phonk-memphis": -17.95 };
   const rows = await page.evaluate(async (ids) => {
     const E = (window as any).__eng, out: any[] = [];
     for (const id of ids) {

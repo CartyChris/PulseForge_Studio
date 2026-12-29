@@ -50,6 +50,14 @@ const MAX_PATTERN_BARS = 16; // pattern lengthSteps max is 256
 // ───────────────────────────── AI-facing spec ─────────────────────────────
 
 const GridString = z.string().regex(/^[xXogrR.\-|]+$/, "grid chars: x X o g r R . - |").max(260);
+const MotifNote = z.object({
+  /** scale degree relative to the key root: 0 = root, 2 = third, 4 = fifth, 7 = octave, negatives below */
+  degree: z.number().int().min(-7).max(14),
+  /** 16th-step offset inside a 2-bar phrase (0–31) */
+  step: z.number().int().min(0).max(31),
+  /** length in 16th steps */
+  length: z.number().int().min(1).max(16).default(2),
+});
 const SpecSection = z.object({
   name: z.string().min(1).max(40),
   role: z.enum(SECTION_ROLES).default("verse"),
@@ -59,15 +67,8 @@ const SpecSection = z.object({
   parts: z.array(z.enum(PART_ROLES)).optional(),
   /** per-role drum grid override for this section (16 chars = 1 bar, repeats) */
   drums: z.record(z.string(), GridString).optional(),
-});
-
-const MotifNote = z.object({
-  /** scale degree relative to the key root: 0 = root, 2 = third, 4 = fifth, 7 = octave, negatives below */
-  degree: z.number().int().min(-7).max(14),
-  /** 16th-step offset inside a 2-bar phrase (0–31) */
-  step: z.number().int().min(0).max(31),
-  /** length in 16th steps */
-  length: z.number().int().min(1).max(16).default(2),
+  /** this section's own 2-bar tune, in place of the song's motif */
+  motif: z.array(MotifNote).max(32).optional(),
 });
 
 export const ProductionSpecSchema = z.object({
@@ -160,7 +161,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "trap", name: "Trap", blurb: "Hard 808s, rolling hi-hats, dark bells",
     bpm: [130, 150], swing: 0, halfTime: true, scales: ["minor", "harmonic minor", "phrygian"], keys: ["C", "C#", "D", "F", "F#", "G", "A"],
     progressions: MINOR_LOOPS, harmonicBars: 1, chordExt: "triad", kit: "trap-808",
-    instruments: { bass: ["bass-808-long", "bass-808"], chords: ["piano-dark", "grand-piano"], melody: ["bell", "fm-glass", "keys-music-box"], counter: ["choir-ahh", "pad-choir", "strings-ensemble"] },
+    instruments: { bass: ["forge-808-long", "bass-808-long"], chords: ["piano-dark", "grand-piano"], melody: ["forge-bell-frost", "bell", "fm-glass"], counter: ["forge-vox-ooh", "choir-ahh", "strings-ensemble"] },
     bass: "808", chords: "pad", melody: "bells", form: "hiphop",
     mix: { sidechain: false, reverb: 0.35, delay: 0.3, saturation: 0.45, width: 0.6 },
   },
@@ -168,7 +169,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "drill", name: "Drill", blurb: "Sliding 808s, skippy hats, ominous strings",
     bpm: [138, 146], swing: 0, halfTime: true, scales: ["harmonic minor", "minor", "phrygian"], keys: ["C", "C#", "D#", "F", "F#", "G#"],
     progressions: [["i", "VI", "VII", "i"], ["i", "iv", "v", "i"], ["i", "II", "i", "VII"]], harmonicBars: 1, chordExt: "triad", kit: "drill-uk",
-    instruments: { bass: ["bass-808-distorted", "bass-808"], chords: ["strings-ensemble", "pad-strings"], melody: ["flute", "flute-air", "pizzicato", "bell"], counter: ["piano-dark", "grand-piano"] },
+    instruments: { bass: ["forge-808-razor", "bass-808-distorted"], chords: ["forge-pad-strings", "strings-ensemble"], melody: ["flute", "flute-air", "pizzicato", "bell"], counter: ["piano-dark", "grand-piano"] },
     bass: "808", chords: "pad", melody: "sparse", form: "hiphop",
     mix: { sidechain: false, reverb: 0.4, delay: 0.25, saturation: 0.55, width: 0.55 },
   },
@@ -184,7 +185,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "lofi", name: "Lo-Fi", blurb: "Warm Rhodes, lazy swing, vinyl haze",
     bpm: [70, 88], swing: 0.5, halfTime: false, scales: ["major", "dorian", "minor"], keys: ["C", "D", "D#", "F", "G", "A#"],
     progressions: [["ii", "v", "I", "vi"], ["IV", "iii", "ii", "I"], ["I", "vi", "ii", "V"]], harmonicBars: 1, chordExt: "ninth", kit: "lofi-dust",
-    instruments: { bass: ["bass-electric", "bass-sub"], chords: ["piano-lofi", "ep-warm", "piano-tape"], melody: ["ep-bell", "keys-dream", "fm-kalimba"], counter: ["pad-vapor", "pad-warm-analog"] },
+    instruments: { bass: ["bass-electric", "bass-sub"], chords: ["forge-keys-dusty", "piano-lofi", "ep-warm"], melody: ["forge-pluck-kalimba", "ep-bell", "fm-kalimba"], counter: ["forge-tex-tape", "pad-vapor"] },
     bass: "sub", chords: "block", melody: "motif", form: "chill",
     mix: { sidechain: false, reverb: 0.45, delay: 0.25, saturation: 0.55, width: 0.5 },
   },
@@ -192,7 +193,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "rnb", name: "R&B", blurb: "Silky 7th chords, finger snaps, smooth sub",
     bpm: [66, 96], swing: 0.25, halfTime: false, scales: ["major", "minor", "dorian"], keys: ["C#", "D#", "F", "F#", "G#", "A#"],
     progressions: [["ii", "V", "I", "vi"], ["I", "iii", "vi", "IV"], ["vi", "IV", "I", "V"]], harmonicBars: 1, chordExt: "ninth", kit: "rnb",
-    instruments: { bass: ["bass-sub", "bass-808"], chords: ["ep-classic", "keys-dream"], melody: ["nylon-guitar", "pluck-guitar", "ep-bell"], counter: ["strings-ensemble", "pad-strings"] },
+    instruments: { bass: ["forge-sub-warm", "bass-sub"], chords: ["forge-keys-velvet", "ep-classic"], melody: ["nylon-guitar", "pluck-guitar", "ep-bell"], counter: ["forge-vox-ooh", "strings-ensemble"] },
     bass: "sub", chords: "block", melody: "motif", form: "hiphop",
     mix: { sidechain: false, reverb: 0.4, delay: 0.25, saturation: 0.3, width: 0.6 },
   },
@@ -200,7 +201,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "pop", name: "Pop", blurb: "Four-chord hooks, bright piano, punchy claps",
     bpm: [100, 122], swing: 0, halfTime: false, scales: ["major"], keys: ["C", "D", "E", "F", "G", "A"],
     progressions: POP_LOOPS, harmonicBars: 1, chordExt: "add9", kit: "pop",
-    instruments: { bass: ["bass-synth", "bass-sub"], chords: ["grand-piano", "piano-studio"], melody: ["pluck", "lead-trance"], counter: ["supersaw-chords", "pad-strings"] },
+    instruments: { bass: ["forge-bass-pluck", "bass-synth"], chords: ["grand-piano", "piano-studio"], melody: ["forge-pluck-future", "lead-trance"], counter: ["supersaw-chords", "pad-strings"] },
     bass: "sub", chords: "pulse", melody: "lead", form: "pop",
     mix: { sidechain: true, reverb: 0.3, delay: 0.25, saturation: 0.25, width: 0.7 },
   },
@@ -208,7 +209,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "house", name: "House", blurb: "Four-on-the-floor, offbeat bass, organ stabs",
     bpm: [120, 126], swing: 0.1, halfTime: false, scales: ["minor", "dorian", "major"], keys: ["C", "D", "F", "G", "A"],
     progressions: [["i", "VI", "III", "VII"], ["i", "iv", "VII", "III"], ["vi", "IV", "I", "V"]], harmonicBars: 1, chordExt: "seventh", kit: "house",
-    instruments: { bass: ["bass-deep-house", "bass-synth"], chords: ["b3-organ", "keys-house-organ", "synth-chord"], melody: ["pluck", "lead-trance"], counter: ["pad-warm-analog"] },
+    instruments: { bass: ["forge-bass-house", "bass-deep-house"], chords: ["forge-keys-house", "b3-organ", "synth-chord"], melody: ["forge-pluck-glass", "lead-trance"], counter: ["forge-pad-velour", "pad-warm-analog"] },
     bass: "offbeat", chords: "stabs", melody: "motif", form: "edm",
     mix: { sidechain: true, reverb: 0.3, delay: 0.25, saturation: 0.2, width: 0.65 },
   },
@@ -216,7 +217,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "techno", name: "Techno", blurb: "Driving kick, acid lines, hypnotic loops",
     bpm: [126, 136], swing: 0, halfTime: false, scales: ["minor", "phrygian"], keys: ["C", "D", "E", "F", "G", "A"],
     progressions: [["i", "i", "VI", "VII"], ["i", "VII", "i", "VI"]], harmonicBars: 2, chordExt: "triad", kit: "techno",
-    instruments: { bass: ["bass-acid", "bass-synth"], chords: ["synth-chord", "pad-dark-drone"], melody: ["lead-square", "fm-metallic"], counter: ["pad-dark-drone"] },
+    instruments: { bass: ["forge-bass-acid", "bass-acid"], chords: ["forge-stab-rave", "synth-chord"], melody: ["forge-arp-drift", "lead-square"], counter: ["forge-pad-dark", "pad-dark-drone"] },
     bass: "rolling", chords: "stabs", melody: "arp", form: "edm",
     mix: { sidechain: true, reverb: 0.35, delay: 0.35, saturation: 0.3, width: 0.55 },
   },
@@ -224,7 +225,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "dnb", name: "Drum & Bass", blurb: "174 BPM breaks, reese bass, cinematic pads",
     bpm: [170, 176], swing: 0, halfTime: false, scales: ["minor", "dorian"], keys: ["C", "D", "E", "F", "G", "A"],
     progressions: [["i", "VI", "III", "VII"], ["i", "VII", "VI", "v"]], harmonicBars: 2, chordExt: "seventh", kit: "dnb",
-    instruments: { bass: ["bass-reese", "bass-growl"], chords: ["pad-cinematic", "pad-strings"], melody: ["pluck", "lead-super"], counter: ["pad-shimmer"] },
+    instruments: { bass: ["forge-reese-midnight", "bass-reese"], chords: ["forge-pad-aurora", "pad-cinematic"], melody: ["forge-pluck-marble", "pluck"], counter: ["forge-pad-glass", "pad-shimmer"] },
     bass: "reese", chords: "pad", melody: "motif", form: "edm",
     mix: { sidechain: true, reverb: 0.4, delay: 0.3, saturation: 0.35, width: 0.6 },
   },
@@ -232,7 +233,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "dubstep", name: "Dubstep", blurb: "Half-time weight, wobble bass, huge snares",
     bpm: [138, 150], swing: 0, halfTime: true, scales: ["minor", "phrygian"], keys: ["C", "D", "E", "F", "G"],
     progressions: [["i", "VI", "VII", "i"], ["i", "iv", "VI", "VII"]], harmonicBars: 2, chordExt: "triad", kit: "dubstep",
-    instruments: { bass: ["bass-wobble", "bass-growl"], chords: ["pad-dark-drone", "pad-cinematic"], melody: ["supersaw-lead", "lead-super"], counter: ["choir-ahh", "pad-choir"] },
+    instruments: { bass: ["forge-growl-beast", "bass-wobble"], chords: ["forge-pad-dark", "pad-cinematic"], melody: ["forge-lead-festival", "supersaw-lead"], counter: ["forge-vox-robot", "choir-ahh"] },
     bass: "reese", chords: "pad", melody: "lead", form: "edm",
     mix: { sidechain: true, reverb: 0.4, delay: 0.25, saturation: 0.6, width: 0.6 },
   },
@@ -240,7 +241,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "afrobeats", name: "Afrobeats", blurb: "Bouncy percussion, marimba hooks, warm keys",
     bpm: [98, 112], swing: 0.15, halfTime: false, scales: ["major", "mixolydian"], keys: ["C", "D", "F", "G", "A", "A#"],
     progressions: [["I", "V", "vi", "IV"], ["vi", "IV", "I", "V"], ["ii", "V", "I", "I"], ["I", "IV", "vi", "V"]], harmonicBars: 1, chordExt: "seventh", kit: "afrobeats",
-    instruments: { bass: ["bass-sub", "bass-picked"], chords: ["ep-classic", "piano-studio"], melody: ["marimba", "fm-marimba", "fm-kalimba"], counter: ["nylon-guitar", "pluck-guitar"] },
+    instruments: { bass: ["forge-sub-warm", "bass-sub"], chords: ["ep-classic", "piano-studio"], melody: ["marimba", "fm-marimba", "fm-kalimba"], counter: ["nylon-guitar", "pluck-guitar"] },
     bass: "afro", chords: "pluck", melody: "motif", form: "club",
     mix: { sidechain: false, reverb: 0.3, delay: 0.2, saturation: 0.2, width: 0.65 },
   },
@@ -248,7 +249,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "reggaeton", name: "Reggaeton", blurb: "Dembow groove, guitar plucks, deep bass",
     bpm: [88, 98], swing: 0, halfTime: false, scales: ["minor"], keys: ["C", "D", "E", "F", "G", "A"],
     progressions: [["i", "VI", "III", "VII"], ["vi", "IV", "I", "V"]], harmonicBars: 1, chordExt: "triad", kit: "reggaeton",
-    instruments: { bass: ["bass-808", "bass-sub"], chords: ["synth-chord", "pluck"], melody: ["nylon-guitar", "pluck-guitar", "lead-whistle"], counter: ["pad-strings"] },
+    instruments: { bass: ["forge-808-cellar", "bass-808"], chords: ["forge-pluck-marble", "pluck"], melody: ["nylon-guitar", "pluck-guitar", "lead-whistle"], counter: ["forge-pad-strings", "pad-strings"] },
     bass: "dembow", chords: "pluck", melody: "motif", form: "club",
     mix: { sidechain: false, reverb: 0.3, delay: 0.2, saturation: 0.3, width: 0.6 },
   },
@@ -256,7 +257,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "dancehall", name: "Dancehall", blurb: "Island bounce, organ skanks, brass stabs",
     bpm: [94, 106], swing: 0.1, halfTime: false, scales: ["minor", "major"], keys: ["C", "D", "F", "G", "A"],
     progressions: [["i", "VII", "VI", "VII"], ["I", "IV", "V", "IV"]], harmonicBars: 1, chordExt: "triad", kit: "dancehall",
-    instruments: { bass: ["bass-sub", "bass-808"], chords: ["b3-organ", "keys-house-organ", "ep-classic"], melody: ["lead-whistle", "pluck"], counter: ["brass-section", "brass"] },
+    instruments: { bass: ["forge-sub-warm", "bass-sub"], chords: ["b3-organ", "keys-house-organ", "ep-classic"], melody: ["forge-lead-whistle", "lead-whistle"], counter: ["forge-brass-horns", "brass-section"] },
     bass: "afro", chords: "skank", melody: "motif", form: "club",
     mix: { sidechain: false, reverb: 0.3, delay: 0.25, saturation: 0.25, width: 0.55 },
   },
@@ -264,7 +265,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "phonk", name: "Phonk", blurb: "Memphis cowbells, distorted 808s, drift energy",
     bpm: [130, 150], swing: 0, halfTime: true, scales: ["phrygian", "minor"], keys: ["C", "C#", "D", "E", "F"],
     progressions: [["i", "VI", "III", "VII"], ["i", "iv", "i", "VII"], ["i", "II", "i", "II"]], harmonicBars: 1, chordExt: "triad", kit: "phonk",
-    instruments: { bass: ["bass-808-distorted", "bass-808"], chords: ["pad-dark-drone", "piano-dark"], melody: ["fm-metallic", "bell"], counter: ["choir-ahh", "pad-choir"] },
+    instruments: { bass: ["forge-808-razor", "bass-808-distorted"], chords: ["forge-pad-dark", "pad-dark-drone"], melody: ["forge-lead-phonk", "fm-metallic"], counter: ["forge-vox-ooh", "choir-ahh"] },
     bass: "808", chords: "pad", melody: "bells", form: "hiphop",
     mix: { sidechain: false, reverb: 0.3, delay: 0.2, saturation: 0.75, width: 0.5 },
   },
@@ -272,7 +273,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "screwed", name: "Chopped & Screwed", blurb: "Houston syrup: slow 808s, hazy keys, chops & heavy echo",
     bpm: [60, 76], swing: 0.12, halfTime: false, scales: ["minor", "dorian"], keys: ["C", "C#", "D", "E", "F", "G", "A"],
     progressions: [["i", "VI", "VII", "i"], ["i", "iv", "VI", "v"], ["i", "VII", "VI", "VII"], ["i", "VI", "iv", "V"]], harmonicBars: 2, chordExt: "seventh", kit: "trap-808",
-    instruments: { bass: ["bass-808-long", "bass-808"], chords: ["ep-warm", "piano-dark"], melody: ["bell", "ep-classic"], counter: ["choir-ahh", "strings-ensemble"] },
+    instruments: { bass: ["forge-808-long", "bass-808-long"], chords: ["ep-warm", "piano-dark"], melody: ["forge-bell-frost", "bell"], counter: ["choir-ahh", "strings-ensemble"] },
     bass: "808", chords: "pad", melody: "sparse", form: "hiphop",
     mix: { sidechain: false, reverb: 0.55, delay: 0.4, saturation: 0.35, width: 0.6 },
   },
@@ -280,7 +281,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "jersey-club", name: "Jersey Club", blurb: "Triplet kick bounce, vocal chops, bed squeaks",
     bpm: [135, 145], swing: 0, halfTime: false, scales: ["minor", "major"], keys: ["C", "D", "F", "G", "A"],
     progressions: [["i", "VI", "III", "VII"], ["vi", "IV", "I", "V"]], harmonicBars: 1, chordExt: "seventh", kit: "jersey-club",
-    instruments: { bass: ["bass-808", "bass-sub"], chords: ["synth-chord", "pad-vapor"], melody: ["pluck", "lead-retro"], counter: ["pad-shimmer"] },
+    instruments: { bass: ["forge-808-knock", "bass-808"], chords: ["synth-chord", "pad-vapor"], melody: ["forge-vox-chop", "pluck"], counter: ["pad-shimmer"] },
     bass: "808", chords: "stabs", melody: "motif", form: "club",
     mix: { sidechain: true, reverb: 0.3, delay: 0.25, saturation: 0.35, width: 0.6 },
   },
@@ -288,7 +289,7 @@ export const GENRES: Record<GenreId, GenreTemplate> = {
     id: "synthwave", name: "Synthwave", blurb: "Neon 80s pads, gated snares, arpeggios",
     bpm: [96, 118], swing: 0, halfTime: false, scales: ["minor", "dorian"], keys: ["C", "D", "E", "F", "A"],
     progressions: [["i", "VI", "III", "VII"], ["vi", "IV", "I", "V"], ["i", "VII", "VI", "VII"]], harmonicBars: 1, chordExt: "triad", kit: "eighties",
-    instruments: { bass: ["bass-synth", "bass-pluck"], chords: ["pad-vapor", "pad-warm-analog"], melody: ["supersaw-lead", "lead-super", "lead-retro"], counter: ["supersaw-chords", "synth-chord"] },
+    instruments: { bass: ["forge-bass-pluck", "bass-synth"], chords: ["forge-pad-velour", "pad-vapor"], melody: ["forge-arp-neon", "lead-retro"], counter: ["supersaw-chords", "synth-chord"] },
     bass: "rolling", chords: "pad", melody: "arp", form: "pop",
     mix: { sidechain: true, reverb: 0.5, delay: 0.35, saturation: 0.2, width: 0.75 },
   },
@@ -434,7 +435,9 @@ export interface ResolvedSection {
   energy: number;
   parts: PartRole[];
   drums?: Record<string, string>;
+  motif?: Motif;
 }
+type Motif = Array<{ degree: number; step: number; length: number }>;
 
 export interface ResolvedSpec {
   title: string;
@@ -505,7 +508,7 @@ export function resolveSpec(spec: ProductionSpec): ResolvedSpec {
   const finalProg = progression.length ? progression : [0, 5, 2, 6];
 
   const sections: ResolvedSection[] = (spec.sections?.length
-    ? spec.sections.map((s) => ({ name: s.name, role: s.role, bars: s.bars, energy: s.energy, parts: s.parts ?? defaultParts(s.role, s.energy, t.form), drums: s.drums }))
+    ? spec.sections.map((s) => ({ name: s.name, role: s.role, bars: s.bars, energy: s.energy, parts: s.parts ?? defaultParts(s.role, s.energy, t.form), drums: s.drums, motif: s.motif?.length ? s.motif : undefined }))
     : FORMS[t.form][spec.length].map(([name, role, bars, energy]) => ({ name, role, bars, energy, parts: defaultParts(role, energy, t.form) }))
   ).map((s) => ({ ...s, energy: MOOD_CHILL.test(mood) ? s.energy * 0.9 : s.energy }));
 
@@ -544,8 +547,16 @@ export function resolveSpec(spec: ProductionSpec): ResolvedSpec {
 
 // ───────────────────────────── production output ─────────────────────────────
 
-export interface DrumHit { index: number; velocity: number; micro: number; probability: number }
-export interface PitchedNote { pitch: number; startTick: number; lengthTicks: number; velocity: number }
+export interface DrumHit {
+  index: number; velocity: number; micro: number; probability: number;
+  /** the same as on a project's Step: a roll inside the step, semitones, only on some passes of the pattern */
+  ratchet?: number; pitch?: number; every?: [number, number];
+}
+export interface PitchedNote {
+  pitch: number; startTick: number; lengthTicks: number; velocity: number;
+  /** no sound of its own: it bends the note already ringing to its pitch */
+  slide?: boolean;
+}
 
 export interface ProducedPart {
   role: PartRole;
@@ -575,6 +586,8 @@ export interface MixPartPlan {
   reverbSendDb: number | null;
   delaySendDb: number | null;
   sidechained: boolean;
+  /** how it ducks: how far, and how fast it comes back (seconds) */
+  duck?: { depth: number; release: number };
 }
 
 export interface MixPlan {
@@ -638,7 +651,7 @@ function grooveFor(genre: GenreId, rng: Rng, energy: number): GrooveBar {
     };
     case "boom-bap": return {
       kick: pick(rng, ["x......x..x.....", "x.x.......x.....", "x......xx.x....."]),
-      snare: "....x.......x..g", hats: hi ? "x.x.x.x.x.x.x.xo" : "x.x.x.x.x.x.x.x.", open: "..............o.",
+      snare: "....x..g.g..x..g", hats: hi ? "x.x.x.x.x.x.x.xo" : "x.x.x.x.x.x.x.x.", open: "..............o.",
     };
     case "lofi": return {
       kick: pick(rng, ["x......x.x......", "x.....x...x....."]),
@@ -663,7 +676,7 @@ function grooveFor(genre: GenreId, rng: Rng, energy: number): GrooveBar {
     };
     case "dnb": return {
       kick: pick(rng, ["x.........x.....", "x.x.......x.....", "x.........x..x.."]),
-      snare: "....x.......x..g", hats: hi ? "xoxoxoxoxoxoxoxo" : "x.x.x.x.x.x.x.x.",
+      snare: "....x..g.g..x..g", hats: hi ? "xoxoxoxoxoxoxoxo" : "x.x.x.x.x.x.x.x.", open: hi ? "..............o." : undefined,
     };
     case "dubstep": return {
       kick: pick(rng, ["x...............", "x.........x.....", "x.....x........."]),
@@ -701,7 +714,30 @@ function grooveFor(genre: GenreId, rng: Rng, energy: number): GrooveBar {
   }
 }
 
-function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, isLastBeforeChange: boolean, rng: Rng): Record<string, DrumHit[]> {
+const FOUR_ON_FLOOR = new Set<GenreId>(["house", "techno", "reggaeton"]);
+const ROLLS = new Set<GenreId>(["trap", "phonk", "jersey-club"]);
+
+/** Hi-hat rolls: a triplet roll or a short stutter in every second bar, a climbing one to close each four bars. */
+function rollHats(hats: DrumHit[], bars: number, lengthSteps: number, rng: Rng, busy: boolean): DrumHit[] {
+  let out = hats;
+  for (let b = 0; b < bars; b++) {
+    if (b % 2 === 0) { // a flick somewhere in the bar
+      const at = b * 16 + pick(rng, [6, 7, 10, 14]);
+      if (busy || chance(rng, 0.4)) out = [...out.filter((h) => h.index !== at), { index: at, velocity: 0.62, micro: 0, probability: 1, ratchet: pick(rng, [2, 2, 3]) }];
+      continue;
+    }
+    const first = b * 16 + 12;
+    out = out.filter((h) => h.index < first || h.index >= first + 4);
+    if (b % 4 === 1) for (const [i, off] of [0, 32, 64].entries()) { const h = hitAt(first * TICKS_PER_STEP + off, 0.6 + i * 0.13, lengthSteps); if (h) out.push(h); }
+    else {
+      const shape = pick(rng, [[1, 2, 2, 3], [2, 2, 3, 4], [3, 3, 2, 2]]), climb = pick(rng, [0, 1, 2, -1]);
+      shape.forEach((n, i) => out.push({ index: first + i, velocity: 0.5 + i * 0.12, micro: 0, probability: 1, ratchet: n, ...(climb ? { pitch: climb * i } : {}) }));
+    }
+  }
+  return out;
+}
+
+function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, isLastBeforeChange: boolean, rng: Rng, passes = 1): Record<string, DrumHit[]> {
   const bars = lengthSteps / STEPS_PER_BAR;
   const out: Record<string, DrumHit[]> = {};
   const add = (role: string, hits: DrumHit[]) => {
@@ -717,7 +753,7 @@ function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number,
   const light = !edmIntro && (sec.energy < 0.45 || sec.role === "intro" || sec.role === "outro" || sec.role === "breakdown");
   const g = grooveFor(spec.genre, rng, sec.energy);
   const velScale = 0.75 + 0.25 * sec.energy;
-  const snareRole = spec.genre === "rnb" || spec.genre === "lofi" ? (chance(rng, 0.5) ? "rimshot" : "snare") : spec.genre === "afrobeats" || spec.genre === "house" || spec.genre === "pop" || spec.genre === "jersey-club" ? "clap" : "snare";
+  const snareRole = spec.genre === "rnb" || spec.genre === "lofi" ? (spec.seed % 2 ? "rimshot" : "snare") : spec.genre === "afrobeats" || spec.genre === "house" || spec.genre === "pop" || spec.genre === "jersey-club" ? "clap" : "snare";
 
   if (!light) {
     add("kick", fromGrid(overrides.kick ?? g.kick, velScale));
@@ -737,18 +773,12 @@ function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number,
       const h = hitAt(tk, inBeat === 0 ? 0.85 : 0.55 + rng() * 0.15, lengthSteps);
       if (h) hits.push(h);
     }
+    // one hit a bar turns into a fast roll
+    if (!light) for (let b = 0; b < bars; b++) { const h = hits.find((x) => x.index === b * 16 + (b % 2 ? 12 : 4) && x.micro === 0); if (h) { h.ratchet = pick(rng, [2, 3, 3]); h.velocity *= 0.85; } }
     add("hat-closed", light ? hits.filter((_, i) => i % 2 === 0).map((h) => ({ ...h, velocity: h.velocity * 0.7 })) : hits);
   } else if (g.hats) {
     let hats = fromGrid(g.hats, light ? 0.6 : velScale);
-    if ((spec.genre === "trap" || spec.genre === "phonk") && !light) {
-      // trap hat rolls: a triplet or 32nd roll in the last beat of every 2nd bar
-      for (let b = 1; b < bars; b += 2) {
-        const beatStart = b * TICKS_PER_BAR + 3 * 96;
-        const roll = chance(rng, 0.5) ? [0, 32, 64] : [0, 12, 24, 36, 48, 60, 72, 84];
-        hats = hats.filter((h) => h.index < (beatStart / TICKS_PER_STEP) || h.index >= (beatStart + 96) / TICKS_PER_STEP);
-        roll.forEach((off, i) => { const h = hitAt(beatStart + off, 0.55 + (i / roll.length) * 0.4, lengthSteps); if (h) hats.push(h); });
-      }
-    }
+    if (ROLLS.has(spec.genre) && !light) hats = rollHats(hats, bars, lengthSteps, rng, sec.energy >= 0.8);
     add("hat-closed", hats);
   }
   if (g.open && !light) add("hat-open", fromGrid(overrides["hat-open"] ?? g.open, velScale * 0.85));
@@ -759,22 +789,29 @@ function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number,
     if (!out[role] && !["kick", "snare", "clap", "rimshot", "hat-closed", "hat-open"].includes(role)) add(role, fromGrid(grid, velScale));
   }
 
-  // build sections: classic accelerating snare roll across the section
+  // every fourth bar the kick leads back to the top of the phrase
+  if (out.kick && !overrides.kick && !FOUR_ON_FLOOR.has(spec.genre) && sec.role !== "build") {
+    const pickup = pick(rng, [[14], [11, 14], [13]]);
+    for (let b = 3; b < bars; b += 4) for (const st of pickup) out.kick.push({ index: b * 16 + st, velocity: 0.72 * velScale, micro: 0, probability: 1 });
+  }
+
+  // builds: a snare roll that gets faster and climbs, the kick gone for the last bar, a breath of silence before the drop
   if (sec.role === "build" || sec.role === "pre-chorus") {
-    const roll: DrumHit[] = [];
-    const total = lengthSteps * TICKS_PER_STEP;
-    for (let tk = 0; tk < total;) {
-      const progress = tk / total;
-      const stepTicks = progress < 0.5 ? 96 : progress < 0.75 ? 48 : progress < 0.9 ? 24 : 12;
-      const h = hitAt(tk, 0.35 + progress * 0.6, lengthSteps);
-      if (h) roll.push(h);
-      tk += stepTicks;
+    const build = sec.role === "build", roll: DrumHit[] = [], end = lengthSteps - (build ? 2 : 0);
+    for (let i = 0; i < end;) {
+      const at = i / lengthSteps, every = at < 0.5 ? 4 : at < 0.75 || !build ? 2 : 1;
+      roll.push({ index: i, velocity: 0.35 + at * 0.55, micro: 0, probability: 1, ...(build && at >= 0.5 ? { pitch: Math.round((at - 0.5) * 14) } : {}), ...(build && at >= 0.875 ? { ratchet: 2 } : {}) });
+      i += every;
     }
-    add(sec.role === "build" ? "snare" : "clap", roll);
+    add(build ? "snare" : "clap", roll);
+    if (build && lengthSteps >= 32) {
+      if (out.kick) out.kick = out.kick.filter((h) => h.index < lengthSteps - 16);
+      for (const role of Object.keys(out)) if (role !== "snare") out[role] = out[role]!.filter((h) => h.index < end);
+    }
   }
 
   // end-of-section fill into the next section
-  if (isLastBeforeChange && !light && lengthSteps >= 16) {
+  if (isLastBeforeChange && !light && sec.role !== "build" && lengthSteps >= 16) {
     const fillStart = lengthSteps - (sec.energy > 0.8 ? 8 : 4);
     if (spec.genre === "trap" || spec.genre === "drill" || spec.genre === "phonk" || spec.genre === "dubstep") {
       // trap-style: drop the kick for the last beat (the classic "pause before the hook")
@@ -791,6 +828,14 @@ function genDrums(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number,
       for (let i = fillStart; i < lengthSteps; i++) hits.push({ index: i, velocity: 0.45 + 0.5 * ((i - fillStart) / (lengthSteps - fillStart)), micro: 0, probability: 1 });
       add(snareRole, hits);
     }
+  }
+
+  // a pattern that goes round more than once turns itself around on its last pass only
+  if (passes > 1 && !light) {
+    const on: [number, number] = [passes, passes], last = lengthSteps - 16;
+    if (spec.template.halfTime) add("snare", [[13, 0.4], [14, 0.6], [15, 0.8]].map(([st, v]) => ({ index: last + st!, velocity: v!, micro: 0, probability: 1, every: on })));
+    else if (FOUR_ON_FLOOR.has(spec.genre)) add(snareRole, [[11, 0.35], [14, 0.5], [15, 0.7]].map(([st, v]) => ({ index: last + st!, velocity: v!, micro: 0, probability: 1, every: on })));
+    else for (const [role, st, v] of [["tom-high", 10, 0.55], ["tom-mid", 13, 0.65], ["tom-low", 14, 0.75]] as const) add(role, [{ index: last + st, velocity: v, micro: 0, probability: 1, every: on }]);
   }
 
   // dedupe identical (index, micro) per role and humanize velocities slightly
@@ -842,6 +887,10 @@ function genBass(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, 
     notes.push({ pitch: foldPitch(pitch, 24, 52), startTick: Math.max(0, Math.round(startTick)), lengthTicks: Math.max(12, Math.round(Math.min(lengthTicks, lengthSteps * TICKS_PER_STEP - startTick))), velocity: clampN(velocity, 0.3, 1) });
   };
   const style = spec.styles.bass;
+  /** the scale note under a pitch: the way into the next chord */
+  const under = (m: number) => { let p = m - 1; while (!scale.includes((((p - spec.rootPc) % 12) + 12) % 12)) p--; return p; };
+  const nextRoot = (b: number) => (chords[b + 1] ?? chords[0]!).rootMidi;
+  const slideOdds = ({ drill: 0.75, trap: 0.4, phonk: 0.4, screwed: 0.25, "jersey-club": 0.15 } as Partial<Record<GenreId, number>>)[spec.genre] ?? 0;
 
   if (style === "808" || style === "dembow") {
     // 808 follows the kick: each kick starts a note that sustains until the next kick
@@ -858,12 +907,21 @@ function genBass(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, 
       if (k.index % 16 !== 0 && chance(rng, 0.25)) pitch = chance(rng, 0.5) ? pitch + 12 : fifthOf(chord);
       // glide: slight overlap into the next note so mono 808s slide
       const overlap = next && chance(rng, 0.3) ? 18 : -6;
-      push(pitch, tick, Math.min(TICKS_PER_BAR, end - tick + overlap), 0.85 + k.velocity * 0.15);
+      const length = Math.min(TICKS_PER_BAR, end - tick + overlap);
+      push(pitch, tick, length, 0.85 + k.velocity * 0.15);
+      // a long 808 bends up or on to the next root before it ends
+      if (length >= 144 && chance(rng, slideOdds)) {
+        const at = tick + Math.floor((length * pick(rng, [0.5, 0.625, 0.75])) / TICKS_PER_STEP) * TICKS_PER_STEP, up = pick(rng, [pitch + 12, pitch + 12, fifthOf(chord), nextRoot(bar)]);
+        const from = foldPitch(pitch, 24, 52), to = foldPitch(up, 24, 52);
+        if (to !== from && at < lengthSteps * TICKS_PER_STEP - 12) notes.push({ pitch: to, startTick: at, lengthTicks: pick(rng, [24, 36, 48]), velocity: 0.8, slide: true });
+      }
     });
   } else if (style === "offbeat") {
     for (let b = 0; b < bars; b++) {
       const c = chords[b]!;
       for (let beat = 0; beat < 4; beat++) push(beat % 2 === 1 && chance(rng, 0.3) ? c.rootMidi + 12 : c.rootMidi, b * TICKS_PER_BAR + beat * 96 + 48, 40, 0.85);
+      if (sec.energy > 0.6) push(c.rootMidi, b * TICKS_PER_BAR + 9 * TICKS_PER_STEP, 20, 0.62);
+      if (b % 2 === 1) push(under(nextRoot(b)), b * TICKS_PER_BAR + 15 * TICKS_PER_STEP, 20, 0.7);
     }
   } else if (style === "rolling") {
     const mask = pick(rng, ["xxx.xxx.xxx.xx.x", "x.xxx.xxx.xxx.xx", "xx.xxx.xx.xxx.x."]);
@@ -872,9 +930,18 @@ function genBass(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, 
       for (let s = 0; s < 16; s++) if (mask[s] === "x") push(s % 4 === 0 ? c.rootMidi : chance(rng, 0.2) ? c.rootMidi + 12 : c.rootMidi, b * TICKS_PER_BAR + s * TICKS_PER_STEP, 20, s % 4 === 0 ? 0.95 : 0.7);
     }
   } else if (style === "reese") {
-    for (let b = 0; b < bars; b += spec.template.harmonicBars) {
+    const gate = spec.genre === "dubstep" && sec.energy > 0.8 ? pick(rng, [[0, 3, 6, 12], [0, 6, 8, 14], [0, 4, 10, 12]]) : null;
+    if (gate) for (let b = 0; b < bars; b++) {
       const c = chords[b]!;
-      push(c.rootMidi, b * TICKS_PER_BAR, TICKS_PER_BAR * spec.template.harmonicBars - 12, 0.9);
+      gate.forEach((st, i) => push(i === 2 && b % 2 ? c.rootMidi + 12 : c.rootMidi, b * TICKS_PER_BAR + st * TICKS_PER_STEP, ((gate[i + 1] ?? 16) - st) * TICKS_PER_STEP - 8, i ? 0.82 : 0.95));
+    } else for (let b = 0; b < bars; b += spec.template.harmonicBars) {
+      const c = chords[b]!;
+      if (sec.energy > 0.8) { // two bars that move: held, then an answer an octave up and the way to the next chord
+        push(c.rootMidi, b * TICKS_PER_BAR, TICKS_PER_BAR + 72, 0.95);
+        push(c.rootMidi + 12, b * TICKS_PER_BAR + 480, 84, 0.78);
+        push(c.rootMidi, b * TICKS_PER_BAR + 576, 132, 0.88);
+        push(under(nextRoot(b + 1)), b * TICKS_PER_BAR + 720, 44, 0.8);
+      } else push(c.rootMidi, b * TICKS_PER_BAR, TICKS_PER_BAR * spec.template.harmonicBars - 12, 0.9);
     }
   } else if (style === "walking") {
     for (let b = 0; b < bars; b++) {
@@ -892,10 +959,14 @@ function genBass(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, 
       rhythm.forEach((s, i) => push(i % 2 === 1 && chance(rng, 0.4) ? fifthOf(c) : c.rootMidi, b * TICKS_PER_BAR + s * TICKS_PER_STEP, 60, i === 0 ? 0.95 : 0.8));
     }
   } else if (style === "sub") {
+    // [step, length, what]: r root, o octave, f fifth, n the way to the next chord
+    const lines: Array<Array<[number, number, "r" | "o" | "f" | "n"]>> = spec.genre === "pop"
+      ? [[[0, 3, "r"], [3, 3, "r"], [6, 2, "r"], [8, 3, "r"], [11, 3, "r"], [14, 2, "n"]], [[0, 7, "r"], [8, 2, "r"], [10, 4, "r"], [14, 2, "o"]]]
+      : [[[0, 9, "r"], [10, 4, "r"], [14, 2, "n"]], [[0, 6, "r"], [7, 6, "r"], [14, 2, "o"]], [[0, 10, "r"], [11, 3, "f"], [14, 2, "n"]]];
+    const line = pick(rng, lines);
     for (let b = 0; b < bars; b++) {
-      const c = chords[b]!;
-      push(c.rootMidi, b * TICKS_PER_BAR, sec.energy > 0.8 ? 180 : TICKS_PER_BAR - 12, 0.9);
-      if (sec.energy > 0.8) push(c.rootMidi, b * TICKS_PER_BAR + 240, 120, 0.8);
+      const c = chords[b]!, pitch = { r: c.rootMidi, o: c.rootMidi + 12, f: fifthOf(c), n: under(nextRoot(b)) };
+      for (const [st, len, what] of sec.energy > 0.5 ? line : line.slice(0, 1)) push(pitch[what], b * TICKS_PER_BAR + st * TICKS_PER_STEP, len * TICKS_PER_STEP - 6, st === 0 ? 0.92 : 0.78);
     }
   }
   return notes;
@@ -911,16 +982,19 @@ function genChords(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
   const chordAt = (c: BarChord, start: number, len: number, vel: number) => {
     for (const p of c.voicing) notes.push({ pitch: foldPitch(p, 45, 84), startTick: Math.round(start), lengthTicks: Math.max(12, Math.round(len)), velocity: clampN(vel, 0.2, 1) });
   };
+  const played = pick(rng, [[[0, 15.5, 1]], [[0, 9.5, 1], [10, 5.5, 0.8]], [[0, 6.5, 1], [7, 8.5, 0.82]], [[0, 3.5, 1], [6, 9.5, 0.85]]] as Array<Array<[number, number, number]>>);
+  const stabs = spec.genre === "house" || spec.genre === "jersey-club" ? pick(rng, [[2, 6, 10, 14], [2, 5, 10, 13], [0, 3, 6, 10], [3, 6, 11, 14]]) : spec.genre === "techno" ? pick(rng, [[2, 10], [6, 9], [3, 11]]) : [2, 6, 10, 14];
   for (let b = 0; b < bars; b++) {
     const c = chords[b]!;
     const bt = b * TICKS_PER_BAR;
     switch (style) {
       case "none": break;
-      case "pad": case "block":
+      case "block": case "pad":
+        if (style === "block" && spec.template.harmonicBars === 1 && sec.energy > 0.5) { for (const [st, len, k] of played) chordAt(c, bt + st * TICKS_PER_STEP, len * TICKS_PER_STEP, v * 0.9 * k); break; }
         if (b % spec.template.harmonicBars === 0) chordAt(c, bt, TICKS_PER_BAR * spec.template.harmonicBars - 6, v * 0.9);
         break;
       case "stabs":
-        for (let beat = 0; beat < 4; beat++) chordAt(c, bt + beat * 96 + 48, 30, v);
+        for (const [i, st] of stabs.entries()) chordAt(c, bt + st * TICKS_PER_STEP, 30, i % 2 ? v * 0.86 : v);
         break;
       case "skank":
         for (const s of [2, 6, 10, 14]) chordAt(c, bt + s * TICKS_PER_STEP, 26, v * 0.85);
@@ -950,13 +1024,30 @@ function genChords(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
 // ───────────────────────────── melody ─────────────────────────────
 
 const RHYTHMS: Record<MelodyStyle, string[]> = {
-  bells: ["x..x..x...x.x...|x..x..x.....x...", "x.x...x.x.x.....|x.x...x...x.x..."],
-  motif: ["x...x.x.....x...|x...x.x...x.x...", "x.x.x...x.x.....|x.x.x...x...x..."],
-  lead: ["x.x...x.x.x.....|x.x...x...x.xx..", "x...x.x.x...x...|x...x.x.x.x....."],
+  bells: ["x..x..x...x.x...|x..x..x.....x...", "x.x...x.x.x.....|x.x...x...x.x...", "x..x..x..x..x...|x.....x...x.....", "x...x...x.x.....|x...x.....x.x..."],
+  motif: ["x...x.x.....x...|x...x.x...x.x...", "x.x.x...x.x.....|x.x.x...x...x...", "..x.x.x...x.x...|x.......x.x.....", "x.....x.x...x...|x.....x.....x.x.", "x..x..x.....x.x.|x..x..x........."],
+  lead: ["x.x...x.x.x.....|x.x...x...x.xx..", "x...x.x.x...x...|x...x.x.x.x.....", "x..x..x.x.......|x..x..x.x.x.x...", "x.......x.x.x...|x.....x.x......."],
   arp: ["x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x."],
-  sparse: ["x.......x.....x.|x.......x.......", "x.....x.....x...|..........x....."],
+  sparse: ["x.......x.....x.|x.......x.......", "x.....x.....x...|..........x.....", "x...x.......x...|x...............", "..x.....x...x...|......x........."],
   none: [""],
 };
+
+/** A 2-bar tune: it sets off from a chord note, climbs to one high point about two thirds in and comes home. */
+function writeMotif(style: MelodyStyle, rng: Rng): Motif {
+  const rhythm = pick(rng, RHYTHMS[style]).replace("|", "");
+  const steps = [...rhythm].flatMap((c, i) => (c === "x" ? [i] : []));
+  const start = pick(rng, [0, 2, 4]), peak = start + pick(rng, [3, 4, 5]), home = pick(rng, [0, 2, 4].filter((d) => d !== start)), top = pick(rng, [0.5, 0.6, 0.7]);
+  const out: Motif = [];
+  steps.forEach((step, i) => {
+    const t = steps.length > 1 ? i / (steps.length - 1) : 0;
+    let degree = Math.round(t < top ? start + ((peak - start) * t) / top : peak + ((home - peak) * (t - top)) / (1 - top));
+    if (i && i < steps.length - 1) degree += pick(rng, [-1, 0, 0, 1, -2]);
+    const [a, b] = [out[i - 1]?.degree, out[i - 2]?.degree];
+    if (degree === a && (a === b || chance(rng, 0.6))) degree += degree > start ? -1 : 1; // no hammering on one note
+    out.push({ degree: clampN(degree, -3, 9), step, length: Math.max(1, Math.min(style === "sparse" ? 7 : 4, (steps[i + 1] ?? 32) - step)) });
+  });
+  return out;
+}
 
 /** Map a scale degree (any integer) to MIDI inside the melody scale around `baseOctaveMidi`. */
 function degreeToMidi(degree: number, rootPc: number, scale: number[], baseOctaveMidi: number): number {
@@ -966,10 +1057,30 @@ function degreeToMidi(degree: number, rootPc: number, scale: number[], baseOctav
   return baseOctaveMidi + rootPc + scale[idx]! + 12 * oct;
 }
 
+/** Chord notes up and down in 16ths or 8ths, with holes so it breathes and an octave more in the big sections. */
+function arpeggio(spec: ResolvedSpec, sec: ResolvedSection, bars: number, chords: BarChord[], mScale: number[], hook: boolean, rng: Rng): PitchedNote[] {
+  const mask = pick(rng, sec.energy > 0.75 ? ["xxxxxxxxxxxxxxxx", "xx.xxx.xxx.xxx.x", "x.xxx.xxx.xxx.xx"] : ["x.x.x.x.x.x.x.x.", "x..x..x.x..x..x.", "x.xx..x.x.xx..x."]);
+  const shape = pick(rng, [[0, 1, 2, 3, 4, 3, 2, 1], [0, 2, 1, 3, 2, 4], [4, 3, 2, 1, 0, 1, 2, 3], [0, 1, 2, 4, 3]]);
+  const notes: PitchedNote[] = [];
+  for (let b = 0; b < bars; b++) {
+    const c = chords[b]!, tones = c.tones.slice(0, 3).map((t) => spec.rootPc + t), ladder = [...tones, ...tones.map((t) => t + 12)];
+    let i = 0;
+    for (let s = 0; s < 16; s++) {
+      if (mask[s] !== "x") continue;
+      let pitch = foldPitch((hook ? 60 : 48) + ladder[shape[i++ % shape.length]!]!, 55, 88);
+      while (!mScale.includes((((pitch - spec.rootPc) % 12) + 12) % 12)) pitch--;
+      if (pitch < 55) pitch += 12;
+      notes.push({ pitch, startTick: b * TICKS_PER_BAR + s * TICKS_PER_STEP, lengthTicks: 20, velocity: clampN((s % 4 === 0 ? 0.86 : s % 2 ? 0.6 : 0.7) * (0.8 + 0.2 * sec.energy) + (rng() - 0.5) * 0.06, 0.25, 1) });
+    }
+  }
+  return notes;
+}
+
 function genMelody(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number, chords: BarChord[], rng: Rng, variant: "main" | "counter"): PitchedNote[] {
-  const style = spec.styles.melody;
+  const style = spec.styles.melody, given = sec.motif ?? spec.motif;
   if (style === "none") return [];
-  const mScale = SCALES[["trap", "drill", "phonk", "boom-bap", "afrobeats", "pop", "reggaeton", "dancehall"].includes(spec.genre) && SCALES[spec.harmonyScale]!.length === 7 && spec.scale !== "harmonic minor"
+  // a tune someone wrote keeps every note of the scale; ours lean on its five safest
+  const mScale = given ? SCALES[spec.scale]! : SCALES[["trap", "drill", "phonk", "boom-bap", "afrobeats", "pop", "reggaeton", "dancehall"].includes(spec.genre) && SCALES[spec.harmonyScale]!.length === 7 && spec.scale !== "harmonic minor"
     ? (spec.harmonyScale === "major" || spec.harmonyScale === "mixolydian" ? "pentatonic major" : "pentatonic minor")
     : spec.scale]!;
   const hScale = SCALES[spec.harmonyScale]!;
@@ -977,51 +1088,47 @@ function genMelody(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
   const bars = lengthSteps / STEPS_PER_BAR;
   const hook = sec.role === "hook" || sec.role === "chorus" || sec.role === "drop";
   // bases are octaves of C so degree math stays in key: C3 counter, C4 verse, C5 hooks & bells
-  const base = variant === "counter" ? 48 : style === "bells" || hook ? 72 : 60;
+  // and the tune's root sits between G and F# around them, so no key pushes it up into a whistle
+  const base = variant === "counter" ? 48 : (style === "bells" || hook ? 72 : 60) - (spec.rootPc >= 7 ? 12 : 0);
 
   if (variant === "counter") {
+    let prevCounter: number | null = null;
     // slow guide-tone line: chord 3rds/7ths, one note per harmonic span
     for (let b = 0; b < bars; b += spec.template.harmonicBars) {
       const c = chords[b]!;
       const tone = c.tones[1]! + (c.tones[3] !== undefined && chance(rng, 0.4) ? c.tones[3]! - c.tones[1]! : 0);
       let p = base + 12 + ((spec.rootPc + tone) % 12);
       if (p > 76) p -= 12;
+      if (prevCounter !== null && Math.abs(p + 12 - prevCounter) < Math.abs(p - prevCounter) && p + 12 <= 76) p += 12; // the shortest way from the last note
+      prevCounter = p;
       notes.push({ pitch: p, startTick: b * TICKS_PER_BAR, lengthTicks: TICKS_PER_BAR * spec.template.harmonicBars - 12, velocity: 0.55 + 0.2 * sec.energy });
     }
     return notes;
   }
 
   // build (or take) a 2-bar motif in scale degrees, then develop it as A A' A B over 8 bars
-  let motif = spec.motif;
-  if (!motif) {
-    const rhythm = pick(rng, RHYTHMS[style]).replace("|", "");
-    motif = [];
-    let deg = pick(rng, [0, 2, 4, 7]);
-    for (let s = 0; s < 32; s++) {
-      if (rhythm[s] !== "x") continue;
-      let next = s + 1;
-      while (next < 32 && rhythm[next] !== "x") next++;
-      const len = Math.max(1, Math.min(style === "sparse" ? 6 : 4, next - s));
-      motif.push({ degree: deg, step: s, length: len });
-      const leap = chance(rng, 0.18);
-      deg += leap ? pick(rng, [-4, -3, 3, 4]) : pick(rng, [-2, -1, -1, 1, 1, 2, 0]);
-      deg = clampN(deg, -3, 9);
-    }
-  }
+  if (style === "arp" && !given) return arpeggio(spec, sec, bars, chords, mScale, hook, rng);
+  let motif: Motif = given ?? writeMotif(style, rng);
+  // a verse leaves room for a voice: the hook's tune with some of its off-beats left out
+  if (!given && !hook && sec.role !== "intro") motif = motif.filter((m, i) => i === 0 || m.step % 4 === 0 || (m.step * 7 + spec.seed) % 5 > 1);
+  const lift = pick(rng, [2, -1, 3]), echoUp = !given && chance(rng, 0.5);
   for (let phrase = 0; phrase * 2 < bars; phrase++) {
     const startBar = phrase * 2;
     const variantN = phrase % 4; // 0=A 1=A' 2=A 3=B
-    const transpose = variantN === 3 ? pick(rng, [2, -1, 3]) : 0;
-    for (const m of motif) {
-      if (variantN === 1 && m.step >= 16 && chance(rng, 0.5)) continue; // A' answers with space
+    const last = motif[motif.length - 1];
+    const plays = variantN === 1 && !given ? motif.filter((m) => m.step < 16 || m.step < 26) : motif; // A' answers: it comes to rest early
+    for (const m of plays) {
+      if (given && variantN === 1 && m.step >= 16 && m !== last && chance(rng, 0.3)) continue;
+      const rests = variantN === 1 && !given && m === plays[plays.length - 1];
+      const transpose = rests ? 0 : variantN === 3 ? (given ? 0 : lift) : variantN === 2 && echoUp && m.step >= 16 ? 1 : 0;
       const bar = startBar + Math.floor(m.step / 16);
       if (bar >= bars) continue;
       const chord = chords[bar]!;
       // degrees are documented against the 7-note scale (2 = third, 4 = fifth); the melody
       // scale (often its pentatonic subset) is enforced by the snap below
-      let midi = degreeToMidi(m.degree + transpose, spec.rootPc, hScale, base);
+      let midi = degreeToMidi((rests ? clampN(m.degree, 0, 4) : m.degree) + transpose, spec.rootPc, hScale, base);
       // strong beats land on chord tones (keeps the line consonant with the harmony)
-      if (m.step % 8 === 0) {
+      if (m.step % 8 === 0 || rests) {
         const chordPcs = chord.tones.map((t) => (spec.rootPc + t) % 12);
         let bestMidi = midi, bestDist = 99;
         for (let d = -3; d <= 3; d++) {
@@ -1032,10 +1139,13 @@ function genMelody(spec: ResolvedSpec, sec: ResolvedSection, lengthSteps: number
       }
       // final safety: never leave the key
       while (!mScale.includes((((midi - spec.rootPc) % 12) + 12) % 12)) midi--;
+      let pitch = foldPitch(midi, 55, given ? 96 : 90);
+      const [a, b2] = [notes[notes.length - 1]?.pitch, notes[notes.length - 2]?.pitch];
+      if (!given && pitch === a && a === b2) { do pitch--; while (!mScale.includes((((pitch - spec.rootPc) % 12) + 12) % 12)); }
       notes.push({
-        pitch: foldPitch(midi, 55, 96),
+        pitch,
         startTick: bar * TICKS_PER_BAR + (m.step % 16) * TICKS_PER_STEP,
-        lengthTicks: Math.max(12, m.length * TICKS_PER_STEP - 4),
+        lengthTicks: rests ? Math.min(6, 32 - m.step) * TICKS_PER_STEP - 4 : Math.max(12, m.length * TICKS_PER_STEP - 4),
         velocity: clampN((m.step % 4 === 0 ? 0.85 : 0.68) * (0.8 + 0.2 * sec.energy) + (rng() - 0.5) * 0.06, 0.25, 1),
       });
     }
@@ -1058,29 +1168,38 @@ function mixPlanFor(spec: ResolvedSpec, sections: ProducedSection[]): MixPlan {
     const start = s.startBar * TICKS_PER_BAR, len = s.bars * TICKS_PER_BAR;
     if (s.role === "intro") sweeps.push({ startTick: start, lengthTicks: len, fromHz: 350, toHz: 20000 });
     if (s.role === "build") sweeps.push({ startTick: start, lengthTicks: len, fromHz: 900, toHz: 20000 });
+    if (s.role === "breakdown") sweeps.push({ startTick: start, lengthTicks: len, fromHz: 700, toHz: 20000 });
+    if (s.role === "outro" && s === sections[sections.length - 1]) sweeps.push({ startTick: start, lengthTicks: len, fromHz: 20000, toHz: 600 });
   }
+  // how the sidechained parts breathe with the kick
+  const duck = { house: { depth: 0.7, release: 0.16 }, techno: { depth: 0.65, release: 0.13 }, dnb: { depth: 0.55, release: 0.09 }, dubstep: { depth: 0.55, release: 0.12 }, pop: { depth: 0.45, release: 0.12 }, synthwave: { depth: 0.55, release: 0.18 } }[spec.genre as string] ?? { depth: 0.6, release: 0.13 };
+  const pump = m.sidechain ? { sidechained: true, duck } : {};
+  // the faders here are only a start: applyProduction sets every level from what the part measures (part-levels.ts)
   return {
     parts: {
-      kick: part(-2.5, [{ type: "eq3", params: { low: 2, mid: -2, high: 1 } }, { type: "transient", params: { attack: 0.6, sustain: -3 } }]),
-      drums: part(-6, [{ type: "eq3", params: { low: -3, mid: 0, high: 2 } }, { type: "compressor", params: { threshold: -18, ratio: 3, attack: 0.01, release: 0.15 } }], { reverbSendDb: revDb(m.reverb * 0.4) }),
-      bass: part(-5, [{ type: "saturation", params: { drive: clampN(sat * 0.8, 0, 1), warmth: 0.6 } }, { type: "eq3", params: { low: 1, mid: -1, high: -4 } }], { sidechained: m.sidechain }),
-      chords: part(-11, [{ type: "eq3", params: { low: -8, mid: 0, high: 1, lowFreq: 220 } }, { type: "widener", params: { width: m.width, rate: 4, depth: 0.4 } }], { reverbSendDb: revDb(m.reverb), sidechained: m.sidechain, pan: 0 }),
-      melody: part(-8.5, [{ type: "eq3", params: { low: -10, mid: 1, high: 2, lowFreq: 300 } }], { reverbSendDb: revDb(m.reverb * 0.8), delaySendDb: revDb(m.delay), pan: 0.08 }),
-      counter: part(-14, [{ type: "eq3", params: { low: -10, mid: 0, high: 0, lowFreq: 300 } }, { type: "chorus", params: { rate: 0.8, depth: 0.5, wet: 0.4 } }], { reverbSendDb: revDb(m.reverb * 1.1), sidechained: m.sidechain, pan: -0.12 }),
-      fx: part(-12, [{ type: "eq3", params: { low: -12, mid: 0, high: 0, lowFreq: 250 } }], { reverbSendDb: revDb(0.6) }),
+      kick: part(0, [{ type: "eq3", params: { low: 1.5, mid: -2, high: 1, lowFreq: 110 } }, { type: "transient", params: { attack: 0.5, sustain: -3 } }]),
+      drums: part(0, [{ type: "eq3", params: { low: -4, mid: 0, high: 1, lowFreq: 160, highFreq: 7000 } }, { type: "compressor", params: { threshold: -16, ratio: 2, attack: 0.02, release: 0.12 } }], { reverbSendDb: revDb(m.reverb * 0.4) }),
+      bass: part(-5, [{ type: "saturation", params: { drive: clampN(sat * 0.6, 0, 1), warmth: 0.6 } }, { type: "midside", params: { width: BASS_WIDTH[spec.genre] ?? 0, mono: 140 } }], pump),
+      chords: part(-11, [{ type: "eq3", params: { low: -14, mid: 0, high: 1, lowFreq: 190, highFreq: 5000 } }, { type: "midside", params: { width: 1 + m.width * 0.6, mono: 180 } }, { type: "chorus", params: { rate: 0.5, depth: 0.35, wet: 0.15 + m.width * 0.25 } }], { reverbSendDb: revDb(m.reverb), ...pump }),
+      melody: part(-8.5, [{ type: "eq3", params: { low: -14, mid: 0.5, high: 1.5, lowFreq: 220, highFreq: 4000 } }], { reverbSendDb: revDb(m.reverb * 0.8), delaySendDb: revDb(m.delay), pan: 0.08 }),
+      counter: part(-14, [{ type: "eq3", params: { low: -14, mid: -1, high: 0, lowFreq: 250 } }, { type: "midside", params: { width: 1.5, mono: 250 } }, { type: "chorus", params: { rate: 0.8, depth: 0.5, wet: 0.4 } }], { reverbSendDb: revDb(m.reverb * 1.1), ...pump, pan: -0.15 }),
+      fx: part(0, [{ type: "eq3", params: { low: -12, mid: 0, high: 0, lowFreq: 200 } }], { reverbSendDb: revDb(0.6) }),
     },
-    reverb: { decay: 1.6 + m.reverb * 3, preDelay: 0.02 },
+    reverb: { decay: 1.4 + m.reverb * 3, preDelay: 0.02 },
     delay: { time: clampN(beatSec * 0.75, 0.02, 1.5), feedback: 0.3 + m.delay * 0.25 },
     master: [
+      { type: "midside", params: { mono: 110 } },
       { type: "eq3", params: { low: 0.5, mid: -0.5, high: 1 } },
-      { type: "compressor", params: { threshold: -14, ratio: 2, attack: 0.03, release: 0.25, knee: 12 } },
+      { type: "compressor", params: { threshold: -14, ratio: 1.6, attack: 0.03, release: 0.2, knee: 12 } },
       // drive into the limiter: the auto-mix raises this (never the post-limiter fader) to reach loudness
       { type: "gain", params: { gain: 6 } },
-      { type: "limiter", params: { threshold: -1 } },
+      { type: "limiter", params: { threshold: -2 } },
     ],
     filterSweeps: sweeps,
   };
 }
+/** Basses with something to say above the sub keep some width there; the rest are mono. */
+const BASS_WIDTH: Partial<Record<GenreId, number>> = { dnb: 0.8, dubstep: 0.7, synthwave: 0.5, techno: 0.3 };
 
 // ───────────────────────────── main entry ─────────────────────────────
 
@@ -1191,14 +1310,18 @@ export function buildProduction(raw: ProductionSpec | ResolvedSpec): Production 
     const fillIntoNext = !!next && next.energy > sec.energy;
     const sub = (what: string) => seededRng(spec.seed ^ hash(`${sec.name}|${what}`));
 
-    let kickHits: DrumHit[] = [];
+    const kickHits: DrumHit[] = [];
     if (sec.parts.includes("drums")) {
-      const drums = genDrums(spec, sec, lengthSteps, fillIntoNext, sub("drums"));
-      kickHits = drums.kick ?? [];
-      if (Object.keys(drums).length) parts.push({ role: "drums", section: sec.name, lengthSteps, drums });
+      // four bars that go round, unless the section ends in a fill or a build
+      const loops = !fillIntoNext && sec.role !== "build" && sec.role !== "pre-chorus" && patternBars >= 8 && patternBars % 4 === 0 && sec.bars <= 32;
+      const drumSteps = loops ? 64 : lengthSteps;
+      const drums = genDrums(spec, sec, drumSteps, fillIntoNext, sub("drums"), loops ? sec.bars / 4 : 1);
+      for (let at = 0; at < lengthSteps; at += drumSteps) for (const h of drums.kick ?? []) if (!h.every) kickHits.push({ ...h, index: h.index + at });
+      if (Object.keys(drums).length) parts.push({ role: "drums", section: sec.name, lengthSteps: drumSteps, drums });
     }
     if (sec.parts.includes("bass") && spec.styles.bass !== "none") {
-      const notes = genBass(spec, sec, lengthSteps, chords, kickHits, sub("bass"));
+      let notes = genBass(spec, sec, lengthSteps, chords, kickHits, sub("bass"));
+      if (sec.role === "build" && patternBars >= 2) notes = notes.filter((n) => n.startTick < (lengthSteps - 16) * TICKS_PER_STEP).map((n) => ({ ...n, lengthTicks: Math.min(n.lengthTicks, (lengthSteps - 16) * TICKS_PER_STEP - n.startTick) }));
       if (notes.length) parts.push({ role: "bass", section: sec.name, lengthSteps, notes });
     }
     if (sec.parts.includes("chords")) {
@@ -1206,7 +1329,7 @@ export function buildProduction(raw: ProductionSpec | ResolvedSpec): Production 
       if (notes.length) parts.push({ role: "chords", section: sec.name, lengthSteps, notes });
     }
     if (sec.parts.includes("melody")) {
-      const notes = genMelody(spec, sec, lengthSteps, chords, seededRng(spec.seed ^ hash("motif")), "main");
+      const notes = genMelody(spec, sec, lengthSteps, chords, seededRng(spec.seed ^ hash(`motif|${spec.genre}`)), "main");
       if (notes.length) parts.push({ role: "melody", section: sec.name, lengthSteps, notes });
     }
     if (sec.parts.includes("counter")) {

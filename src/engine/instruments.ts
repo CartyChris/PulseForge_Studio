@@ -714,10 +714,10 @@ export const INSTRUMENT_PRESETS: InstrumentPreset[] = [
   { id: "bass-picked", name: "Picked Bass", category: "Bass", engineId: "pluck", params: { decay: 0.5, cutoff: 2400, mono: 1, glide: 0.02, drive: 0.25, delay: 0 } },
   // Leads
   { id: "lead-super", name: "Supersaw Lead", category: "Synth Leads", engineId: "subtractive", params: { osc: 2, unison: 5, detune: 25, cutoff: 9000, attack: 0.01, decay: 0.3, sustain: 0.8, release: 0.3 } },
-  { id: "lead-square", name: "Square Lead", category: "Synth Leads", engineId: "subtractive", params: { osc: 1, mono: 1, glide: 0.06, cutoff: 6000, attack: 0.005, sustain: 0.9, release: 0.15 } },
+  { id: "lead-square", name: "Square Lead", category: "Synth Leads", engineId: "subtractive", params: { osc: 3, mono: 1, glide: 0.06, cutoff: 6000, attack: 0.005, sustain: 0.9, release: 0.15 } },
   { id: "lead-whistle", name: "Whistle Lead", category: "Synth Leads", engineId: "subtractive", params: { osc: 0, mono: 1, glide: 0.09, cutoff: 12000, lfoRate: 5.5, lfoDepth: 0.15, attack: 0.05, sustain: 1, release: 0.2 } },
   { id: "lead-trance", name: "Trance Pluck", category: "Synth Leads", engineId: "pluck", params: { decay: 0.22, cutoff: 10000, delay: 0.55, drive: 0.2 } },
-  { id: "lead-retro", name: "Retro Chip", category: "Synth Leads", engineId: "subtractive", params: { osc: 1, unison: 1, cutoff: 14000, attack: 0.001, decay: 0.08, sustain: 0.6, release: 0.05 } },
+  { id: "lead-retro", name: "Retro Chip", category: "Synth Leads", engineId: "subtractive", params: { osc: 3, unison: 1, cutoff: 14000, attack: 0.001, decay: 0.08, sustain: 0.6, release: 0.05 } },
   // Keys
   { id: "keys-house-organ", name: "House Organ", category: "Keys", engineId: "epiano", params: { bell: 0.6, chorusDepth: 0.15, release: 0.3 } },
   { id: "keys-clav", name: "Clav", category: "Keys", engineId: "pluck", params: { decay: 0.4, cutoff: 5200, drive: 0.35, delay: 0 } },

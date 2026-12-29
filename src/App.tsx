@@ -211,7 +211,7 @@ export function App() {
             return;
           }
         }
-        const p = PROJECT_TEMPLATES.find((t) => t.id === "hiphop-90")!.create();
+        const p = PROJECT_TEMPLATES.find((t) => t.id === "beat-rack")!.create();
         await saveProject(p);
         setProject(p);
       } catch (e) {

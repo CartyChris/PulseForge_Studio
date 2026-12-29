@@ -29,8 +29,8 @@ let serial = 0;
 let stopCurrent: (() => void) | null = null;
 export const stopPreview = (): void => { stopCurrent?.(); };
 
-/** Renders, then plays. `on` hears "playing" once there is sound and "stopped" at the end, on cancel, or when something else is previewed. */
-export async function playPreview(p: Project, on: (state: "playing" | "stopped") => void, bars = 4): Promise<void> {
+/** Renders, then plays (from the first bars, or from `fromTick`). `on` hears "playing" once there is sound and "stopped" at the end, on cancel, or when something else is previewed. */
+export async function playPreview(p: Project, on: (state: "playing" | "stopped") => void, bars = 4, fromTick?: number): Promise<void> {
   stopPreview();
   const id = `preview-${++serial}`;
   let stopSound: (() => void) | null = null, timer: ReturnType<typeof setTimeout> | undefined, over = false;
@@ -45,7 +45,7 @@ export async function playPreview(p: Project, on: (state: "playing" | "stopped")
   };
   stopCurrent = stop;
   try {
-    const plan = previewPlan(p, bars);
+    const plan = fromTick === undefined ? previewPlan(p, bars) : { project: p, fromTick, toTick: fromTick + bars * ticksPerBar(p.timeSignature) };
     if (!plan) throw new Error("There is nothing to hear in it yet");
     if (engine.playing) engine.pause();
     await ensureProjectAssetsLoaded(plan.project);

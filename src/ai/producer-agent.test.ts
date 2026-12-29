@@ -85,7 +85,8 @@ describe("runProducer (end-to-end harness)", () => {
     const drive = master.effects.find((e) => e.type === "gain")!;
     expect(master.effects.map((e) => e.type).slice(-2)).toEqual(["gain", "limiter"]); // drive sits before the limiter
     expect(master.volumeDb).toBe(0); // the post-limiter fader never goes above 0 dB
-    expect(drive.params.gain).toBe(18); // 6 dB default + pass 1's +12; pass 2's move reverted
+    const first = (vi.mocked(h.deps.render).mock.calls[0]![0] as Project).mixer.channels.find((c) => c.id === MASTER_ID)!.effects.find((e) => e.type === "gain")!;
+    expect(drive.params.gain! - first.params.gain!).toBe(12); // what the producer set + pass 1's +12; pass 2's move reverted
     expect(s.metrics!.lufs).toBeGreaterThan(s.metricsBefore!.lufs);
     expect(h.deps.render).toHaveBeenCalledTimes(3);
     expect(s.notes.join(" ")).toMatch(/pass 2 didn't help/);
@@ -154,8 +155,8 @@ describe("runProducer (end-to-end harness)", () => {
 describe("autoMixCommands", () => {
   it("does nothing on silence and targets genre loudness", () => {
     expect(autoMixCommands(createEmptyProject(), mixMetrics([new Float32Array(10)], 8000), -9).commands).toHaveLength(0);
-    expect(loudnessTarget({ genre: "house" })).toBe(-7.5);
-    expect(loudnessTarget({ genre: "lofi" })).toBe(-11);
+    expect(loudnessTarget({ genre: "house" })).toBe(-8.5);
+    expect(loudnessTarget({ genre: "lofi" })).toBe(-12);
   });
   it("uses the master fader first while the peaks have room, makeup only for the rest", () => {
     const p = applyCommands(createEmptyProject(), [{ type: "addEffect", mixerChannelId: MASTER_ID, effectType: "compressor", params: {} }]);

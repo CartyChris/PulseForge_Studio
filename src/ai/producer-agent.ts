@@ -16,6 +16,7 @@ import type { Project } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
 import { buildProduction, describeProduction, GENRES, type Production, type ProductionSpec, ProductionSpecSchema, applyComplexity, COMPLEXITY_PLAN_HINT, COMPLEXITY_REFINE_PASSES, type Complexity } from "../../shared/producer";
+import { loudnessTarget } from "../../shared/part-levels";
 import { directFromPrompt } from "../../shared/director";
 import type { ProduceCritique } from "../../shared/producer-ai";
 import { applyProduction } from "../state/production";
@@ -73,12 +74,7 @@ const STAGE_LABELS: Record<StageId, string> = {
   plan: "Planning the beat", compose: "Writing the music", arrange: "Arranging the song", mix: "Mixing & mastering", review: "Producer review",
 };
 
-/** Loudness targets by form (LUFS). One higher than they were with the old estimate, which read bass-heavy
- *  beats about 1 dB too quiet: the mixes come out at the same level as before. */
-export function loudnessTarget(spec: Pick<ProductionSpec, "genre">): number {
-  const form = GENRES[spec.genre].form;
-  return form === "edm" ? -7.5 : form === "chill" ? -11 : spec.genre === "rnb" ? -10 : -8.5;
-}
+export { loudnessTarget };
 
 /**
  * Rule-based gain staging from measurements. Uses the producer's own master chain
@@ -144,7 +140,7 @@ export function autoMixCommands(project: Project, m: MixMetrics, target: number,
     notes.push(`Peaks at ${m.peakDb} dBFS — tightened the limiter`);
   }
   const bass = tonal ? project.mixer.channels.find((c) => c.name.startsWith("Bass")) : undefined;
-  if (bass && m.low > 0.62) {
+  if (bass && m.low > 0.85) {
     commands.push({ type: "setTrackVolume", mixerChannelId: bass.id, volumeDb: Math.max(-30, bass.volumeDb - 2) });
     notes.push(`Low end is ${(m.low * 100).toFixed(0)}% of the energy — bass down 2 dB`);
   } else if (bass && m.low < 0.2) {
@@ -154,7 +150,7 @@ export function autoMixCommands(project: Project, m: MixMetrics, target: number,
   if (tonal && eq && m.high > 0.28) {
     commands.push({ type: "setEffectParameter", mixerChannelId: MASTER_ID, effectId: eq.id, param: "high", value: Math.max(-24, (eq.params.high ?? 0) - 1.5) });
     notes.push("Top end a little harsh — master high shelf −1.5 dB");
-  } else if (tonal && eq && m.high < 0.04) {
+  } else if (tonal && eq && m.high < 0.004) {
     commands.push({ type: "setEffectParameter", mixerChannelId: MASTER_ID, effectId: eq.id, param: "high", value: Math.min(24, (eq.params.high ?? 0) + 1.5) });
     notes.push("Dull top end — master high shelf +1.5 dB");
   }

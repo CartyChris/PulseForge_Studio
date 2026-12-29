@@ -102,7 +102,7 @@ describe("producer — grooves are genre-correct", () => {
   it("808 bass follows the kick", () => {
     const p = buildProduction(spec({ genre: "trap" }));
     const kickTicks = new Set(drumsIn(p, "Verse").kick!.map((h) => h.index * TICKS_PER_STEP + h.micro));
-    const bass = partsOf(p, "bass").find((x) => x.section === "Verse")!.notes!;
+    const bass = partsOf(p, "bass").find((x) => x.section === "Verse")!.notes!.filter((n) => !n.slide); // a slide only bends the note already ringing
     const onKick = bass.filter((n) => kickTicks.has(n.startTick)).length;
     expect(onKick / bass.length).toBeGreaterThan(0.9);
   });
