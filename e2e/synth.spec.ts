@@ -77,7 +77,10 @@ test("every engine: a held note sounds until let go, then stops; stop is quick a
       const params = Object.fromEntries(Object.entries(p).filter(([k]) => e.params.some((d: any) => d.key === k)));
       const x = await S.render(S.synth(e.id, params), [[0, (i: any) => i.attack(60, 0, 0.8)], [1, (i: any, t: number) => i.release(60, t)]], 2.5);
       const y = await S.render(S.synth(e.id, params), [[0, (i: any) => { i.attack(60, 0, 0.8); i.triggerAttackRelease(64, 5, 0.1, 0.8); }], [0.5, (i: any, t: number) => i.releaseAll(t)]], 1.2);
-      out.push({ id: e.id, early: S.db(x, 0.1, 0.3), held: S.db(x, 0.8, 0.98), after: S.db(x, 2.3, 2.5), stopped: S.db(y, 0.7, 1), click: S.step(y, 0.49, 0.6) / S.step(y, 0.2, 0.49) });
+      // a voice used a second and third time sounds like the first: nothing of the old note comes back
+      const z = await S.render(S.synth(e.id, params), [0, 1, 2].map((s) => [s, (i: any, t: number) => i.triggerAttackRelease(60 - s * 12, 0.4, t, 0.8)] as const), 2.6);
+      const one = await S.render(S.synth(e.id, params), [[0, () => {}], [2, (i: any, t: number) => i.triggerAttackRelease(36, 0.4, t, 0.8)]], 2.6);
+      out.push({ reuse: +(S.db(z, 2.05, 2.4) - S.db(one, 2.05, 2.4)).toFixed(2), id: e.id, early: S.db(x, 0.1, 0.3), held: S.db(x, 0.8, 0.98), after: S.db(x, 2.3, 2.5), stopped: S.db(y, 0.7, 1), click: S.step(y, 0.49, 0.6) / S.step(y, 0.2, 0.49) });
     }
     return out;
   });
@@ -86,6 +89,7 @@ test("every engine: a held note sounds until let go, then stops; stop is quick a
   for (const r of rows) {
     expect.soft(r.early, `${r.id} speaks`).toBeGreaterThan(-45);
     if (!["pluck", "string", "fm", "piano", "epiano"].includes(r.id)) expect.soft(r.held, `${r.id} still sounding at 1 s`).toBeGreaterThan(-45);
+    expect.soft(Math.abs(r.reuse), `${r.id} third note as loud as a first`).toBeLessThan(1);
     expect.soft(r.after, `${r.id} silent after release`).toBeLessThan(-70);
     expect.soft(r.stopped, `${r.id} silenced by releaseAll`).toBeLessThan(-60);
     expect.soft(r.click, `${r.id} stops without a click`).toBeLessThan(1.6);
@@ -113,13 +117,20 @@ test("no dead knobs: every control of every engine changes the sound while it pl
           [0, (i: any) => { i.attack(48, 0, 0.8); }],
           [0.25, (i: any) => { if (set) i.set(set); }],
           [0.4, (i: any, t: number) => i.attack(55, t, 0.8)],
-          [0.7, (i: any, t: number) => { i.release(48, t); i.release(55, t); }],
-        ], 1.1);
+          [0.55, (i: any, t: number) => { i.release(48, t); i.release(55, t); }],
+          [0.9, (i: any, t: number) => i.triggerAttackRelease(52, 0.3, t, 0.8)],
+        ], 1.4);
         const was = await play(null), now = await play({ [d.key]: to });
-        let diff = 0, sum = 0, before = 0;
-        for (let i = 0; i < was.length; i++) { const q = (was[i] - now[i]) ** 2; if (i < 0.24 * S.RATE) before += q; diff += q; sum += was[i] ** 2; }
+        // the 20 ms where it matters most, against the level of the whole
+        let part = 0, diff = 0, sum = 0, before = 0;
+        for (let i = 0; i < was.length; i++) {
+          const q = (was[i] - now[i]) ** 2;
+          if (i < 0.24 * S.RATE) before += q;
+          part += q; sum += (was[i] ** 2 * 882) / was.length;
+          if (i % 882 === 881) { diff = Math.max(diff, part); part = 0; }
+        }
         n++;
-        if (diff / sum < 1e-4) dead.push(`${e.id}.${d.key} (${(10 * Math.log10(diff / sum + 1e-18)).toFixed(0)} dB)`);
+        if (diff / sum < 1e-3) dead.push(`${e.id}.${d.key} (${(10 * Math.log10(diff / sum + 1e-18)).toFixed(0)} dB)`);
         if (before / sum < 1e-9) moved++;
         if (!now.every((v: number) => Math.abs(v) < 4)) loud.push(`${e.id}.${d.key}`);
       }
@@ -284,7 +295,7 @@ test("Instrument page: knobs act on the playing sound with no rebuild, the envel
     await page.setViewportSize({ width, height: 800 });
     const poke = await page.evaluate(() => [...document.querySelectorAll(".snd-group, .hold-keys")].flatMap((c) => {
       const box = c.getBoundingClientRect();
-      return [...c.querySelectorAll("*")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > box.right + 1 || r.left < box.left - 1; }).map((e) => `${e.tagName}.${e.getAttribute("class")}`);
+      return [...c.querySelectorAll(":not(option)")].filter((e) => { const r = e.getBoundingClientRect(); return r.right > box.right + 1 || r.left < box.left - 1; }).map((e) => `${e.tagName}.${e.getAttribute("class")}`);
     }));
     expect(poke, `${width}px`).toEqual([]);
   }

@@ -335,7 +335,7 @@ export class VoiceBank {
     });
     const body: Body = {
       pitchNode, tail, pan: null, layers, input, filter, wobble, bend: null, sources: [], lfos: new Set(), notes: [], start: -1, offAt: -1, end: -1, all,
-      amp: new Env(new Curve(ampNode.gain), spec.linear), pitch: new Curve(pitchNode.offset, 0, (c) => c - REF),
+      amp: new Env(new Curve(ampNode.gain), spec.linear), pitch: new Curve(pitchNode.offset, 0, (c) => c - REF, !!spec.sample),
     };
     if (spec.sample) {
       body.bend = this.gain(Math.pow(2, this.bendSemis / 12), all);
@@ -424,6 +424,7 @@ export class VoiceBank {
   }
 
   private startSources(b: Body, midi: number, t: number, hit: SampleHit | null): void {
+    b.sources = []; // the last note's are already due to stop: leave them to it
     b.lfos.clear();
     this.startLfos(b, t);
     if (hit) {
@@ -511,6 +512,12 @@ export class VoiceBank {
     if (hit && spec.oneShot?.()) n.off = t + (hit.buffer.duration / Math.pow(2, (n.midi - hit.root) / 12)) * (n.glides.length ? 4 : 1);
     const mono = !!spec.mono?.();
     let old: Body | null = null, waiting: Held[] = [], from: number | null = null;
+    if (mono && !(this.solo && this.solo.end > t)) {
+      // just switched from chords: carry on from the newest note, let the others go
+      const busy = this.bodies.filter((b) => b.end > t).sort((a, b) => b.start - a.start);
+      if (busy[0]) this.solo = busy[0];
+      for (const b of busy.slice(1)) this.kill(b, t);
+    }
     if (mono && this.solo) {
       old = this.solo;
       waiting = old.notes.filter((x) => x.off > t + 0.001);
