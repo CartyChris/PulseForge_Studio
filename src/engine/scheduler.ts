@@ -216,6 +216,9 @@ const MARGIN = 192;
 /** effects that move with the bar are re-aimed at most this often while the tempo moves */
 const RESYNC_TICKS = 96;
 
+/** Instruments with something in time (a synced LFO, an echo) take the tempo from here. */
+const tellTempo = (graph: BuiltGraph, bpm: number, time: number): void => { for (const inst of graph.instruments.values()) inst.tempo?.(bpm, time); };
+
 export interface Schedule {
   /** the transport is, or will be, at `tick` at `time`: controls, clips in progress and the coming bars */
   start(tick: number, time: number): void;
@@ -241,7 +244,7 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
   for (const ev of events.audio) if (ev.reversed) { const b = resolve(ev.assetId); if (b) reversedOf(b); } // now, not when it must sound
   let planned: { id: number; tick: number }[] = [], plannedTo = 0, synced = -Infinity;
   let set: SetClip[] = [];
-  const aim = (tick: number, time: number) => { synced = tick; syncEffects(graph.mixer, { ...opts.project(), bpm: bpmAt(tempo, tick) }, tick, time); };
+  const aim = (tick: number, time: number) => { synced = tick; syncEffects(graph.mixer, { ...opts.project(), bpm: bpmAt(tempo, tick) }, tick, time); tellTempo(graph, bpmAt(tempo, tick), time); };
   const setTempo = (bpm: number, time: number, tick: number) => {
     transport.bpm.setValueAtTime(bpm, time);
     if (tick - synced >= RESYNC_TICKS || tick === tempo.changes[tempo.changes.length - 1]?.tick) aim(tick, time);
@@ -320,6 +323,7 @@ export function playThrough(events: EventList, graph: BuiltGraph, resolve: Buffe
     if (tick - synced < RESYNC_TICKS && tick !== tempo.changes[tempo.changes.length - 1]?.tick) return;
     synced = tick;
     syncEffects(graph.mixer, { ...opts.project(), bpm }, songTick + tick, time);
+    tellTempo(graph, bpm, time);
   };
   syncEffects(graph.mixer, { ...opts.project(), bpm: tempo.bpm }, songTick, 0);
   return (ms) => {

@@ -6,6 +6,7 @@ import * as Tone from "tone";
 import { newId, type EffectInstance, type EffectType } from "../../shared/project";
 import type { ParamDesc } from "./instruments";
 import { FX_DEFS } from "./fx/defs";
+import { AutoPan } from "./fx/auto-pan";
 import { at, glide } from "./fx/glide";
 import { Room } from "./fx/room";
 import { MAX_DELAY_SEC } from "./fx/notes";
@@ -412,7 +413,7 @@ export const EFFECT_DEFS: Record<EffectType, EffectDef> = {
       { key: "wet", name: "Mix", min: 0, max: 1, default: 1 },
     ],
     create(p) {
-      const n = new Tone.AutoPanner({ frequency: p.rate ?? 1, depth: p.depth ?? 1, wet: p.wet ?? 1 }).start();
+      const n = new AutoPan({ frequency: p.rate ?? 1, depth: p.depth ?? 1, wet: p.wet ?? 1 });
       return simple(n, {
         rate: at((x) => x.frequency), depth: at((x) => x.depth), wet: at((x) => x.wet),
       });

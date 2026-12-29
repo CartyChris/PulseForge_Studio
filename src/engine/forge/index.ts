@@ -7,7 +7,7 @@ import type { InstrumentInstance, SynthEngine } from "../instruments";
 import { isOfflineContext } from "../sampler";
 import { completeForgeParams, FORGE_PARAMS } from "./params";
 
-export interface ForgeEvent { t: "on" | "off" | "glide" | "bend" | "wheel" | "press" | "set" | "panic"; frame?: number; id?: number; midi?: number; vel?: number; pan?: number; dur?: number; x?: number; p?: Record<string, number> }
+export interface ForgeEvent { t: "on" | "off" | "glide" | "bend" | "wheel" | "press" | "set" | "tempo" | "panic"; frame?: number; id?: number; midi?: number; vel?: number; pan?: number; dur?: number; x?: number; p?: Record<string, number> }
 /** what is moving inside the newest note, for the panel */
 export interface ForgeNow { on: boolean; posA: number; posB: number; cut: number; env: number[]; lfo: number[]; lph: number[]; voices: number }
 
@@ -113,6 +113,7 @@ function createForge(given: Record<string, number>, standIn: (presetId: string) 
     releaseAll: (time, fade) => { if ((offline || fade !== undefined) && time !== undefined) { send({ t: "panic", frame: frame(time) }); return; } if (offline) return; if (time === undefined || time <= ctx.currentTime + 0.06) node.port.postMessage({ releaseAll: 1 }); else setTimeout(() => node.port.postMessage({ releaseAll: 1 }), (time - ctx.currentTime) * 1000); },
     bend: (semitones, time) => send({ t: "bend", frame: frame(time), x: Math.max(-bendRange, Math.min(bendRange, semitones)) }),
     mod: (x, time) => send({ t: "wheel", frame: frame(time), x }),
+    tempo: (x, time) => send({ t: "tempo", frame: frame(time), x }),
     pressure: (x, time) => send({ t: "press", frame: frame(time), x }),
     set(p: Record<string, number>, time?: number) {
       const known = Object.fromEntries(Object.entries(p).filter(([k, v]) => k in params && Number.isFinite(v)));

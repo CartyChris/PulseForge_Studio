@@ -414,7 +414,8 @@ function showErrorWindow(err) {
 
 function installSecurityHandlers() {
   const ses = session.defaultSession;
-  const ALLOWED = new Set(["clipboard-sanitized-write", "fullscreen"]);
+  // midi: keyboards and pads (Web MIDI; system-exclusive access is a permission of its own and stays refused)
+  const ALLOWED = new Set(["clipboard-sanitized-write", "fullscreen", "midi"]);
 
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {
     const requester = (details && details.requestingUrl) || (wc && wc.getURL()) || "";

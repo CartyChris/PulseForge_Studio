@@ -136,8 +136,10 @@ const shaper: EffectDef = {
         fade.connect(main.gain);
         fade.connect(invert);
         if (old) glide(fade.gain, 1, time, FADE);
-        const phase = (((tickAt(clock, time) % cycle) + cycle) % cycle) / cycle;
-        src.start(time, (phase * n) / ctx.sampleRate);
+        // handed over too late by a busy page: start from where the bar is by then, or it stays behind the beat
+        const from = offline() ? time : Math.max(time, ctx.currentTime + 0.005);
+        const phase = (((tickAt(clock, from) % cycle) + cycle) % cycle) / cycle;
+        src.start(from, (phase * n) / ctx.sampleRate);
         voice = { src, fade };
       }
       end(old, time, !!clock);
