@@ -1,6 +1,7 @@
 /** Piano Roll: canvas note editor — draw/select/drag/resize, velocity lane, scale
  * highlighting, chord stamp, arpeggiate, quantize/humanize/legato, ghost notes, MIDI I/O. */
 import { HumButton } from "./HumButton";
+import { LiveRecControls, StepCursor } from "./live/LiveRec";
 import { NoteBrainButtons } from "./BeatBrain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { canvasTheme, rgba } from "./theme";
@@ -480,6 +481,7 @@ export function PianoRoll() {
         </ShowAt>
         <button className="btn small" title="Zoom out (-)" onClick={() => setZoom("pianoRoll", Math.max(0.15, pxPerTick / 1.3))}>−</button>
         <button className="btn small" title="Zoom in (+)" onClick={() => setZoom("pianoRoll", Math.min(3, pxPerTick * 1.3))}>+</button>
+        <LiveRecControls />
       </div>
 
       <div className="pr-body" ref={scrollRef}>
@@ -521,6 +523,7 @@ export function PianoRoll() {
             }}
           />
           <PianoRollPlayhead pxPerTick={pxPerTick} patternTicks={patternTicks} height={gridH} />
+          <StepCursor pxPerTick={pxPerTick} patternTicks={patternTicks} height={gridH} />
         </div>
       </div>
 

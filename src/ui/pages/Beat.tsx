@@ -18,6 +18,8 @@ import { BeatBrainButton } from "../BeatBrain";
 import { GrooveLibrary } from "../GrooveLibrary";
 import { recordTap, nextRepeatTick, REPEAT_RATES, type RepeatRate } from "../../../shared/patterntools";
 import { GROOVES } from "../../../shared/grooves";
+import { unswing } from "../../../shared/live-record";
+import { lateness, playedTick, setBeatPads } from "../../state/live";
 
 const PAD_COLORS = ["#ff6a3d", "#ffc94d", "#3ec6ff", "#4fe39a", "#8b6cff", "#ff6fcf", "#5ee6d0", "#ff9f43"];
 
@@ -90,24 +92,30 @@ export function BeatPage() {
   const pads = [...drumChannels, ...samplerPads].slice(0, 16);
 
   /** play a pad; while Rec is on and the song is playing, write the hit into the current pattern */
-  const tap = (ch: Channel, velocity = 0.95) => {
+  const tap = (ch: Channel, velocity = 0.95, late = 0, repeated = false): boolean => {
     const pitch = ch.instrument.type === "sampler" ? (ch.instrument.params.rootNote ?? 60) : 48; // samplers at their root (natural speed)
-    void engine.auditionNote(ch.id, pitch, 0.4, velocity);
+    if (repeated) void engine.auditionNote(ch.id, pitch, 0.4, velocity);
+    else engine.hitPad(ch.id, velocity, pitch, 0.4);
     setHit(ch.id);
     setTimeout(() => setHit((h) => (h === ch.id ? null : h)), 110);
     select({ channelId: ch.id });
-    const ph = usePlayhead.getState();
-    if (rec && ph.playing) {
+    if (rec && engine.playing) {
       const st = useStudio.getState();
       const pat = st.project.patterns.find((x) => x.id === st.selection.patternId) ?? st.project.patterns[0];
-      if (!pat) return;
-      st.update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, steps: { ...x.steps, [ch.id]: recordTap(x.steps[ch.id] ?? [], ph.ticks, x.lengthSteps, velocity, quantize) } } : x)) }), { undoable: false });
+      if (!pat) return false;
+      // your own hits go where you heard yourself play them; Note Repeat is already on the transport's clock
+      const at = Math.max(0, repeated ? engine.positionTicks : unswing(playedTick(late, pat.lengthSteps * 24) ?? 0, pat.swing || st.project.swing));
+      st.update((p) => ({ ...p, patterns: p.patterns.map((x) => (x.id === pat.id ? { ...x, steps: { ...x.steps, [ch.id]: recordTap(x.steps[ch.id] ?? [], at, x.lengthSteps, velocity, quantize) } } : x)) }), { undoable: false });
+      return true;
     }
+    return false;
   };
+  // a MIDI controller's pads (and the typing keyboard on a drum) hit these pads
+  useEffect(() => { setBeatPads(tap); return () => setBeatPads(null); });
   const stopRepeat = () => { clearTimeout(repeatTimer.current.t); clearInterval(repeatTimer.current.i); repeatTimer.current = {}; };
   /** pad down: hit now, and with Note Repeat on keep hitting on the grid until released */
-  const padDown = (ch: Channel) => {
-    tap(ch);
+  const padDown = (ch: Channel, late = 0) => {
+    tap(ch, 0.95, late);
     if (repeat === "off") return;
     const rateTicks = REPEAT_RATES.find((r) => r.id === repeat)!.ticks;
     const msPerTick = 60000 / useStudio.getState().project.bpm / 96;
@@ -115,8 +123,8 @@ export function BeatPage() {
     const wait = ph.playing ? (nextRepeatTick(ph.ticks + 1, rateTicks) - ph.ticks) * msPerTick : rateTicks * msPerTick;
     stopRepeat();
     repeatTimer.current.t = setTimeout(() => {
-      tap(ch, 0.8);
-      repeatTimer.current.i = setInterval(() => tap(ch, 0.8), rateTicks * msPerTick);
+      tap(ch, 0.8, 0, true);
+      repeatTimer.current.i = setInterval(() => tap(ch, 0.8, 0, true), rateTicks * msPerTick);
     }, wait);
   };
   useEffect(() => stopRepeat, []);
@@ -140,7 +148,7 @@ export function BeatPage() {
     const onKey = (e: KeyboardEvent) => {
       if (keyIsTaken(e.target as HTMLElement, e.key) || e.metaKey || e.ctrlKey) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= 8 && pads[n - 1] && !e.repeat) tap(pads[n - 1]!);
+      if (n >= 1 && n <= 8 && pads[n - 1] && !e.repeat) tap(pads[n - 1]!, 0.95, lateness(e.timeStamp));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -197,7 +205,7 @@ export function BeatPage() {
                 <div className="pad-grid" style={level === "expert" ? { gridTemplateColumns: "repeat(auto-fill, minmax(78px, 1fr))" } : undefined}>
                   {pads.map((ch, i) => (
                     <button key={ch.id} className={`pad ${hit === ch.id ? "hit" : ""}`} style={{ ["--pad" as string]: ch.color || PAD_COLORS[i % 8], borderColor: selection.channelId === ch.id ? ch.color : undefined }}
-                      onPointerDown={() => padDown(ch)} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} title={`${ch.name}${i < 8 ? ` — key ${i + 1}` : ""}`}>
+                      onPointerDown={(e) => padDown(ch, lateness(e.timeStamp))} onPointerUp={stopRepeat} onPointerLeave={stopRepeat} title={`${ch.name}${i < 8 ? ` — key ${i + 1}` : ""}`}>
                       <small>{i < 8 ? i + 1 : ""}</small>
                       <span>{ch.name}</span>
                     </button>

@@ -19,6 +19,7 @@ import { syncEffects, syncToTransport, type EffectSlot } from "./fx/slot";
 import { loadForge } from "./forge";
 import { setAudioSession } from "./audio-session";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
+import { countInClicks, countInSeconds, LivePlayer } from "./live-play";
 
 export interface EngineStatus {
   running: boolean;
@@ -53,6 +54,12 @@ class AudioEngine {
   private masterTap: Tone.Gain | null = null;
   private rescheduleTimer: ReturnType<typeof setTimeout> | null = null;
   private _initialized = false;
+  private live = new LivePlayer(() => this.graph, () => this.project);
+  /** keys pressed before the audio engine was up */
+  private waiting = new Set<string>();
+  private cancelCountIn: (() => void) | null = null;
+  /** when (audio clock) and where the transport last started: with a count-in, that is still to come */
+  startedAt = { time: 0, tick: 0 };
   playing = false;
   /** FL-style playback switch: "pattern" loops the rack's active pattern; "song" plays the playlist. */
   playMode: "pattern" | "song" = "pattern";
@@ -212,6 +219,7 @@ class AudioEngine {
     if (!this.project || !this.masterTap) return;
     const wasScheduled = this.scheduled !== null;
     this.clearSchedule();
+    this.live.forget();
     this.graph?.dispose();
     this.graph = buildGraph(this.project, this.masterTap, true);
     this.rebuildCount++;
@@ -267,7 +275,8 @@ class AudioEngine {
   }
 
   // ---------- transport ----------
-  async play(fromTick?: number): Promise<void> {
+  /** `countInBars`: that many bars of clicks first */
+  async play(fromTick?: number, countInBars = 0): Promise<void> {
     await this.init();
     await this.ensureRunning();
     if (!this.project) return;
@@ -283,8 +292,23 @@ class AudioEngine {
     this.clearSchedule();
     this.scheduleAll();
     this.playing = true;
+    this.cancelCountIn?.();
+    this.cancelCountIn = null;
+    if (countInBars > 0 && this.masterTap) {
+      const clicksAt = Tone.now() + 0.1;
+      this.startedAt = { time: clicksAt + countInSeconds(this.project, countInBars), tick };
+      this.cancelCountIn = countInClicks(this.project, this.masterTap, countInBars, clicksAt);
+      transport.start(this.startedAt.time, `${tick}i`);
+      this.scheduled?.startAudioAt(tick, this.startedAt.time);
+      return;
+    }
+    this.startedAt = { time: Tone.now(), tick };
     transport.start();
     this.scheduled?.startAudioAt(transport.ticks);
+  }
+
+  get countingIn(): boolean {
+    return this.playing && this.cancelCountIn !== null && Tone.now() < this.startedAt.time;
   }
 
   /** turn the song loop region off (host updates the project; transport follows immediately) */
@@ -312,6 +336,7 @@ class AudioEngine {
   }
 
   pause(): void {
+    if (this.countingIn) return this.stop(); // nothing has played yet: call it off
     Tone.getTransport().pause();
     this.playing = false;
     this.scheduled?.disposeSources();
@@ -321,6 +346,8 @@ class AudioEngine {
 
   stop(): void {
     const transport = Tone.getTransport();
+    this.cancelCountIn?.();
+    this.cancelCountIn = null;
     transport.stop();
     transport.ticks = 0;
     this.playing = false;
@@ -331,6 +358,7 @@ class AudioEngine {
   }
 
   seek(tick: number): void {
+    if (this.countingIn) return;
     const transport = Tone.getTransport();
     const wasPlaying = this.playing;
     if (startReleasesLoop(this.plan, tick)) this.releaseLoop();
@@ -367,6 +395,47 @@ class AudioEngine {
     if (inst) inst.triggerAttackRelease(pitch, durSec, t, velocity);
     else this.graph?.drumPlayers.get(channelId)?.trigger(t, velocity);
   }
+
+  /** Play a key by hand: it sounds at once and holds until noteOff. Returns the audio time it started at. */
+  noteOn(channelId: string, midi: number, velocity = 0.8): number | null {
+    if (this._initialized && this.graph) {
+      void this.ensureRunning();
+      return this.live.noteOn(channelId, midi, velocity);
+    }
+    const key = `${channelId}|${midi}`;
+    this.waiting.add(key);
+    void this.init().then(() => {
+      if (!this.graph) this.rebuildGraph();
+      if (this.waiting.delete(key)) this.live.noteOn(channelId, midi, velocity);
+    });
+    return null;
+  }
+  noteOff(channelId: string, midi: number): void {
+    this.waiting.delete(`${channelId}|${midi}`);
+    this.live.noteOff(channelId, midi);
+  }
+  /** Hit a drum or sample pad: it sounds at once. A sample plays whole unless given a length. */
+  hitPad(channelId: string, velocity = 0.95, pitch = 60, durSec?: number): number | null {
+    if (!this._initialized || !this.graph) { void this.auditionNote(channelId, pitch, durSec ?? 0.4, velocity); return null; }
+    void this.ensureRunning();
+    return this.live.hit(channelId, velocity, pitch, durSec);
+  }
+  allNotesOff(): void {
+    this.waiting.clear();
+    this.live.allNotesOff();
+  }
+  bend(channelId: string, semitones: number): void { this.live.bend(channelId, semitones); }
+  mod(channelId: string, amount: number): void { this.live.mod(channelId, amount); }
+
+  /** the audio clock, seconds */
+  get audioTime(): number { return this._initialized ? Tone.getContext().rawContext.currentTime : 0; }
+  /** seconds between the audio clock and the ear */
+  get outputLatency(): number {
+    const ctx = this._initialized ? (Tone.getContext().rawContext as AudioContext) : null;
+    return ctx ? (ctx.outputLatency || 0) + (ctx.baseLatency || 0) : 0;
+  }
+  /** seconds positionTicks runs ahead of the audio clock */
+  get lookAhead(): number { return Tone.getContext().lookAhead; }
 
   /** Preview an arbitrary buffer (sample browser). Returns a stop function. */
   previewBuffer(buf: AudioBuffer): () => void {

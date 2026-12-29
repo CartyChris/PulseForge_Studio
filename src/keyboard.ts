@@ -3,6 +3,7 @@ import { useStudio, usePlayhead } from "./state/store";
 import { keyIsTaken } from "./keys";
 export { keyIsTaken };
 import { engine } from "./engine/engine";
+import { installLivePlay, setTyping, toggleRecording, useLive } from "./state/live";
 import { newId, type Clip, type Note } from "../shared/project";
 import { TICKS_PER_STEP } from "../shared/time";
 
@@ -115,8 +116,11 @@ export function installKeyboardShortcuts(): () => void {
     } else if (e.key === "?" && !mod) {
       e.preventDefault();
       window.dispatchEvent(new CustomEvent("pf-cheatsheet"));
+    } else if (e.key.toLowerCase() === "n" && !mod && !e.altKey && !e.repeat) {
+      setTyping(!useLive.getState().typing);
     } else if (e.key.toLowerCase() === "r" && !mod) {
-      s.setTab("recording");
+      if (s.tab === "piano-roll" && (useLive.getState().typing || useLive.getState().midiStatus === "on")) toggleRecording();
+      else s.setTab("recording");
     } else if (e.key.toLowerCase() === "m" && !mod) {
       s.update((p) => ({ ...p, metronome: !p.metronome }));
     } else if (e.key.toLowerCase() === "l" && !mod) {
@@ -165,6 +169,7 @@ export function installKeyboardShortcuts(): () => void {
       }));
     }
   };
+  const uninstallLive = installLivePlay(); // while the typing keyboard is on, its letters are notes and never get here
   window.addEventListener("keydown", onKey);
-  return () => window.removeEventListener("keydown", onKey);
+  return () => { uninstallLive(); window.removeEventListener("keydown", onKey); };
 }

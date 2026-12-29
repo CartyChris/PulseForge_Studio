@@ -10,6 +10,7 @@ import { ShowAt, LevelSwitch, AiSwitch } from "./shell/Level";
 import { LcdSpectrum, LcdBeats } from "./viz/LiveVisuals";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
+import { TypingButton } from "./live/LivePanel";
 
 const SQUEEZE_STEPS = 12;
 
@@ -188,6 +189,7 @@ export function TransportBar() {
 
       <button className={`tbtn tb-metro ${project.metronome ? "active" : ""}`} title="Metronome (M)" aria-label="Metronome"
         onClick={() => update((p) => ({ ...p, metronome: !p.metronome }))}><Icon name="metronome" size={15} /></button>
+      <TypingButton className="tb-metro" />
 
       <ShowAt min="intermediate"><span className="tb-inline">{extras}</span></ShowAt>
       {/* ⋯ overflow: whatever the squeeze steps took off the bar lands here, so nothing is ever unreachable */}
@@ -207,6 +209,7 @@ export function TransportBar() {
                   {moreAt.tap && <ShowAt min="intermediate"><button className="tbtn" title="Tap tempo" onClick={tapTempo}>TAP</button></ShowAt>}
                   {moreAt.tools && <>
                     <button className={`tbtn ${project.metronome ? "active" : ""}`} title="Metronome (M)" aria-label="Metronome" onClick={() => update((p) => ({ ...p, metronome: !p.metronome }))}><Icon name="metronome" size={15} /></button>
+                    <TypingButton />
                     <button className="tbtn" title="Undo (⌘Z)" aria-label="Undo" disabled={!undoStack.length} onClick={undo}><Icon name="undo" size={15} /></button>
                     <button className="tbtn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!redoStack.length} onClick={redo}><Icon name="redo" size={15} /></button>
                   </>}

@@ -9,6 +9,7 @@ import { NAV, WORKSPACE_PRESETS, useNavCustom, visibleNav } from "./shell/NavRai
 import { SAMPLE_MANIFEST } from "../engine/sampled";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
+import { MidiPane } from "./live/MidiPane";
 import { storageStatus, requestPersistentStorage, lastBackupAt, type StorageStatus } from "../storage/backup";
 import { backUpEverything, restoreFromBackup, projectCount } from "./backup-actions";
 
@@ -118,11 +119,12 @@ export function initUiPrefs(): void {
   if (p.reducedMotion) s.setFlags({ reducedMotion: true });
 }
 
-type Pane = "appearance" | "workspace" | "visuals" | "data" | "access" | "about";
+type Pane = "appearance" | "workspace" | "visuals" | "midi" | "data" | "access" | "about";
 const PANES: { id: Pane; label: string; icon: IconName }[] = [
   { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "workspace", label: "Workspace", icon: "grid" },
   { id: "visuals", label: "Visuals", icon: "viz" },
+  { id: "midi", label: "Keyboard & MIDI", icon: "keys" },
   { id: "access", label: "Accessibility", icon: "eye" },
   { id: "data", label: "Your data", icon: "save" },
   { id: "about", label: "About & credits", icon: "help" },
@@ -310,6 +312,8 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
               <p className="faint small" style={{ marginTop: 10 }}>Interface preferences are saved on this device and don't affect your projects or audio.</p>
             </>
           )}
+
+          {pane === "midi" && <MidiPane />}
 
           {pane === "data" && <DataPane />}
 

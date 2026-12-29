@@ -13,6 +13,7 @@ import { MixerAB } from "./fx/MixerAB";
 import { NumField } from "./fx/NumField";
 import { engine } from "../engine/engine";
 import { atLeast, useLevel } from "./shell/Level";
+import { learnable } from "./live/LivePanel";
 import { useRef } from "react";
 
 /** Live FFT spectrum of the master bus, drawn outside React's render loop. */
@@ -112,13 +113,13 @@ export function Mixer() {
             <FxList channel={c} onOpen={(effectId) => setFxEditor({ channelId: c.id, effectId })} />
 
             <div className="fader-area">
-              <Fader name={c.name} value={c.volumeDb} onChange={(volumeDb) => patchChannel(c.id, { volumeDb })} />
+              <Fader name={c.name} value={c.volumeDb} {...learnable({ kind: "volume", id: c.id, name: c.name })} onChange={(volumeDb) => patchChannel(c.id, { volumeDb })} />
               <StripMeter id={c.id} />
             </div>
             <span className="row" style={{ gap: 3 }}><NumField className="db" label={`${c.name} volume in dB`} value={c.volumeDb} min={-60} max={12} step={0.5} show={(v) => `${v.toFixed(1)} dB`} onChange={(v) => patchChannel(c.id, { volumeDb: Math.round(v * 10) / 10 })} />
               {showRouting && <button className="mini-btn" style={{ padding: "0 3px" }} title="Automate the volume: draw it over the song" aria-label={`Automate ${c.name} volume`}
                 onClick={(e) => { e.stopPropagation(); automate({ kind: "mixer-volume", mixerChannelId: c.id }, (c.volumeDb + 60) / 72); }}>∿</button>}</span>
-            <input className="pan-knob" type="range" min={-1} max={1} step={0.05} value={c.pan}
+            <input className="pan-knob" type="range" {...learnable({ kind: "pan", id: c.id, name: c.name })} min={-1} max={1} step={0.05} value={c.pan}
               aria-label={`${c.name} pan`} title={`Pan ${c.pan === 0 ? "C" : c.pan < 0 ? `${Math.round(-c.pan * 100)}L` : `${Math.round(c.pan * 100)}R`}`}
               onChange={(e) => patchChannel(c.id, { pan: Number(e.target.value) })} />
 
