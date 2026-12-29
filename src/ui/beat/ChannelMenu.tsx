@@ -16,7 +16,7 @@ export function ChannelMenu({ ch, at, own, length, patternId, onClose }: { ch: C
   const clip = useRack((s) => s.clip);
   const [offset, setOffset] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  const place = placeMenu(at, 300, 420);
+  const place = placeMenu(at, 340, 420);
   useEffect(() => {
     box.current?.focus();
     const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };

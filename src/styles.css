@@ -1021,7 +1021,12 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .step-pop .sel { flex: 1; min-width: 0; }
 .step-acts { gap: 6px; margin-top: 12px; }
 .step-pop:focus { outline: none; }
-.chan-menu { width: 300px; overflow-y: auto; }
+.chan-menu { overflow-y: auto; }
+/* a short window, or 16 pads, squeezed the grid to nothing: keep rows for it and let the page scroll instead */
+@media (min-width: 761px) and (min-height: 501px) {
+  .page-fill > .fill.beat-fill { overflow-y: auto; }
+  .beat-rack { flex-shrink: 0 !important; min-height: min(430px, calc(var(--app-h, 100dvh) * .62)) !important; }
+}
 .chan-menu h3.section { margin: 10px 0 5px; }
 .chan-menu .knob-row label { width: 60px; }
 .chan-acts { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
@@ -1038,7 +1043,6 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .mm-head { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
 @media (max-width: 760px), (pointer: coarse) {
   .chan-pan { display: none; } /* in the row's menu */
-  .chan-menu { width: min(320px, calc(100vw - 16px)); }
 }
 @media (max-width: 760px) { .lane-slot { width: 34px; } }
 @media (pointer: coarse) { .lane-slot { width: 32px; } }

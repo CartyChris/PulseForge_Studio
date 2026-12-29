@@ -214,6 +214,7 @@ test("a big pattern: one edit redraws one row, fast clicks all count, the view f
 
   const rack = page.locator(".rack");
   await expect(page.locator(".mini-map")).toBeVisible();
+  await page.locator(".mini-map").scrollIntoViewIfNeeded();
   const map = (await page.locator(".mini-map").boundingBox())!;
   await page.mouse.click(map.x + map.width - 4, map.y + map.height / 2);
   await expect(cell(page, "c0", 63)).toBeInViewport();
