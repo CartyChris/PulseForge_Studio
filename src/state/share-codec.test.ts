@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { deflateSync, strToU8 } from "fflate";
-import { decodeSong, encodeSong, inflateCapped, MAX_LINK_CODE } from "./share-codec";
-import { PROJECT_TEMPLATES } from "../src/storage/projects";
-import { MASTER_ID, newId, type AudioAsset, type Project } from "./project";
-import { buildEventList } from "../src/engine/events";
+import { decodeSong, encodeSong, inflateCapped, MAX_LINK_CODE } from "../../shared/share-codec";
+import { PROJECT_TEMPLATES } from "../storage/projects";
+import { MASTER_ID, newId, type AudioAsset, type Project } from "../../shared/project";
+import { buildEventList } from "../engine/events";
 
 const pack = (v: unknown) => `1${btoa(String.fromCharCode(...deflateSync(strToU8(typeof v === "string" ? v : JSON.stringify(v))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
 const template = (id: string) => PROJECT_TEMPLATES.find((t) => t.id === id)!.create();

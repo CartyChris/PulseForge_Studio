@@ -185,9 +185,10 @@ test("the new windows fit every screen", async ({ page }) => {
   // the bar above the page takes its own row instead of covering or pushing out the studio
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.evaluate(() => (window as any).__pulseforge.useStudio.setState({ openElsewhere: true }));
-  const rows = await page.evaluate(() => ["header, .topbar", ".safety-bar", ".main-row", ".statusbar"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
+  const place = () => page.evaluate(() => [".topbar", ".safety-bar", ".main-row", ".statusbar"].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }));
+  await expect.poll(async () => (await place())[3]![1]!).toBeLessThanOrEqual(769); // the layout follows the new window height a moment later
+  const rows = await place();
   report("versions.json", "barRows", rows);
   for (let i = 1; i < rows.length; i++) expect(rows[i]![0]!).toBeGreaterThanOrEqual(rows[i - 1]![1]! - 1);
-  expect(rows[3]![1]!).toBeLessThanOrEqual(769);
   expect(out).toEqual([]);
 });
