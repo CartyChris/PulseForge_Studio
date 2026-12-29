@@ -186,7 +186,7 @@ test("every page opens and fits, and MIDI is explained in plain words", async ({
   await openStudio(page);
   await song(page, "piano-studio");
   const wide: string[] = [];
-  const labels = await page.locator(".nav-rail button.nav-item .nav-lbl").allTextContents();
+  const labels = (await page.locator(".nav-rail button.nav-item .nav-lbl").allTextContents()).filter((l) => !/^(Settings|Help|Customize)/.test(l)); // those open windows
   expect(labels.length).toBeGreaterThan(8);
   for (const label of labels) {
     await goTo(page, label);
