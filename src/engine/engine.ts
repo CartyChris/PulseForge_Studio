@@ -10,11 +10,13 @@ import { buildGraph, applyLiveParams, scheduleEvents, scheduleMetronome, bufferR
 import { buildEventList } from "./events";
 import { planLoop, startReleasesLoop, startTickFor, eventSignature, structuralSignature, type LoopPlan } from "./playback-plan";
 import { SamplerInstrument } from "./sampler";
+import type { InstrumentInstance } from "./instruments";
 import { prepareWarps } from "./warp";
 import { loadDuckFollower } from "./duck";
 import { loadOtt } from "./fx/ott";
 import { measureLatency } from "./fx/latency";
 import { syncEffects, syncToTransport, type EffectSlot } from "./fx/slot";
+import { loadForge } from "./forge";
 import { setAudioSession } from "./audio-session";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 
@@ -99,6 +101,7 @@ class AudioEngine {
     }
     await loadDuckFollower();
     await Promise.all([loadOtt(), measureLatency(Tone.getContext().sampleRate)]);
+    await loadForge();
     this._initialized = true;
     // a call, the lock screen or another app can stop the sound while "playing" stays on: bring it
     // back when the studio is visible again, or at the next tap if the phone insists on one
@@ -397,6 +400,11 @@ class AudioEngine {
 
   setInstrumentParam(channelId: string, param: string, value: number): void {
     this.graph?.instruments.get(channelId)?.set({ [param]: value });
+  }
+
+  /** the instrument playing a rack channel right now (panels that draw what it is doing) */
+  instrumentOf(channelId: string): InstrumentInstance | null {
+    return this.graph?.instruments.get(channelId) ?? null;
   }
 
   getMeterDb(mixerChannelId: string): number {

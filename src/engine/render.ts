@@ -16,6 +16,7 @@ import { loadDuckFollower } from "./duck";
 import { loadOtt, usesOtt } from "./fx/ott";
 import { measureLatency } from "./fx/latency";
 import { syncEffects } from "./fx/slot";
+import { loadForge, usesForge } from "./forge";
 
 export interface RenderOptions {
   sampleRate?: number;
@@ -100,6 +101,7 @@ export async function renderProject(project: Project, resolveBuffer: BufferResol
       bufferResolverRef.current = resolveBuffer;
       if (ducks) await loadDuckFollower();
       if (usesOtt(renderedProject)) await loadOtt();
+      if (usesForge(renderedProject)) await loadForge();
       const graph = buildGraph(renderedProject, Tone.getDestination() as unknown as Tone.ToneAudioNode, false);
       const shifted = from > 0 || opts.toTick !== undefined ? regionEvents(events, from, to, project.bpm) : events;
       scheduleEvents(renderedProject, shifted, graph, resolveBuffer, { seed: 987654 });

@@ -107,7 +107,7 @@ function SynthParams({ channelId }: { channelId: string }) {
   return (
     <>
       <p className="dim small">{eng.name}{preset ? ` · ${preset.name}` : ""}</p>
-      {eng.params.map((p) => {
+      {(eng.id === "forge" ? eng.params.slice(0, 5) : eng.params).map((p) => {
         const value = inst.params[p.key] ?? p.default;
         return (
           <div className="knob-row" key={p.key}>
