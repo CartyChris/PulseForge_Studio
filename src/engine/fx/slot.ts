@@ -9,6 +9,7 @@ import { secondsToTicks, ticksPerBar } from "../../../shared/time";
 import { EFFECT_DEFS, type EffectNode, type FxClock } from "../effects";
 import { effectiveParams, SYNC_PARAM } from "./notes";
 import { latencyOf } from "./latency";
+import { tapOf, type Tap } from "../tap";
 import { ECHO_GLIDE, glide } from "./glide";
 
 const FADE = 0.02;
@@ -80,6 +81,7 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
   if (fx.enabled) { build(); wet.gain.value = amount(); dry.gain.value = 1 - amount(); }
 
   let analysers: ReturnType<EffectSlot["taps"]> | null = null;
+  const tapped: Tap[] = [];
   const set = (key: string, value: number, time?: number, ramp?: number) => {
     if (key === "mix") { fx = { ...fx, mix: value }; level(time, ramp); return; }
     try { node?.set(key, value, time, ramp); } catch { /* this one can't change while running */ }
@@ -111,23 +113,21 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
     }),
     taps: () => {
       if (!analysers) {
-        const raw = ctx.rawContext as unknown as AudioContext;
         const tap = (from: Tone.Gain) => {
-          const a = raw.createAnalyser();
-          a.fftSize = 4096;
+          const t = tapOf(from, 4096), a = t.node;
+          tapped.push(t);
           a.smoothingTimeConstant = 0.8;
           a.minDecibels = -96;
           a.maxDecibels = -6;
-          Tone.connect(from, a);
           return a;
         };
-        analysers = { pre: tap(input), post: tap(output), sampleRate: raw.sampleRate };
+        analysers = { pre: tap(input), post: tap(output), sampleRate: ctx.sampleRate };
       }
       return analysers;
     },
     dispose: () => {
       if (retire) clearTimeout(retire);
-      if (analysers) { analysers.pre.disconnect(); analysers.post.disconnect(); }
+      for (const t of tapped) t.dispose();
       node?.dispose();
       for (const n of [input, output, wet, dry, late]) { try { n.dispose(); } catch { /* already gone */ } }
     },

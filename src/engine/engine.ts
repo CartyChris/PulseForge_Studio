@@ -23,6 +23,7 @@ import { setAudioSession } from "./audio-session";
 import { applyLatency } from "./latency";
 import { masterMeter } from "./master-meter";
 import { monitor } from "./monitor";
+import { tapOf, type Tap } from "./tap";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 import { countInClicks, countInSeconds, LivePlayer } from "./live-play";
 
@@ -259,6 +260,8 @@ class AudioEngine {
     const wasScheduled = this.scheduled !== null;
     this.clearSchedule();
     this.live.forget();
+    for (const tap of this.taps.values()) tap.dispose();
+    this.taps.clear();
     this.graph?.dispose();
     // Tone's dry/wet mixers and LFOs hang on to one constant source shared by the whole context, and stay on it when
     // disposed: every rebuild would leave some fifty nodes behind. The next graph gets its own.
@@ -632,13 +635,10 @@ class AudioEngine {
   }
 
   getMeterDb(mixerChannelId: string): number {
-    const m = this.graph?.mixer.get(mixerChannelId)?.meter;
-    if (!m) return -Infinity;
-    const v = m.getValue();
-    return typeof v === "number" ? v : Math.max(...(v as number[]));
+    return this.graph?.mixer.get(mixerChannelId)?.meter?.getValue() ?? -Infinity;
   }
 
-  private taps = new WeakMap<object, AnalyserNode>();
+  private taps = new Map<object, Tap>();
   private tapData = new Float32Array(1024);
   /** the loudest of these rack channels right now, in dB (channels have no meter of their own until someone looks) */
   channelsDb(channelIds: readonly string[]): number {
@@ -648,12 +648,9 @@ class AudioEngine {
       if (!strip) continue;
       let tap = this.taps.get(strip);
       if (!tap) {
-        tap = (Tone.getContext().rawContext as unknown as AudioContext).createAnalyser();
-        tap.fftSize = 1024;
-        Tone.connect(strip.pan as unknown as Tone.ToneAudioNode, tap);
-        this.taps.set(strip, tap);
+        this.taps.set(strip, (tap = tapOf(strip.pan, 1024)));
       }
-      tap.getFloatTimeDomainData(this.tapData);
+      tap.node.getFloatTimeDomainData(this.tapData);
       for (const v of this.tapData) if (Math.abs(v) > peak) peak = Math.abs(v);
     }
     return peak > 0 ? 20 * Math.log10(peak) : -Infinity;

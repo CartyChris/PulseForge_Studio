@@ -15,6 +15,7 @@ import { FACTORY_RATE, synthMetronomeTick } from "./dsp";
 import type { EventList } from "./events";
 import { createDuckFollower } from "./duck";
 import { mixGates } from "./solo";
+import { LevelTap } from "./tap";
 import { StereoPan } from "./stereo-pan";
 
 export interface MixerNodes {
@@ -32,7 +33,7 @@ export interface MixerNodes {
   /** send gain per index of channel.sends (null where the send was skipped) — for live level edits */
   sendByIndex: (Tone.Gain | null)[];
   duck?: { follower: Tone.Follower | AudioWorkletNode; scale: Tone.Scale; gain: Tone.Gain };
-  meter?: Tone.Meter;
+  meter?: LevelTap;
 }
 
 export interface BuiltGraph {
@@ -118,11 +119,7 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     volume.connect(panner);
     panner.connect(post);
     post.connect(out);
-    let meter: Tone.Meter | undefined;
-    if (withMeters) {
-      meter = new Tone.Meter({ smoothing: 0.7 });
-      post.connect(meter);
-    }
+    const meter = withMeters ? new LevelTap(post) : undefined;
     mixer.set(ch.id, { channel: ch, input, volume, panner, post, out, effects, sendGains: [], sendByIndex: [], duck, meter });
   }
 
@@ -195,10 +192,11 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     for (const inst of instruments.values()) inst.dispose();
     for (const p of drumPlayers.values()) p.dispose();
     for (const m of mixer.values()) {
+      m.meter?.dispose();
       m.effects.forEach((e) => e.dispose());
       m.sendGains.forEach((g) => { try { g.dispose(); } catch {} });
       if (m.duck) { try { if (m.duck.follower instanceof Tone.Follower) m.duck.follower.dispose(); else { m.duck.follower.port.postMessage("stop"); m.duck.follower.disconnect(); } m.duck.scale.dispose(); m.duck.gain.dispose(); } catch {} }
-      try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.out.dispose(); m.meter?.dispose(); } catch {}
+      try { m.input.dispose(); m.volume.dispose(); m.panner.dispose(); m.post.dispose(); m.out.dispose(); } catch {}
     }
     disposables.push(direct);
     disposables.forEach((d) => { try { d.dispose(); } catch {} });
