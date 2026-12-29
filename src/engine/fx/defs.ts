@@ -17,6 +17,9 @@ const LR_Q = 20 * Math.log10(Math.SQRT1_2);
 const safeHz = (hz: number) => Math.min(hz, Tone.getContext().sampleRate * 0.49);
 const biquad = (type: BiquadFilterType, hz: number, Q = LR_Q, gain = 0) => new Tone.BiquadFilter({ type, frequency: safeHz(hz), Q, gain });
 
+/** An input that always has a left and a right, whatever arrives. */
+const stereo = () => { const g = new Tone.Gain(1); g.channelCount = 2; g.channelCountMode = "explicit"; return g; };
+
 const eq8: EffectDef = {
   type: "eq8", name: "EQ 8 (draw the curve)",
   params: [
@@ -173,7 +176,7 @@ const midside: EffectDef = {
   ],
   create(p) {
     const params = { ...p };
-    const input = new Tone.Gain({ gain: 1, channelCount: 2, channelCountMode: "explicit" });
+    const input = stereo();
     const split = new Tone.Split(2), merge = new Tone.Merge(2), output = new Tone.Gain(1);
     const half = (g: number) => new Tone.Gain(g);
     const midIn = half(0.5), sideL = half(0.5), sideR = half(-0.5);
@@ -223,7 +226,7 @@ const ott: EffectDef = {
     { key: "out", name: "Out (dB)", min: -24, max: 24, default: 0 },
   ],
   create(p) {
-    const input = new Tone.Gain({ gain: 1, channelCount: 2, channelCountMode: "explicit" }), output = new Tone.Gain(1);
+    const input = stereo(), output = new Tone.Gain(1);
     const node = createOtt(p);
     if (!node) { // no worklets here: an ordinary multiband compressor, mixed in by depth
       const comp = new Tone.MultibandCompressor({ low: { threshold: -30 }, mid: { threshold: -30 }, high: { threshold: -30 } });

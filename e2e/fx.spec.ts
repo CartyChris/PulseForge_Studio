@@ -4,10 +4,8 @@ import { goTo, openStudio, report } from "./helpers";
 import { eqDb } from "../src/engine/fx/eq-math";
 
 const FILE = "fx.json";
-type Signal = "impulse" | "steady" | "wide" | "loud" | { tone: number; amp?: number; side?: boolean };
-interface Job { fx?: object[]; signal: Signal; bpm?: number; sec?: number; fromTick?: number; automation?: { effectId: string; param: string; points: Array<{ tick: number; value: number }> } }
 
-/** window.__fx.play(job): one audio clip through one mixer channel, rendered. Plus the measurements. */
+/** window.__fx.play({ signal, fx, bpm, sec, fromTick, automation }): one audio clip through one mixer channel, rendered. Plus the measurements. */
 function install(): void {
   const pf = (window as any).__pulseforge, RATE = 44100;
   const play = async (job: any): Promise<Float32Array[]> => {
@@ -18,7 +16,7 @@ function install(): void {
     const noise = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
     for (let c = 0; c < 2; c++) {
       const x = buf.getChannelData(c);
-      if (s === "impulse") { if (c === 0 || true) x[441] = 0.5; continue; }
+      if (s === "impulse") { x[441] = 0.5; continue; }
       for (let i = 0; i < x.length; i++) {
         const t = i / RATE;
         x[i] = s === "steady" ? 0.25 : s === "loud" ? Math.max(-1, Math.min(1, 1.4 * Math.sin(2 * Math.PI * 97 * t) * (i % 11025 < 4000 ? 1 : 0.05) + 0.3 * noise()))
@@ -127,8 +125,6 @@ test("volume shaper stays on the beat live: after play, a seek, a tempo change a
       while (performance.now() < until) {
         await wait(7);
         an.getFloatTimeDomainData(buf);
-        const T = slot().input.context.transport ?? pf.engine;
-        void T;
         const lag = 0.05 + 64 / raw.sampleRate; // the transport reads ahead of what is sounding
         const tick = pf.engine.positionTicks - (lag * st().project.bpm * 96) / 60;
         const beat = ((((tick % 288) + 288) % 288) % 96) / 96;
