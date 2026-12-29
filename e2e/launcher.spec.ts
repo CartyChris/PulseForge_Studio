@@ -177,3 +177,60 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test("a MIDI pad starts a scene, Space brings the same slots back, and a jam over the song is written on top of it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const input: any = { id: "fake", name: "Fake Pads", state: "connected", onmidimessage: null };
+    Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async () => ({ inputs: new Map([["fake", input]]), onstatechange: null }) });
+    (window as any).midi = (...data: number[]) => input.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
+  });
+  await openStudio(page);
+  await jamSong(page);
+  await goTo(page, "Live");
+  await page.getByRole("button", { name: "Fill from my patterns" }).click();
+  await page.locator(".lv-scene-name", { hasText: "Two" }).click();
+  await page.getByRole("menuitem", { name: "Link to a MIDI pad" }).click();
+  await expect(page.locator(".live-hud")).toContainText("Live: scene 2");
+  await page.waitForFunction(() => { (window as any).midi(0x90, 40, 100); return !document.querySelector(".live-hud"); });
+  expect(await page.evaluate(() => (window as any).__pulseforge.engine.playing)).toBe(false); // the press that teaches it starts nothing
+  await page.evaluate(() => (window as any).midi(0x90, 40, 100));
+  await expect(slot(page, "Drums", "Two")).toHaveAttribute("data-state", "playing");
+  await expect(slot(page, "Bass", "Two")).toHaveAttribute("data-state", "playing");
+  await page.keyboard.press("Space");
+  await expect(slot(page, "Bass", "Two")).not.toHaveAttribute("data-state", "playing");
+  await page.keyboard.press("Space");
+  await expect(slot(page, "Bass", "Two")).toHaveAttribute("data-state", "playing");
+  await page.keyboard.press("Space");
+  // over a song: the arrangement plays, the slot joins it on the next beat
+  await page.evaluate(() => {
+    const s = (window as any).__pulseforge.useStudio.getState();
+    s.dispatch({ type: "createTrack", name: "Song", kind: "pattern" });
+    const trackId = (window as any).__pulseforge.useStudio.getState().project.tracks[0].id;
+    s.dispatch({ type: "placePatternClip", trackId, patternId: "one", startTick: 0, lengthTicks: 384 * 4 });
+    s.setPlayMode("song");
+    void (window as any).__pulseforge.engine.play(0);
+  });
+  await page.getByLabel("When started slots come in").selectOption("1/4");
+  await page.getByLabel("Where the recording goes").selectOption("over");
+  await page.getByRole("button", { name: "Record into Song" }).click();
+  await page.waitForFunction(() => (window as any).__pulseforge.engine.heardTick > 120);
+  await slot(page, "Bass", "Two").click();
+  await expect(slot(page, "Bass", "Two")).toHaveAttribute("data-state", "playing");
+  const began = await page.evaluate(() => (window as any).__pulseforge.engine.launched[0].startTick);
+  const from = Math.ceil(began / 384) * 384;
+  const both = await page.evaluate((at) => (window as any).__jam.listen(at, at + 384), from);
+  await page.keyboard.press("Space");
+  const p = await page.evaluate(() => { const q = (window as any).__pulseforge.useStudio.getState().project; return q.clips.map((c: any) => [q.tracks.find((t: any) => t.id === c.trackId).name, c.startTick, c.lengthTicks]); });
+  report(FILE, "over", { began, both, p });
+  expect(await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().playMode)).toBe("song"); // picked by hand: stopping doesn't change it
+  expect(began % 96).toBe(0);
+  const seen = both.filter(([, x]: [number, string[]]) => x[0] !== "missed");
+  expect(seen.length).toBeGreaterThan(3);
+  for (const [tick, x] of seen) {
+    const song = tick < 1536 ? (tick % 192 === 0 ? ["Kick"] : tick % 384 === 96 ? ["Bass"] : []) : [], own = (tick - began) % 192 === 96 ? ["Bass 2"] : [];
+    expect([...x].sort(), JSON.stringify({ began, both })).toEqual([...song, ...own].sort());
+  }
+  expect(p[0]).toEqual(["Song", 0, 1536]);
+  expect(p[1]!.slice(0, 2)).toEqual(["Bass", began]);
+  expect((p[1]![1] + p[1]![2]) % 384).toBe(0);
+});

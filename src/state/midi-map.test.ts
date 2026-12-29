@@ -25,6 +25,14 @@ describe("MIDI learn targets", () => {
       }
     }
   });
+  it("offers the Live page's scenes, slots and stops by place once there is a grid", () => {
+    const p = song();
+    expect(learnTargets(p).some((g) => g.group === "Live")).toBe(false);
+    const live = { quantize: "1" as const, columns: [{ id: "c", name: "Drums", color: "#fff", channelIds: [] }], scenes: [{ id: "a", name: "A", slots: {} }, { id: "b", name: "B", slots: {} }] };
+    const items = learnTargets({ ...p, live }).find((g) => g.group === "Live")!.items;
+    expect(items.map((i) => i.label)).toEqual(["Live: scene 1", "Live: scene 2", "Live: stop column 1", "Live: stop everything", "Live: column 1, scene 1", "Live: column 1, scene 2"]);
+    for (const i of items) { expect(LearnTargetSchema.parse(i.target)).toEqual(i.target); expect(controlFor(p, i.target)).toBeNull(); }
+  });
   it("knows the newer effects, their dry/wet, tempo sync and Forge, and calls controls by the names on screen", () => {
     let p = song();
     const drums = p.mixer.channels.find((c) => c.name === "Drums")!;

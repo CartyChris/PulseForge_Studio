@@ -1,5 +1,5 @@
 /** PulseForge Studio 2.0 shell: top bar · level-aware nav rail · pages · side panels · status bar. */
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useStudio, startTransportLoop, levelRank, flushAutosave, isAutosavePending, type Tab } from "./state/store";
 import { TransportBar } from "./ui/TransportBar";
 import { Browser } from "./ui/Browser";
@@ -251,10 +251,13 @@ export function App() {
   // The play mode follows the page at every level, so Play does what the page suggests: the Song
   // page plays the arrangement (it used to keep looping the selected pattern in Pattern mode, so you
   // could never hear past it), Beat/Melody loop the pattern being edited. Opt out: pf_follow_page=0.
+  const followed = useRef("");
   useEffect(() => {
     let follow = true;
     try { follow = localStorage.getItem("pf_follow_page") !== "0"; } catch {}
-    if (!follow || performing) return; // a set plays on whatever page you look at
+    // a set plays on whatever page you look at; when it stops, a mode picked by hand on this page stays
+    if (!follow || performing || followed.current === `${tab} ${level}`) return;
+    followed.current = `${tab} ${level}`;
     const want = pagePlayMode(tab);
     const st = useStudio.getState();
     if (want && st.playMode !== want) st.setPlayMode(want);
