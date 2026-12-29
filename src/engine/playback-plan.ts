@@ -28,6 +28,8 @@ export interface LoopPlan {
   stopAtTick: number | null;
 }
 
+const MIN_LOOP_TICKS = 6;
+
 /** End of the arrangement: the last clip's end rounded up to a whole bar (0 when there are no clips). */
 export function songEndTick(project: Project): number {
   let end = 0;
@@ -44,7 +46,8 @@ export function planLoop(project: Project, mode: PlayMode, patternId: string | n
     return { kind: "none", loop: false, startTick: 0, endTick: 0, stopAtTick: null };
   }
   const l = project.loop;
-  if (l.enabled && l.endTick > l.startTick) return { kind: "region", loop: true, startTick: l.startTick, endTick: l.endTick, stopAtTick: null };
+  // shorter than a 1/64 the same hits pile up on themselves until they are many times too loud
+  if (l.enabled && l.endTick > l.startTick) return { kind: "region", loop: true, startTick: l.startTick, endTick: Math.max(l.endTick, l.startTick + MIN_LOOP_TICKS), stopAtTick: null };
   const end = songEndTick(project);
   return { kind: "none", loop: false, startTick: 0, endTick: 0, stopAtTick: end > 0 ? end : null };
 }

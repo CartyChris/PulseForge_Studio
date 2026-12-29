@@ -278,7 +278,7 @@ export function scheduleEvents(events: EventList, graph: BuiltGraph, resolve: Bu
     if (c) for (let beat = Math.ceil(from / c.every); beat * c.every < to; beat++) at(beat * c.every, (time) => c.play(time, beat % c.perBar === 0));
     if (to < end) { const next = to - WINDOW / 2; at(next, () => { clear(next); plan(to); }); }
   };
-  const aimTempo = (tick: number, time: number) => { transport.bpm.setValueAtTime(bpmAt(tempo, tick), time); };
+  const aimTempo = (tick: number, time: number) => { const bpm = bpmAt(tempo, tick); if (Math.abs(transport.bpm.getValueAtTime(time) - bpm) > 1e-6) transport.bpm.setValueAtTime(bpm, time); }; // Tone remembers every one
   return {
     start(tick, time) {
       clear();

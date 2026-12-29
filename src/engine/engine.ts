@@ -109,8 +109,8 @@ class AudioEngine {
     this.masterTap = new Tone.Gain(1);
     monitor.connect(this.masterTap); // → speakers, by way of the A/B switch and listening checks
     // AudioWorklet master meter (peak/RMS/clip) — real-time analysis off the UI thread.
-    // Must go through Tone's context API: its rawContext is a standardized-audio-context
-    // wrapper that the native AudioWorkletNode constructor rejects.
+    // Must go through Tone's context API: where applyLatency could not make a plain context, rawContext
+    // is a wrapper that the native AudioWorkletNode constructor rejects.
     try {
       const toneCtx = Tone.getContext();
       // Register on the raw context, NOT toneCtx.addAudioWorkletModule(): Tone caches a single

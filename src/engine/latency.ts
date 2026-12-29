@@ -20,9 +20,17 @@ export function setLatency(v: Latency): void {
   if (Tone.getContext().state === "running") Tone.getContext().lookAhead = LATENCIES[v].lookAhead;
 }
 
-/** Before the first sound: open the audio output with the chosen setting. */
+/**
+ * Before the first sound: open the audio output with the chosen setting. It is the browser's own context, as exports
+ * use: the wrapper Tone makes looks for loops along every path behind a node each time something is connected, so
+ * each note of a song with a few effects took milliseconds of the page's time, and adding an effect took seconds.
+ */
 export function applyLatency(): void {
   const { lookAhead, latencyHint } = LATENCIES[readLatency()];
-  if (latencyHint !== "interactive") Tone.setContext(new Tone.Context({ latencyHint, lookAhead }));
+  if (typeof AudioContext !== "undefined") {
+    const first = Tone.getContext(); // made when the page loaded
+    Tone.setContext(new Tone.Context(new AudioContext({ latencyHint }) as never));
+    if (first instanceof Tone.Context) first.clockSource = "offline"; // it never plays: its clock can rest
+  }
   Tone.getContext().lookAhead = lookAhead;
 }
