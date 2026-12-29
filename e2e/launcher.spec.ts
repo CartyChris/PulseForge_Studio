@@ -182,6 +182,7 @@ test("a MIDI pad starts a scene, Space brings the same slots back, and a jam ove
   await page.addInitScript(() => {
     const input: any = { id: "fake", name: "Fake Pads", state: "connected", onmidimessage: null };
     Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async () => ({ inputs: new Map([["fake", input]]), onstatechange: null }) });
+    (window as any).midiReady = () => !!input.onmidimessage;
     (window as any).midi = (...data: number[]) => input.onmidimessage?.({ data: new Uint8Array(data), timeStamp: performance.now() });
   });
   await openStudio(page);
@@ -191,7 +192,9 @@ test("a MIDI pad starts a scene, Space brings the same slots back, and a jam ove
   await page.locator(".lv-scene-name", { hasText: "Two" }).click();
   await page.getByRole("menuitem", { name: "Link to a MIDI pad" }).click();
   await expect(page.locator(".live-hud")).toContainText("Live: scene 2");
-  await page.waitForFunction(() => { (window as any).midi(0x90, 40, 100); return !document.querySelector(".live-hud"); });
+  await page.waitForFunction(() => (window as any).midiReady());
+  await page.evaluate(() => (window as any).midi(0x90, 40, 100));
+  await expect(page.locator(".live-hud")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__pulseforge.engine.playing)).toBe(false); // the press that teaches it starts nothing
   await page.evaluate(() => (window as any).midi(0x90, 40, 100));
   await expect(slot(page, "Drums", "Two")).toHaveAttribute("data-state", "playing");
