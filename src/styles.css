@@ -1351,6 +1351,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .vh-acts { margin-left: auto; }
   .vh-acts .icon-btn, .vh-star { min-width: 40px; min-height: 40px; }
   .uh-step { min-height: 44px; }
+}
+
 /* ---------- Export window (src/ui/ExportDialog.tsx) ---------- */
 .export-win { width: min(640px, calc(100vw - 24px)); min-width: 0; outline: none; }
 .export-win fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }

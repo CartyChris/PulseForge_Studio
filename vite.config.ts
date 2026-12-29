@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -12,7 +12,7 @@ function offlineApp(): Plugin {
     apply: "build",
     configResolved(c) { dir = path.resolve(c.root, c.build.outDir); base = c.base; },
     closeBundle() {
-      if (base !== "/") return; // the Claude artifact build: no service workers there
+      if (base !== "/" || !existsSync(dir)) return; // the Claude artifact build: no service workers there
       const files = (readdirSync(dir, { recursive: true }) as string[]).map((f) => f.split(path.sep).join("/"))
         .filter((f) => /\.[a-z0-9]+$/i.test(f) && !f.startsWith("samples/") && f !== "sw.js").sort();
       const hash = createHash("sha256");

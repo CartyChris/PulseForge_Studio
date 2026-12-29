@@ -4,6 +4,8 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 180_000,
   retries: 0,
+  fullyParallel: !!process.env.CI, // lets --shard split long files; each shard still runs one test at a time
+  workers: process.env.CI ? 1 : undefined,
   use: {
     baseURL: "http://127.0.0.1:7802",
     permissions: ["microphone"],
