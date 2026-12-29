@@ -55,6 +55,9 @@ export interface Toast {
   kind: "info" | "error" | "success";
 }
 
+/** Piano-roll tools (see src/ui/roll/tools.tsx) */
+export type PrTool = "pencil" | "select" | "paint" | "knife" | "mute" | "slide";
+
 interface StudioState {
   project: Project;
   projectLoaded: boolean;
@@ -73,7 +76,7 @@ interface StudioState {
   snap: string;
   playMode: "pattern" | "song";
   /** active piano-roll tool — in the store so keyboard shortcuts can switch it */
-  prTool: "pencil" | "select";
+  prTool: PrTool;
   toasts: Toast[];
   zoom: { playlist: number; pianoRoll: number; audio: number };
   uiScale: number;
@@ -102,7 +105,7 @@ interface StudioState {
   setFlags(patch: Partial<Pick<StudioState, "recording" | "micActive" | "cloudActive" | "aiBusy" | "paletteOpen" | "reducedMotion">>): void;
   setSnap(snap: string): void;
   setPlayMode(mode: "pattern" | "song"): void;
-  setPrTool(tool: "pencil" | "select"): void;
+  setPrTool(tool: PrTool): void;
   /** push an explicit undo snapshot (for gestures applied via non-undoable updates) */
   pushUndo(prev: Project): void;
   setZoom(view: keyof StudioState["zoom"], value: number): void;
