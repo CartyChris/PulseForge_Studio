@@ -29,6 +29,29 @@ describe("song links", () => {
     expect(back.project.mixer.channels.map((c) => c.effects.length)).toEqual(p.mixer.channels.map((c) => c.effects.length));
     expect(heard(back.project)).toBe(heard(p));
   });
+  it("carries slides, mutes, rolls, own lengths, chokes, Forge and the newer effects, and drops recordings from key zones", () => {
+    const p = template("trap-140"), own = asset({}), factory = asset({ source: "factory", name: "Riser 2s" });
+    const synth = p.channels.find((c) => c.instrument.type === "synth")!, drum = p.channels.find((c) => c.instrument.type === "drum-sound")!;
+    const full: Project = {
+      ...p, assets: [own, factory],
+      channels: [...p.channels.map((c) => (c === synth ? { ...c, instrument: { type: "synth" as const, synthId: "forge", presetId: "", params: { f1Cut: 640 } } } : c === drum ? { ...c, chokeGroup: 2 } : c)),
+        { ...drum, id: newId("ch"), name: "Zones", instrument: { type: "sampler", assetId: factory.id, params: { zones: [{ assetId: own.id, root: 72, lo: 70, hi: 80 }, { assetId: factory.id, root: 48, lo: 40, hi: 50 }] } as never } }],
+      patterns: [{ ...p.patterns[0]!, channelLengths: { [drum.id]: 12 }, steps: { [drum.id]: [{ index: 0, velocity: 1, probability: 1, micro: 0, ratchet: 3, pitch: -2, pan: 0.5, every: [2, 4] }] }, notes: { [synth.id]: [{ id: "a", pitch: 60, startTick: 0, lengthTicks: 48, velocity: 1, pan: 0, probability: 1, slide: true, muted: true }] } }, ...p.patterns.slice(1)],
+      mixer: { channels: p.mixer.channels.map((c) => (c.id === MASTER_ID ? { ...c, effects: [{ id: newId("fx"), type: "eq8", enabled: true, params: { b1gain: 3 }, mix: 0.5 }, { id: newId("fx"), type: "delay", enabled: true, params: {}, sync: { time: "1/8d" } }] } : c)) },
+    };
+    const { project: q, missing } = decodeSong(encodeSong(full).code);
+    const at = (from: Project, c: { id: string }) => q.channels[from.channels.findIndex((x) => x.id === c.id)]!;
+    expect(at(full, synth).instrument).toMatchObject({ synthId: "forge", params: { f1Cut: 640 } });
+    expect(at(full, drum).chokeGroup).toBe(2);
+    expect(q.patterns[0]!.channelLengths).toEqual({ [at(full, drum).id]: 12 });
+    expect(q.patterns[0]!.steps[at(full, drum).id]).toEqual(full.patterns[0]!.steps[drum.id]);
+    expect(q.patterns[0]!.notes[at(full, synth).id]![0]).toMatchObject({ slide: true, muted: true });
+    expect(q.mixer.channels.find((c) => c.id === MASTER_ID)!.effects).toMatchObject([{ type: "eq8", params: { b1gain: 3 }, mix: 0.5 }, { type: "delay", sync: { time: "1/8d" } }]);
+    expect(missing).toEqual(["Zones"]);
+    const zones = q.channels.at(-1)!.instrument;
+    expect(zones).toMatchObject({ type: "sampler", assetId: q.assets[0]!.id, params: { zones: [{ assetId: q.assets[0]!.id, root: 48 }] } });
+    expect(q.assets).toHaveLength(1);
+  });
   it("leaves private things behind and says which parts can't come", () => {
     const p = template("trap-140");
     const own = asset({}), factory = asset({ source: "factory", name: "Riser 2s" });

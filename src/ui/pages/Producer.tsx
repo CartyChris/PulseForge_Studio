@@ -207,7 +207,7 @@ export function Producer() {
                   <button className="btn" onClick={() => p.variation()}><Icon name="shuffle" /> New variation</button>
                   <button className="btn" onClick={() => setTab("playlist")}><Icon name="song" /> Open song</button>
                   <button className="btn" onClick={() => setTab("channel-rack")}><Icon name="pads" /> Edit drums</button>
-                  <button className="btn" onClick={() => setExportOpen(true)}><Icon name="export" /> Export WAV</button>
+                  <button className="btn" onClick={() => setExportOpen(true)}><Icon name="export" /> Export</button>
                 </div>
 
                 <h3 className="section">Change it</h3>

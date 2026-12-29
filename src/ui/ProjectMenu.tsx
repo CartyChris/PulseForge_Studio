@@ -88,7 +88,7 @@ export function ProjectMenu() {
             {item("New Project…", () => setDialog("new"))}
             {item("Open Project…", () => setDialog("open"))}
             {item("Save", () => save(true), "⌘S")}
-            {item("Save As…", () => setDialog("saveas"), "⌘⇧S")}
+            {item("Save As…", () => setDialog("saveas"))}
             {item("Duplicate Project", async () => {
               await save();
               const copy = await duplicateProject(project.id);

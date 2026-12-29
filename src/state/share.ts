@@ -57,7 +57,12 @@ async function withFactorySounds(p: Project): Promise<Project> {
   }
   return {
     ...p, assets: [...made.values()],
-    channels: p.channels.map((c) => (c.instrument.type === "sampler" && c.instrument.assetId ? { ...c, instrument: { ...c.instrument, assetId: made.get(c.instrument.assetId)?.id ?? null } } : c)),
+    channels: p.channels.map((c) => {
+      if (c.instrument.type !== "sampler") return c;
+      const { assetId, params } = c.instrument;
+      const zones = params.zones?.flatMap((z) => { const a = made.get(z.assetId); return a ? [{ ...z, assetId: a.id }] : []; });
+      return { ...c, instrument: { ...c.instrument, assetId: made.get(assetId ?? "")?.id ?? null, params: { ...params, zones } } };
+    }),
     clips: p.clips.flatMap((c) => { if (c.kind !== "audio") return [c]; const a = made.get(c.assetId ?? ""); return a ? [{ ...c, assetId: a.id }] : []; }),
   };
 }

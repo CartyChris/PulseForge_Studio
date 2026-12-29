@@ -158,7 +158,7 @@ function AiHome() {
                 <li>Click a <b>genre tile</b> above, or describe a beat and press <b>Make it</b>.</li>
                 <li>Press <span className="kbd">Space</span> to play. Open <b>Beat</b> to tap your own drums on the pads.</li>
                 <li>Not quite right? On the AI Producer page type “faster”, “darker”, or “another version”.</li>
-                <li><b>Export</b> a WAV from the project menu ▾ in the top bar.</li>
+                <li><b>Export</b> a WAV or MP3 from the project menu ▾ in the top bar.</li>
               </ol>
             </div>
           </ShowAt>
@@ -330,7 +330,7 @@ function StudioHome() {
               <li>Pick a <b>template</b> above, or press <b>New project</b>.</li>
               <li>On <b>Beat</b>, open the <b>Groove Library</b> or tap the pads and click squares to place hits.</li>
               <li>Press <span className="kbd">Space</span> to play. Add chords on <b>Melody</b>, chop a sample on <b>Sample</b>.</li>
-              <li>Arrange on <b>Song</b>, balance on <b>Mix</b>, then <b>Export</b> a WAV from the project menu ▾.</li>
+              <li>Arrange on <b>Song</b>, balance on <b>Mix</b>, then <b>Export</b> a WAV or MP3 from the project menu ▾.</li>
             </ol>
           </div>
         </div>

@@ -46,14 +46,17 @@ export function shareable(p: Project): SharedSong {
   const factory = new Set(p.assets.filter((a) => a.source === "factory").map((a) => a.id));
   const missing: string[] = [];
   const channels = p.channels.map((c) => {
-    if (c.instrument.type !== "sampler" || !c.instrument.assetId || factory.has(c.instrument.assetId)) return c;
+    if (c.instrument.type !== "sampler") return c;
+    const { assetId, params } = c.instrument, zones = params.zones?.filter((z) => factory.has(z.assetId));
+    const main = !assetId || factory.has(assetId);
+    if (main && zones?.length === params.zones?.length) return c;
     missing.push(c.name);
-    return { ...c, instrument: { ...c.instrument, assetId: null } };
+    return { ...c, instrument: { ...c.instrument, assetId: main ? assetId : null, params: { ...params, zones } } };
   });
   const keep = (id: string | undefined) => !!id && factory.has(id);
   for (const c of p.clips) if (c.kind === "audio" && !keep(c.assetId)) missing.push(p.tracks.find((t) => t.id === c.trackId)?.name ?? "Audio");
   const clips = p.clips.filter((c) => c.kind !== "audio" || keep(c.assetId));
-  const used = new Set([...channels.flatMap((c) => (c.instrument.type === "sampler" && c.instrument.assetId ? [c.instrument.assetId] : [])), ...clips.flatMap((c) => (c.assetId ? [c.assetId] : []))]);
+  const used = new Set([...channels.flatMap((c) => (c.instrument.type === "sampler" ? [...(c.instrument.assetId ? [c.instrument.assetId] : []), ...(c.instrument.params.zones ?? []).map((z) => z.assetId)] : [])), ...clips.flatMap((c) => (c.assetId ? [c.assetId] : []))]);
   return {
     missing: [...new Set(missing)],
     project: {
