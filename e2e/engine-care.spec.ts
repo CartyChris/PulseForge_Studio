@@ -179,3 +179,58 @@ test("no note hangs: two controllers on one key, the pedal and stop, another son
     expect(left, name).toBeLessThan(0.001);
   }
 });
+
+/** live audio nodes, after the garbage is gone */
+async function nodes(page: Page): Promise<number> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  for (let i = 0; i < 3; i++) { await cdp.send("HeapProfiler.collectGarbage"); await page.waitForTimeout(200); }
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  await cdp.detach();
+  return metrics.find((m) => m.name === "AudioHandlers")!.value;
+}
+const openSong = (page: Page, id: string) => page.evaluate(async (id) => { const { pf, wait } = (window as any).__care; pf.useStudio.getState().setProject(pf.PROJECT_TEMPLATES.find((t: any) => t.id === id).create()); await wait(200); }, id);
+
+test("changing effects and songs leaves no audio nodes behind", async ({ page }) => {
+  await lab(page);
+  await openSong(page, "phonk-memphis");
+  const before = await nodes(page);
+  for (let i = 0; i < 12; i++) await openSong(page, "phonk-memphis");
+  const after = await nodes(page);
+  report(FILE, "nodes", { before, after });
+  expect(after - before).toBeLessThan(250); // it was 70 for every rebuild
+});
+
+/** Minutes of playing with a hand on everything: `PF_SOAK=1 npx playwright test engine-care`. */
+test("long session: nothing grows, and stop is silence", async ({ page }) => {
+  test.skip(!process.env.PF_SOAK, "takes three minutes: set PF_SOAK=1");
+  test.setTimeout(400_000);
+  await lab(page);
+  await openSong(page, "phonk-memphis");
+  await page.evaluate(async () => { const { pf } = (window as any).__care; pf.useStudio.getState().setPlayMode("pattern"); await pf.engine.play(0); });
+  const seen: Array<{ nodes: number; events: number }> = [];
+  for (let round = 0; round < 6; round++) {
+    await page.evaluate(async () => {
+      const { pf, wait } = (window as any).__care, E = pf.engine, S = () => pf.useStudio.getState(), types = Object.keys(pf.EFFECT_DEFS);
+      const mixer = (fn: (c: any, k: number) => any) => S().update((p: any) => ({ ...p, mixer: { channels: p.mixer.channels.map(fn) } }));
+      for (let i = 0; i < 160; i++) {
+        const p = S().project, pat = p.patterns[i % p.patterns.length], ch = p.channels[i % p.channels.length].id;
+        if (i % 8 === 0) mixer((c, k) => (k === 1 ? { ...c, effects: i % 16 ? c.effects.filter((f: any) => f.id !== "soak") : [...c.effects, { id: "soak", type: types[(i / 16) % types.length], enabled: true, params: {} }] } : c));
+        else if (i % 8 === 1) mixer((c, k) => (k === 2 ? { ...c, soloed: !c.soloed } : c));
+        else if (i % 8 === 2) S().select({ patternId: pat.id });
+        else if (i % 8 === 3) await E.launchPattern(`col${i % 3}`, pat.id, 96);
+        else if (i % 8 === 4) mixer((c) => ({ ...c, effects: c.effects.map((f: any, k: number) => (k ? f : { ...f, enabled: !f.enabled })) }));
+        else if (i % 8 === 5) { if (i % 40 === 5) E.stop(); E.seek((i * 97) % 1500); if (!E.playing) await E.play(); }
+        else S().update((q: any) => ({ ...q, patterns: q.patterns.map((x: any) => (x.id !== pat.id ? x : { ...x, steps: { ...x.steps, [ch]: (x.steps[ch] ?? []).some((s: any) => s.index === i % 16) ? x.steps[ch].filter((s: any) => s.index !== i % 16) : [...(x.steps[ch] ?? []), { index: i % 16, velocity: 0.8, probability: 1, micro: 0 }] } })) }));
+        await wait(180);
+      }
+    });
+    seen.push({ nodes: await nodes(page), events: await page.evaluate(() => Object.keys((window as any).__care.pf.Tone.getTransport()._scheduledEvents).length) });
+    console.log(`soak round ${round + 1}: ${JSON.stringify(seen[round])}`);
+  }
+  report(FILE, "soak", seen);
+  const [first, last] = [seen[0]!, seen[seen.length - 1]!];
+  expect(last.nodes).toBeLessThan(first.nodes * 1.5);
+  expect(last.events).toBeLessThan(1000);
+  expect(await page.evaluate(async () => { const { pf, wait, master } = (window as any).__care; pf.engine.stop(); await wait(9000); return [pf.engine.playing, master()]; })).toEqual([false, 0]);
+});

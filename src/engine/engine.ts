@@ -424,7 +424,7 @@ class AudioEngine {
     transport.ticks = 0;
     this.playing = false;
     this.scheduled?.restoreAutomation();
-    if (this.project) transport.bpm.value = this.project.bpm;
+    if (this.project && transport.bpm.value !== this.project.bpm) transport.bpm.value = this.project.bpm;
     this.applyLoopSettings();
     if (this.graph && this.project) syncEffects(this.graph.mixer, this.project, null, Tone.now());
     this.clearSchedule();

@@ -141,7 +141,11 @@ test("a browser without our worklets still plays and exports Forge, OTT and duck
   // Tone's audio library keeps a second promise of its own for each module and leaves it unhandled: that is the AbortError
   page.on("pageerror", (e) => { if (e.message !== "AbortError") broke.push(e.message); });
   page.on("console", (m) => { if (/\[pulseforge\]/.test(m.text())) warned.push(m.text()); });
-  await page.route(/\/worklets\/(forge-synth|ott|duck-follower)\.js/, (r) => r.abort());
+  // the browser loads worklets past page.route, so they fail where they are asked for
+  await page.addInitScript(() => {
+    const load = AudioWorklet.prototype.addModule;
+    AudioWorklet.prototype.addModule = function (url, options) { return /(forge-synth|ott|duck-follower)\.js/.test(String(url)) ? Promise.reject(new DOMException("blocked", "AbortError")) : load.call(this, url, options); };
+  });
   await openStudio(page);
   await page.evaluate(install);
   const r = await page.evaluate(async () => {
