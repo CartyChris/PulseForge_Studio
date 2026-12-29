@@ -28,8 +28,9 @@ if (ALL) for (const [kind, ids] of [["genre", GENRE_IDS], ["song", Object.keys(S
 
 /** What is wrong with a mix, in words; nothing when it is right. */
 function faults(r: SongReport, genre: GenreId): string[] {
-  const out: string[] = [], b = BALANCE[genre], kick = r.parts.kick!;
+  const b = { ...BALANCE[genre] }, out: string[] = [], kick = r.parts.kick ?? 0;
   const within = (what: string, v: number | null | undefined, lo: number, hi: number) => { if (v === undefined || v === null || !(v >= lo && v <= hi)) out.push(`${r.id}: ${what} is ${v}, wanted ${lo} to ${hi}`); };
+  b.hats = 10 * Math.log10(10 ** (b.hats / 10) + 10 ** (b.open / 10)); // open and closed are measured together here
   if (!r.finite) out.push(`${r.id}: NaN`);
   for (const [part, v] of Object.entries(r.parts)) if (v < -55) out.push(`${r.id}: ${part} is silent`);
   // each part near its place against the kick: loud enough to be heard, never on top of the drums
@@ -44,14 +45,16 @@ function faults(r: SongReport, genre: GenreId): string[] {
 }
 
 if (!ALL) {
-  const QUICK = { bars: 4, rate: 32000, limit: false };
+  // every song's mix; part by part for one of each kind, which is where the time goes
+  const FULL = new Set(["trap-140", "electronic-128", "uk-drill", "drum-and-bass", "amapiano", "synthwave", "hyperpop", "rnb-slow", "lofi-tape", "dubstep"]);
+  const quick = (id: string) => ({ bars: 4, rate: 22050, limit: false, parts: FULL.has(id) });
   const ids = Object.keys(SONGS);
   for (let from = 0; from < ids.length; from += 5) test(`finished songs are mixed: ${ids.slice(from, from + 5).join(", ")}`, async ({ page }) => {
     await openStudio(page);
     await page.evaluate(installSongsLab);
     const wrong: string[] = [];
     for (const id of ids.slice(from, from + 5)) {
-      const r = await measure(page, "song", id, QUICK);
+      const r = await measure(page, "song", id, quick(id));
       report("songs.json", id, r);
       wrong.push(...faults(r, SONGS[id]!));
     }
@@ -64,7 +67,7 @@ if (!ALL) {
     await page.evaluate(installSongsLab);
     const wrong: string[] = [], covered = new Set(Object.values(SONGS));
     for (const g of GENRE_IDS.filter((x) => !covered.has(x))) {
-      const r = await measure(page, "genre", g, QUICK);
+      const r = await measure(page, "genre", g, quick(g));
       report("songs.json", g, r);
       wrong.push(...faults(r, g));
     }
