@@ -309,7 +309,7 @@ class Quantizer {
       want[b] = g;
     }
 
-    const fits = (ease: number, finer = 0, thorough = false) => { this.shape(c, want, gone, edge, ease, floor, finer); return this.count(c, edge, thorough) <= budget; };
+    const fits = (ease: number, finer = 0, care: 0 | 1 | 2 = 0) => { this.shape(c, want, gone, edge, ease, floor, finer); return this.count(c, edge, care) <= budget; };
     let ease = this.lastEase;
     if (fits(ease)) {
       let jump = 1;
@@ -323,10 +323,10 @@ class Quantizer {
     }
     this.lastEase = Math.max(-60, Math.min(80, ease));
     // that search guessed how to split the Huffman regions; a proper split leaves bits over: spend them, low bands first
-    while (ease > -120 && fits(ease - 1, 0, true)) ease--;
+    while (ease > -120 && fits(ease - 1, 0, 1)) ease--;
     let finer = 0;
-    for (let jump = 16; jump; jump >>= 1) if (finer + jump < bands && fits(ease, finer + jump, true)) finer += jump;
-    fits(ease, finer, true);
+    for (let jump = 16; jump; jump >>= 1) if (finer + jump < bands && fits(ease, finer + jump, 1)) finer += jump;
+    fits(ease, finer, 2);
     return c;
   }
 
@@ -362,7 +362,8 @@ class Quantizer {
     }
   }
 
-  private count(c: Coded, edge: Int32Array, thorough: boolean): number {
+  /** Bits this granule takes; `care` is how hard to look for the best Huffman split. */
+  private count(c: Coded, edge: Int32Array, care: 0 | 1 | 2): number {
     const { q, sf } = c, isShort = c.type === 2, split = isShort ? 18 : 11, last = isShort ? 36 : 21;
     let m1 = 0, m2 = 0;
     for (let b = 0; b < split; b++) if (sf[b]! > m1) m1 = sf[b]!;
@@ -400,18 +401,26 @@ class Quantizer {
     while (edge[top]! < one) top++; // the first band edge at or past the end
     const at = (b: number) => Math.min(one, edge[Math.min(b, 22)]!);
     let best = Infinity;
+    const firsts = new Map<number, [number, number]>(), lasts = new Map<number, [number, number]>(); // [table, bits] by band
+    const once = (seen: typeof firsts, band: number, from: number, to: number) => {
+      let hit = seen.get(band);
+      if (!hit) { pickTable(q, from, to, pick); seen.set(band, (hit = [pick.table, pick.bits])); }
+      return hit;
+    };
     const attempt = (r0: number, r1: number) => {
       const a = at(r0 + 1), b = at(r0 + r1 + 2);
-      pickTable(q, 0, a, pick); const t0 = pick.table; let sum = pick.bits;
-      if (sum >= best) return;
-      pickTable(q, a, b, pick); const t1 = pick.table; sum += pick.bits;
-      if (sum >= best) return;
-      pickTable(q, b, one, pick); sum += pick.bits;
-      if (sum < best) { best = sum; c.regions = [r0, r1]; c.cuts = [a, b]; c.tables = [t0, t1, pick.table]; }
+      const head = once(firsts, r0, 0, a);
+      if (head[1] >= best) return;
+      const tail = once(lasts, r0 + r1, b, one);
+      if (head[1] + tail[1] >= best) return;
+      pickTable(q, a, b, pick);
+      const sum = head[1] + tail[1] + pick.bits;
+      if (sum < best) { best = sum; c.regions = [r0, r1]; c.cuts = [a, b]; c.tables = [head[0], pick.table, tail[0]]; }
     };
     const r0 = Math.max(0, Math.min(15, Math.round(top / 3) - 1)), r1 = Math.max(0, Math.min(7, Math.round((top * 2) / 3) - r0 - 2));
     attempt(r0, r1);
-    if (thorough) for (let i = Math.max(0, r0 - 4); i <= Math.min(15, r0 + 4); i++) for (let j = Math.max(0, r1 - 3); j <= Math.min(7, r1 + 3); j++) if (i + j + 2 <= 22) attempt(i, j);
+    const reach = [0, 1, 4][care]!;
+    if (care) for (let i = Math.max(0, r0 - reach); i <= Math.min(15, r0 + reach); i++) for (let j = Math.max(0, r1 - reach); j <= Math.min(7, r1 + reach); j++) if (i + j + 2 <= 22) attempt(i, j);
     return (c.bits = bits + best);
   }
 }
