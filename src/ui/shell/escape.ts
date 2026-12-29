@@ -1,6 +1,6 @@
 /** Esc closes whatever was opened last: every window, menu and popup over the studio registers here while it is on
  *  screen. One listener that hears the key before the page's own shortcuts, so nothing underneath reacts to it. */
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const open: Array<{ current: () => void }> = [];
 
@@ -16,7 +16,7 @@ function onKey(e: KeyboardEvent): void {
 export function useEscape(close: () => void, active = true): void {
   const latest = useRef(close);
   latest.current = close;
-  useEffect(() => {
+  useLayoutEffect(() => { // not useEffect: that runs a moment after the window can be seen, and an Esc in between was lost
     if (!active) return;
     if (!open.length) window.addEventListener("keydown", onKey, true);
     open.push(latest);
