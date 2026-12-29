@@ -11,6 +11,7 @@ import { NavRail, NAV, visibleNav, levelNav, useNavCustom } from "./ui/shell/Nav
 import { AmbientGlow } from "./ui/viz/LiveVisuals";
 import { Icon } from "./ui/shell/Icons";
 import { BrainPicker } from "./ui/BrainPicker";
+import { LiveOverlay } from "./ui/live/LivePanel";
 import { PageFrame, StatusBar, Onboarding, HelpSheet } from "./ui/shell/Chrome";
 import { Home } from "./ui/pages/Home";
 import { BeatPage } from "./ui/pages/Beat";
@@ -325,6 +326,7 @@ export function App() {
 
       {paletteOpen && <CommandPalette />}
       <HelpSheet />
+      <LiveOverlay />
       {aiEnabled && <BrainPicker />}
       <Onboarding />
 

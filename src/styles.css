@@ -973,3 +973,17 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
   .statusbar > .brain-btn { display: inline-flex; max-width: 62vw; order: -1; }
 }
 .bk-sheet section:not(:has(.bk-row)):not(:has(p)) { display: none; } /* a group with nothing matching the search */
+
+/* ── Live play: typing keyboard read-out, MIDI links, recording into Melody ── */
+.live-hud { position: fixed; left: 50%; transform: translateX(-50%); bottom: 40px; z-index: 55; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 16px); padding: 7px 12px; font-size: 12px; color: var(--text); background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line2); border-radius: 999px; box-shadow: var(--shadow); }
+.live-hud .row { gap: 5px; flex-wrap: nowrap; }
+.live-hud-name { max-width: 110px; color: var(--dim); }
+.live-chord { min-width: 74px; text-align: center; font-weight: 700; color: var(--cyan); white-space: nowrap; }
+.live-menu { width: 250px; }
+.live-rec { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.live-rec .rec.on { background: var(--red); color: #fff; border-color: var(--red); }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; margin-bottom: 10px; }
+.live-grid .field { min-width: 0; }
+.live-grid .sel { width: 100%; min-width: 0; }
+.step-cursor { position: absolute; top: 0; width: 2px; background: var(--green); box-shadow: 0 0 8px var(--green); pointer-events: none; }
+@media (max-width: 760px) { .live-hud { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); gap: 8px; } }

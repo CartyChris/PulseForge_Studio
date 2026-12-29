@@ -6,6 +6,7 @@ import { GENRES, GENRE_IDS } from "../../shared/producer";
 import { useModels } from "../ai/models";
 import { useProducer } from "../ai/useProducer";
 import { engine } from "../engine/engine";
+import { capture, setTyping, toggleRecording, useLive } from "../state/live";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 
 export function CommandPalette() {
@@ -37,6 +38,10 @@ export function CommandPalette() {
       { name: "Undo", kbd: "⌘Z", run: () => studio.undo() },
       { name: "Redo", kbd: "⌘⇧Z", run: () => studio.redo() },
       { name: "Toggle metronome", kbd: "M", run: () => studio.update((p) => ({ ...p, metronome: !p.metronome })) },
+      { name: "Typing keyboard on / off (play notes with your computer keyboard)", kbd: "N", run: () => setTyping(!useLive.getState().typing) },
+      { name: "Record notes into Melody", kbd: "", run: () => { studio.setTab("piano-roll"); toggleRecording(); } },
+      { name: "Capture what I just played", kbd: "", run: () => { studio.setTab("piano-roll"); capture(); } },
+      { name: "Keyboard & MIDI settings", kbd: "", run: () => window.dispatchEvent(new CustomEvent("pf-settings", { detail: "midi" })) },
       { name: "Toggle loop region", kbd: "", run: () => studio.update((p) => ({ ...p, loop: { ...p.loop, enabled: !p.loop.enabled } })) },
       { name: "New pattern", kbd: "", run: () => studio.dispatch({ type: "createPattern", name: `Pattern ${studio.project.patterns.length + 1}`, lengthSteps: 16 }) },
       { name: "Toggle reduced motion", kbd: "", run: () => studio.setFlags({ reducedMotion: !studio.reducedMotion }) },

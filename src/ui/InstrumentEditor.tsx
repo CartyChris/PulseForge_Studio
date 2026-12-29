@@ -5,6 +5,7 @@ import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
 import { engine } from "../engine/engine";
 import { midiToName } from "../../shared/time";
 import { idb } from "../storage/db";
+import { learnable, TypingButton } from "./live/LivePanel";
 
 interface UserPreset { name: string; engineId: string; params: Record<string, number> }
 const USER_PRESETS_KEY = "userPresets";
@@ -95,7 +96,7 @@ export function InstrumentEditor() {
               return (
                 <div className="knob-row" key={p.key}>
                   <label>{p.name}</label>
-                  <input type="range" min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value}
+                  <input type="range" min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value} {...learnable({ kind: "instrument", id: channel.id, name: channel.name, param: p.key })}
                     onChange={(e) => setParam(p.key, Number(e.target.value))} />
                   <span className="val">{Number(value).toFixed(2)}</span>
                 </div>
@@ -109,7 +110,7 @@ export function InstrumentEditor() {
 
       <div className="card" style={{ maxWidth: 640, marginTop: 12 }}>
         <h3>Keyboard</h3>
-        <p className="dim small" style={{ margin: "-4px 0 8px" }}>Octave {octave}. Z/X shifts it; A–K plays while this tab is open.</p>
+        <p className="dim small" style={{ margin: "-4px 0 8px" }}>Octave {octave}. To play with your computer keyboard: <TypingButton small /></p>
         <div className="row">
           <button className="btn small" onClick={() => setOctave((o) => Math.max(0, o - 1))}>− oct</button>
           <button className="btn small" onClick={() => setOctave((o) => Math.min(7, o + 1))}>+ oct</button>
