@@ -26,6 +26,7 @@ import { masterMeter, LoudnessMeter } from "./engine/master-meter";
 import { monitor, useMonitor } from "./engine/monitor";
 import { useReference, chooseReference, referencePosition } from "./engine/reference";
 import { drawStats } from "./ui/master/draw";
+import { levelPitches } from "../shared/part-levels";
 import * as notetools from "../shared/notetools";
 import * as patterntools from "../shared/patterntools";
 
@@ -45,7 +46,7 @@ import * as patterntools from "../shared/patterntools";
   notetools, patterntools,
   master: { masterMeter, LoudnessMeter, monitor, useMonitor, useReference, chooseReference, referencePosition, drawStats },
   parseWavHeader, decodeWavSamples, peakLevel,
-  saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES, produced,
+  saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES, produced, levelPitches,
   Tone, loadForge, createInstrument, SYNTH_ENGINES, SamplerInstrument, DEFAULT_SAMPLER_PARAMS,
 };
 

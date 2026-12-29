@@ -92,5 +92,23 @@ export function installSongsLab(): void {
       bands: all.mid.map((m: number, i: number) => r1(db((m + all.side[i]) / tot))), parts, mask, ms: Math.round(performance.now() - t0),
     };
   };
-  (window as any).__songs = { measure };
+  /**
+   * Loudness of an instrument, note by note: K-weighted energy (dB, 1 = one second of full scale) of a short,
+   * a medium and a long note at two pitches. shared/part-levels.ts turns these into the loudness of a whole part.
+   */
+  const presetEnergy = async (preset: any): Promise<number[]> => {
+    const rate = 32000, pitches = pf.levelPitches(preset.category), LEN = [0.1, 0.5, 2], AT = [0, 2, 4.5], SPAN = 8.5;
+    const p = pf.PROJECT_TEMPLATES.find((t: any) => t.id === "blank").create(); // 120 BPM: 192 ticks a second
+    const base = { muted: false, soloed: false, color: "#888888" };
+    p.channels = [{ ...base, id: "ch", name: "x", instrument: { type: "synth", synthId: preset.engineId, presetId: preset.id, params: preset.params }, volumeDb: 0, pan: 0, mixerChannelId: null }];
+    const notes = pitches.flatMap((pitch: number, k: number) => LEN.map((sec, i) => ({ id: `n${k}${i}`, pitch, startTick: (k * SPAN + AT[i]!) * 192, lengthTicks: Math.round(sec * 192), velocity: 0.8, pan: 0, probability: 1 })));
+    p.patterns = [{ id: "pat", name: "x", color: "#888888", lengthSteps: 140, swing: 0, steps: {}, notes: { ch: notes } }];
+    p.tracks = [{ ...base, id: "t", name: "t", kind: "pattern", height: 56, mixerChannelId: null, groupId: null, armed: false, inputDeviceId: null }];
+    p.clips = [{ id: "c", trackId: "t", kind: "pattern", patternId: "pat", startTick: 0, lengthTicks: 2 * SPAN * 192, muted: false, offsetTicks: 0, gainDb: 0, fadeInTicks: 0, fadeOutTicks: 0, reversed: false, pitchSemitones: 0, stretch: 1, loopSource: false, automationPoints: [] }];
+    const out = await pf.renderProject(p, () => null, { sampleRate: rate, tailSec: 0 }, "levels"), m = new pf.master.LoudnessMeter(rate, 2, false);
+    m.push(out.channelData);
+    const steps: number[] = m.steps, ends = [2, 4.5, SPAN];
+    return pitches.flatMap((_: number, k: number) => AT.map((at, i) => r1(db(sum(steps.slice(Math.round((k * SPAN + at) * 10), Math.round((k * SPAN + ends[i]!) * 10))) / 10))));
+  };
+  (window as any).__songs = { measure, presetEnergy };
 }
