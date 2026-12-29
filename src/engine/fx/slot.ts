@@ -62,7 +62,10 @@ export function createSlot(first: EffectInstance, firstBpm: number): EffectSlot 
     // an effect that shifts phase hands over its own untouched copy; one that is late has the dry side wait for it
     if (node.dry) { ownDry = node.dry; input.disconnect(late); ownDry.connect(late); }
     late.delayTime.value = latencyOf(fx.type, ctx.sampleRate);
-    if (clock) node.sync?.(clock);
+    if (clock) { // switched on part-way through: where the song is now, not where it was when we last heard
+      const time = Math.max(clock.time, Tone.now());
+      node.sync?.({ ...clock, time, tick: clock.tick + secondsToTicks(time - clock.time, clock.bpm) });
+    }
   };
   const unbuild = () => {
     retire = null;
