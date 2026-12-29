@@ -37,7 +37,8 @@ function Options({ at, onClose }: { at: DOMRect; onClose: () => void }) {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+    // once: the studio's own Esc re-renders this mid-key-press, and a listener added again then would miss it
+  }, []);
   return (
     <Portal>
       <div className="brain-scrim" onMouseDown={onClose} />

@@ -135,15 +135,18 @@ test("typing keyboard: letters play notes when on, are shortcuts when off, and n
   await page.keyboard.press("n");
   await expect(page.locator(".live-hud")).toBeVisible();
   await expect(typed(page)).toHaveAttribute("aria-pressed", "true");
-  const peak = page.evaluate(async () => {
+  const heard = page.evaluate(async () => {
     const eng = (window as any).__pulseforge.engine, an = eng.masterTap.context.rawContext.createAnalyser(); eng.masterTap.output.connect(an);
-    const buf = new Float32Array(an.fftSize); let p = 0; const t = performance.now();
-    while (performance.now() - t < 900) { an.getFloatTimeDomainData(buf); for (const x of buf) p = Math.max(p, Math.abs(x)); await new Promise((r) => setTimeout(r, 15)); }
-    return p;
+    const buf = new Float32Array(an.fftSize); let peak = 0, end = 0; const t = performance.now();
+    while (performance.now() - t < 1800) { an.getFloatTimeDomainData(buf); const p = Math.max(...buf.map(Math.abs)); peak = Math.max(peak, p); if (performance.now() - t > 1600) end = Math.max(end, p); await new Promise((r) => setTimeout(r, 15)); }
+    return { peak, end, holds: !!eng.graph.instruments.get("syn").attack };
   });
   for (const k of ["a", "d", "g"]) await page.keyboard.down(k);
   await expect(page.locator(".live-chord")).toHaveText("C");
-  expect(await peak).toBeGreaterThan(0.01);
+  const chord = await heard;
+  report("live.json", "held-chord", chord);
+  expect(chord.peak).toBeGreaterThan(0.01);
+  if (chord.holds) expect(chord.end).toBeGreaterThan(0.01); // still held, still sounding (instruments that can hold a note)
   for (const k of ["a", "d", "g"]) await page.keyboard.up(k);
   await expect(page.locator(".live-chord")).toHaveText("A S D F…");
   await page.keyboard.press("l");
@@ -169,6 +172,11 @@ test("typing keyboard: letters play notes when on, are shortcuts when off, and n
   const after = await page.evaluate(async () => { const eng = (window as any).__pulseforge.engine, an = eng.masterTap.context.rawContext.createAnalyser(); eng.masterTap.output.connect(an); await new Promise((r) => setTimeout(r, 200)); const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); return Math.max(...b.map(Math.abs)); });
   report("live.json", "after-blur-peak", after);
   expect(after).toBeLessThan(0.003);
+
+  await page.keyboard.down("a");
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().select({ channelId: "kick" })); // another channel: its notes end too
+  expect((await state()).held).toEqual([]);
+  await page.keyboard.up("a");
 
   await page.keyboard.press("n");
   await expect(page.locator(".live-hud")).toHaveCount(0);
@@ -259,3 +267,23 @@ test("controller pads record steps where they were heard, and live notes skip th
   expect(ms.live).toBeGreaterThanOrEqual(-15);
   expect(ms.before - ms.live).toBeGreaterThan(30); // the way pads used to sound was about 65 ms later
 });
+
+for (const width of [390, 1024]) {
+  test(`the read-out, recording options and MIDI settings fit at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await setUp(page, "Melody");
+    await page.keyboard.press("n");
+    await page.locator('.live-rec button[aria-label="Recording options"]').click();
+    for (const what of [".live-hud", ".brain-pop"]) {
+      const b = (await page.locator(what).boundingBox())!;
+      expect(b.x, what).toBeGreaterThanOrEqual(0); expect(b.y, what).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, what).toBeLessThanOrEqual(width); expect(b.y + b.height, what).toBeLessThanOrEqual(800);
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".brain-pop")).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("pf-settings", { detail: "midi" })));
+    await page.click('button[role=switch][aria-label="MIDI controller"]');
+    await expect(page.locator(".live-grid")).toBeVisible();
+    expect(await page.locator(".settings-body").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}
