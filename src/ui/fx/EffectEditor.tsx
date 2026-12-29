@@ -1,5 +1,4 @@
 /** The window that opens when you click an effect on a mixer strip. */
-import { useEffect, useRef } from "react";
 import { useStudio } from "../../state/store";
 import type { EffectInstance } from "../../../shared/project";
 import type { ParamDesc } from "../../engine/instruments";
@@ -10,6 +9,7 @@ import { automate, moveEffect, patchEffect } from "./edit";
 import { EqEditor } from "./EqEditor";
 import { NumField } from "./NumField";
 import { ShaperEditor } from "./ShaperEditor";
+import { useEscape } from "../shell/escape";
 
 const HIDDEN: Partial<Record<EffectInstance["type"], RegExp>> = { eq8: /^b\d/, shaper: /^(shape|rate|join|p\d+)$/ };
 
@@ -49,13 +49,7 @@ export function EffectEditor({ channelId, effectId, onClose }: { channelId: stri
   const chan = project.mixer.channels.find((c) => c.id === channelId);
   const at = chan?.effects.findIndex((f) => f.id === effectId) ?? -1;
   const fx = chan?.effects[at];
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => { // added once: the global Esc re-renders this mid key press, and a re-added listener would miss it
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close.current(); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, []);
+  useEscape(onClose, !!fx);
   if (!chan || !fx) return null;
   const def = EFFECT_DEFS[fx.type];
   const params = { ...Object.fromEntries(def.params.map((p) => [p.key, p.default])), ...fx.params };

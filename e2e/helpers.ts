@@ -1,7 +1,7 @@
 /** Shared by the browser specs: open the studio past onboarding, and move around it. */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 export const RESULTS = "e2e-results";
 
@@ -16,9 +16,10 @@ export async function openStudio(page: Page, level: "beginner" | "intermediate" 
   await page.waitForFunction(() => (window as any).__pulseforge?.useStudio.getState().projectLoaded, undefined, { timeout: 20000 });
 }
 
-/** Click a section in the left rail by its exact label. */
+/** Click a section in the left rail by its exact label, and wait for its page. */
 export async function goTo(page: Page, label: string): Promise<void> {
   await page.locator(".nav-rail button.nav-item").filter({ has: page.locator(`.nav-lbl:text-is("${label}")`) }).click();
+  await expect(page.locator(".page-loading")).toHaveCount(0);
 }
 
 /** Merge into a JSON report under e2e-results (specs restart their worker after a failure, so nothing is kept in memory). */

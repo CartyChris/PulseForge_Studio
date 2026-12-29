@@ -9,9 +9,12 @@ import { useIncoming } from "../state/share";
 import { useStudio } from "../state/store";
 import { backUpEverything } from "./backup-actions";
 import { openProjectById } from "./pages/Home";
-import { IncomingSong, ShareSong } from "./ShareSong";
-import { UndoHistory } from "./UndoHistory";
-import { VersionHistory } from "./VersionHistory";
+import { later } from "./shell/later";
+
+const VersionHistory = later(() => import("./VersionHistory").then((m) => m.VersionHistory));
+const UndoHistory = later(() => import("./UndoHistory").then((m) => m.UndoHistory));
+const ShareSong = later(() => import("./ShareSong").then((m) => m.ShareSong));
+const IncomingSong = later<object>(() => import("./ShareSong").then((m) => m.IncomingSong));
 
 type Panel = "versions" | "undo" | "share";
 /** Open one of these windows from anywhere. */

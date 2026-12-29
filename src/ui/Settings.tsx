@@ -14,6 +14,7 @@ import { storageStatus, requestPersistentStorage, lastBackupAt, type StorageStat
 import { LatencySetting } from "./master/Performance";
 import { canPickFolder, folderStatus, pickBackupFolder, stopFolderBackups, backUpToFolderNow, type FolderStatus } from "../storage/auto-backup";
 import { backUpEverything, restoreFromBackup, projectCount } from "./backup-actions";
+import { useEscape } from "./shell/escape";
 
 const isDesktopApp = typeof window !== "undefined" && !!(window as unknown as { pulseforgeDesktop?: { isDesktop?: boolean } }).pulseforgeDesktop?.isDesktop;
 function fmtBytes(n: number | null): string {
@@ -200,11 +201,7 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
     applyUiPrefs(prefs);
     try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {}
   }, [prefs]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useEscape(onClose);
 
   const set = (patch: Partial<UiPrefs>) => setPrefs((p) => ({ ...p, ...patch }));
   const shown = new Set(visibleNav(level, nav.overrides, aiEnabled).map((n) => n.tab));

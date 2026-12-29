@@ -5,6 +5,8 @@ import { BrainButton } from "../BrainPicker";
 import { Icon, BrandMark, type IconName } from "./Icons";
 import { Coach, LEVEL_INFO, atLeast } from "./Level";
 import { NAV, visibleNav } from "./NavRail";
+import { SHORTCUTS } from "../../shortcuts";
+import { useEscape } from "./escape";
 
 export function PageFrame({ title, icon, sub, tipTitle, tip, children }: { title: string; icon: IconName; sub?: string; tipTitle?: string; tip?: ReactNode; children: ReactNode }) {
   return (
@@ -81,15 +83,6 @@ export function Onboarding() {
   );
 }
 
-const SHORTCUTS: Array<[string, string]> = [
-  ["Space", "Play / Pause"], ["X", "Your song / reference track"], ["Esc", "Cancel / close"], ["⌘Z / ⌘⇧Z", "Undo / Redo"], ["⌘S / ⌘⇧S", "Save / Save As"],
-  ["⌘K", "Command palette (search every action)"], ["⌥1 … ⌥9", "Jump to section"], ["1 … 8", "Play drum pads (Beat page)"],
-  ["R", "Record (on Melody with a keyboard on: record notes)"], ["N", "Typing keyboard on / off"], ["A W S E D … P", "Play notes (typing keyboard on)"], ["Z / X · C / V", "Octave · velocity (typing keyboard on)"], [". / ⌫", "Rest / step back (step input)"], ["M", "Metronome"], ["⌘A", "Select all"], ["⌘D", "Duplicate"], ["⌘C / ⌘V", "Copy, paste at the playhead"], ["Delete", "Delete selection"],
-  ["P / B", "Pencil / Select tool"], ["S", "Split (Song)"], ["+ / −", "Zoom"], ["← → ↑ ↓", "Nudge / transpose"], ["⇧↑ / ⇧↓", "Octave (Melody)"],
-  ["D · K · X · S", "Paint · Knife · Mute · Slide (Melody)"], ["Q / ⇧Q", "Quantize / with settings (Melody)"], ["G", "Glue touching notes (Melody)"], ["F / ⇧F", "Fit the pattern / the selection (Melody)"],
-  ["Enter on the grid", "Add or pick a note; arrows move, ⇧← ⇧→ resize (Melody)"], ["← / →", "Previous / next scene (Visualizer)"], ["F · H · A", "Full screen · hide controls · Auto scenes (Visualizer)"], ["?", "This help"],
-];
-
 export function HelpSheet() {
   const [open, setOpen] = useState(false);
   const level = useStudio((s) => s.level);
@@ -98,10 +91,11 @@ export function HelpSheet() {
     window.addEventListener("pf-cheatsheet", h);
     return () => window.removeEventListener("pf-cheatsheet", h);
   }, []);
+  useEscape(() => setOpen(false), open);
   if (!open) return null;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div className="modal" style={{ minWidth: 560 }}>
+      <div className="modal" role="dialog" aria-label="Help and shortcuts" style={{ width: "min(640px, calc(100vw - 24px))" }}>
         <div className="row"><h2 style={{ margin: 0 }}>Help & shortcuts</h2><div className="spacer" /><button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close"><Icon name="close" /></button></div>
         <h3 className="section">Where things are</h3>
         <div className="grid two" style={{ gap: 6 }}>
@@ -111,10 +105,14 @@ export function HelpSheet() {
             </div>
           ))}
         </div>
-        <h3 className="section">Keyboard</h3>
-        <div className="grid two" style={{ gap: 4 }}>
-          {SHORTCUTS.map(([k, d]) => <div key={k} className="row small" style={{ justifyContent: "space-between" }}><span className="kbd">{k}</span><span className="dim">{d}</span></div>)}
-        </div>
+        {SHORTCUTS.map((g) => (
+          <section key={g.name} aria-label={g.name}>
+            <h3 className="section">{g.name === "Everywhere" ? "Keyboard" : g.name}</h3>
+            <div className="grid two" style={{ gap: 4 }}>
+              {g.list.map((x) => <div key={x.keys} className="row small" style={{ justifyContent: "space-between" }}><span className="kbd">{x.keys}</span><span className="dim">{x.what}{x.not ? ` (not on ${NAV.find((n) => n.tab === x.not![0])?.label})` : ""}</span></div>)}
+            </div>
+          </section>
+        ))}
         <p className="small faint">Tips were dismissed? <button className="btn small ghost" onClick={() => { Object.keys(localStorage).filter((k) => k.startsWith("pf_coach_")).forEach((k) => localStorage.removeItem(k)); location.reload(); }}>Show all tips again</button></p>
       </div>
     </div>

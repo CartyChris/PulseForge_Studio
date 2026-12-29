@@ -2,7 +2,7 @@
  * What changed between two states of a song, in plain words ("+12 notes in Melody 2", "Tempo 140→145").
  * Used by the version history, the undo panel and the Home shelf. Pure.
  */
-import type { Clip, Note, Pattern, Project, Step } from "./project";
+import type { Clip, EffectInstance, EffectType, Note, Pattern, Project, Step } from "./project";
 
 export interface Change {
   /** how much it says about the edit: the biggest come first */
@@ -13,6 +13,7 @@ export interface Change {
   step: string;
 }
 
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 const short = (s: string) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
@@ -37,17 +38,47 @@ function addRemove(out: Change[], label: string, d: { added: Array<{ name?: stri
   if (d.removed.length) out.push({ weight: weight + d.removed.length, text: `${one(d.removed)} deleted`, step: `Delete ${one(d.removed)}` });
 }
 
+/** effects by the names on their windows, where the stored type isn't already a word */
+const FX_NAMES: Partial<Record<EffectType, string>> = { eq3: "EQ", eq8: "EQ 8", shaper: "volume shaper", midside: "mid/side", ott: "OTT", deesser: "de-esser", bitcrusher: "bit crusher", lofi: "lo-fi", multiband: "multiband compressor", autopan: "auto pan", pingpong: "ping-pong delay", autowah: "auto-wah", pitchshift: "pitch shift", ringmod: "ring mod" };
+const fxNames = (list: EffectInstance[]) => list.slice(0, 3).map((e) => FX_NAMES[e.type] ?? e.type).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
+/** what was turned on one effect */
+function fxMove(a: EffectInstance, b: EffectInstance): string {
+  if (a.enabled !== b.enabled) return b.enabled ? " on" : " off";
+  if (b.type === "eq8") {
+    const bands = [...new Set(Object.keys(b.params).filter((k) => a.params[k] !== b.params[k]).flatMap((k) => /^b(\d)/.exec(k)?.[1] ?? []))];
+    if (bands.length === 1) {
+      const n = bands[0]!, gain = b.params[`b${n}gain`], hz = b.params[`b${n}freq`];
+      const what = [gain !== undefined && gain !== a.params[`b${n}gain`] ? db(gain) : "", hz !== undefined && hz !== a.params[`b${n}freq`] ? `${Math.round(hz)} Hz` : ""].filter(Boolean).join(" at ");
+      return ` band ${n}${what ? `: ${what}` : ""}`;
+    }
+    if (bands.length) return `: ${bands.length} bands`;
+  }
+  return same({ ...a, mix: 0 }, { ...b, mix: 0 }) ? " dry/wet" : same({ ...a, sync: 0 }, { ...b, sync: 0 }) ? " tempo sync" : "";
+}
+
+/** the one thing that was changed about a set of notes or steps, or null when it was several */
+function sameField<T extends object>(pairs: Array<[T, T]>, names: Partial<Record<keyof T, string>>): string | null {
+  const fields = new Set(pairs.flatMap(([a, b]) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k as keyof T], b[k as keyof T]))));
+  return fields.size === 1 ? names[[...fields][0] as keyof T] ?? null : null;
+}
+const NOTE_FIELDS: Partial<Record<keyof Note, string>> = { muted: "mute", slide: "slide", pan: "pan", probability: "chance" };
+const STEP_FIELDS: Partial<Record<keyof Step, string>> = { ratchet: "roll", pitch: "pitch", pan: "pan", every: "play every few rounds", probability: "chance", velocity: "velocity", micro: "timing" };
+
 function patternChanges(out: Change[], pairs: Array<[Pattern, Pattern]>, channelName: (id: string) => string) {
   const n = { add: 0, del: 0, move: 0, pitch: 0, len: 0, vel: 0, other: 0 };
   const at: Record<keyof typeof n, string[]> = { add: [], del: [], move: [], pitch: [], len: [], vel: [], other: [] };
   const s = { add: 0, del: 0, edit: 0 };
   const sAt = { add: [] as string[], del: [] as string[], edit: [] as string[] };
+  const oddNotes: Array<[Note, Note]> = [], oddSteps: Array<[Step, Step]> = [];
   const hit = <K extends string>(count: Record<K, number>, names: Record<K, string[]>, k: K, name: string, by = 1) => { if (by) { count[k] += by; names[k].push(name); } };
   for (const [a, b] of pairs) {
     if (a.name !== b.name) out.push({ weight: 4, text: `pattern renamed to "${short(b.name)}"`, step: `Rename pattern to "${short(b.name)}"` });
     if (a.lengthSteps !== b.lengthSteps) out.push({ weight: 8, text: `${short(b.name)} is ${b.lengthSteps} steps long`, step: `Pattern length ${b.lengthSteps} steps` });
     if (a.swing !== b.swing) out.push({ weight: 5, text: `swing ${Math.round(b.swing * 100)}% in ${short(b.name)}`, step: `Swing ${Math.round(b.swing * 100)}%` });
-    if (!same(a.channelLengths, b.channelLengths)) out.push({ weight: 5, text: `loop lengths in ${short(b.name)}`, step: "Channel loop length" });
+    for (const ch of new Set([...Object.keys(a.channelLengths ?? {}), ...Object.keys(b.channelLengths ?? {})])) {
+      const len = b.channelLengths?.[ch], who = channelName(ch);
+      if (a.channelLengths?.[ch] !== len) out.push({ weight: 7, text: len ? `${who} loops every ${len} steps in ${short(b.name)}` : `${who} is as long as ${short(b.name)} again`, step: len ? `Loop ${who} every ${len} steps` : `${who} full length` });
+    }
     for (const ch of new Set([...Object.keys(a.notes), ...Object.keys(b.notes)])) {
       if (a.notes[ch] === b.notes[ch]) continue;
       const d = diffList<Note>(a.notes[ch] ?? [], b.notes[ch] ?? []);
@@ -61,6 +92,7 @@ function patternChanges(out: Change[], pairs: Array<[Pattern, Pattern]>, channel
       hit(n, at, "add", name, d.added.length - kept);
       hit(n, at, "del", name, d.removed.length - kept);
       for (const [x, y] of d.changed) {
+        if (x.pitch === y.pitch && x.startTick === y.startTick && x.lengthTicks === y.lengthTicks && x.velocity === y.velocity) oddNotes.push([x, y]);
         hit(n, at, x.pitch !== y.pitch ? "pitch" : x.startTick !== y.startTick ? "move" : x.lengthTicks !== y.lengthTicks ? "len" : x.velocity !== y.velocity ? "vel" : "other", name);
       }
     }
@@ -70,7 +102,9 @@ function patternChanges(out: Change[], pairs: Array<[Pattern, Pattern]>, channel
       const name = channelName(ch);
       hit(s, sAt, "add", name, [...is.keys()].filter((i) => !was.has(i)).length);
       hit(s, sAt, "del", name, [...was.keys()].filter((i) => !is.has(i)).length);
-      hit(s, sAt, "edit", name, [...is].filter(([i, x]) => was.has(i) && !same(was.get(i), x)).length);
+      const edited = [...is].flatMap(([i, x]): Array<[Step, Step]> => { const o = was.get(i); return o && !same(o, x) ? [[o, x]] : []; });
+      oddSteps.push(...edited);
+      hit(s, sAt, "edit", name, edited.length);
     }
   }
   const note = (c: number) => plural(c, "note"), step = (c: number) => plural(c, "hit");
@@ -81,10 +115,11 @@ function patternChanges(out: Change[], pairs: Array<[Pattern, Pattern]>, channel
   say(n.move, `${note(n.move)} moved`, `Move ${note(n.move)}`, at.move);
   say(n.len, `${note(n.len)} resized`, `Resize ${note(n.len)}`, at.len);
   say(n.vel, `velocity of ${note(n.vel)}`, `Velocity of ${note(n.vel)}`, at.vel);
-  say(n.other, `${note(n.other)} edited`, `Edit ${note(n.other)}`, at.other);
+  const noteField = sameField(oddNotes, NOTE_FIELDS), stepField = sameField(oddSteps, STEP_FIELDS);
+  say(n.other, noteField ? `${noteField} of ${note(n.other)}` : `${note(n.other)} edited`, noteField ? `${cap(noteField)} of ${note(n.other)}` : `Edit ${note(n.other)}`, at.other);
   say(s.add, `+${step(s.add)}`, `Add ${step(s.add)}`, sAt.add);
   say(s.del, `−${step(s.del)}`, `Remove ${step(s.del)}`, sAt.del);
-  say(s.edit, `${step(s.edit)} edited`, `Edit ${step(s.edit)}`, sAt.edit);
+  say(s.edit, stepField ? `${stepField} of ${step(s.edit)}` : `${step(s.edit)} edited`, stepField ? `${cap(stepField)} of ${step(s.edit)}` : `Edit ${step(s.edit)}`, sAt.edit);
 }
 
 function clipChanges(out: Change[], d: ListDiff<Clip>) {
@@ -132,8 +167,11 @@ export function diffProjects(a: Project, b: Project): Change[] {
     if (x.pan !== y.pan) out.push({ weight: 6, text: `${n} pan`, step: `${n} pan` });
     if (x.muted !== y.muted) out.push({ weight: 7, text: `${n} ${y.muted ? "muted" : "unmuted"}`, step: `${y.muted ? "Mute" : "Unmute"} ${n}` });
     if (x.soloed !== y.soloed) out.push({ weight: 5, text: `${n} ${y.soloed ? "soloed" : "unsoloed"}`, step: `${y.soloed ? "Solo" : "Unsolo"} ${n}` });
-    if (x.color !== y.color || x.mixerChannelId !== y.mixerChannelId || x.chokeGroup !== y.chokeGroup) out.push({ weight: 3, text: `${n} settings`, step: `${n} settings` });
+    if (x.color !== y.color || x.mixerChannelId !== y.mixerChannelId) out.push({ weight: 3, text: `${n} settings`, step: `${n} settings` });
   }
+
+  const choked = ch.changed.filter(([x, y]) => x.chokeGroup !== y.chokeGroup).map(([, y]) => y);
+  if (choked.length) out.push({ weight: 7, text: `${choked.map((c) => short(c.name)).slice(0, 3).join(", ")} ${choked.every((c) => c.chokeGroup) ? "cut each other off" : "ring freely again"}`, step: `Choke group of ${choked.map((c) => short(c.name)).slice(0, 3).join(", ")}` });
 
   const pt = diffList(a.patterns, b.patterns);
   addRemove(out, "pattern", pt, 14);
@@ -149,9 +187,12 @@ export function diffProjects(a: Project, b: Project): Change[] {
     if (x.pan !== y.pan) out.push({ weight: 6, text: `${n} mixer pan`, step: `${n} mixer pan` });
     if (x.muted !== y.muted) out.push({ weight: 7, text: `${n} ${y.muted ? "muted" : "unmuted"} in the mixer`, step: `${y.muted ? "Mute" : "Unmute"} ${n}` });
     if (x.soloed !== y.soloed) out.push({ weight: 5, text: `${n} solo`, step: `Solo ${n}` });
-    if (fx.added.length) out.push({ weight: 9, text: `${fx.added.map((e) => e.type).slice(0, 3).join(", ")} added to ${n}`, step: `Add ${fx.added.map((e) => e.type).slice(0, 3).join(", ")} to ${n}` });
-    if (fx.removed.length) out.push({ weight: 9, text: `${fx.removed.map((e) => e.type).slice(0, 3).join(", ")} removed from ${n}`, step: `Remove ${fx.removed.map((e) => e.type).slice(0, 3).join(", ")} from ${n}` });
-    if (fx.changed.length) out.push({ weight: 7, text: `${fx.changed.map(([, e]) => e.type).slice(0, 3).join(", ")} on ${n}`, step: `${fx.changed.map(([, e]) => e.type).slice(0, 3).join(", ")} on ${n}` });
+    if (fx.added.length) out.push({ weight: 9, text: `${fxNames(fx.added)} added to ${n}`, step: `Add ${fxNames(fx.added)} to ${n}` });
+    if (fx.removed.length) out.push({ weight: 9, text: `${fxNames(fx.removed)} removed from ${n}`, step: `Remove ${fxNames(fx.removed)} from ${n}` });
+    if (fx.changed.length) {
+      const what = `${n} ${fxNames(fx.changed.map(([, e]) => e))}${fx.changed.length === 1 ? fxMove(...fx.changed[0]!) : ""}`;
+      out.push({ weight: 7, text: what, step: what });
+    }
     if (!fx.added.length && !fx.removed.length && !fx.changed.length && x.effects.map((e) => e.id).join() !== y.effects.map((e) => e.id).join()) out.push({ weight: 6, text: `effect order on ${n}`, step: `Effect order on ${n}` });
     if (!same(x.sends, y.sends)) out.push({ weight: 6, text: `${n} sends`, step: `${n} sends` });
     if (x.name !== y.name) out.push({ weight: 3, text: `mixer channel renamed to ${n}`, step: `Rename mixer channel to ${n}` });

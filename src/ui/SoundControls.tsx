@@ -37,7 +37,7 @@ function Row({ d, v, onChange }: { d: ParamDesc; v: number; onChange: Props["onC
     return (
       <div className="knob-row">
         <label title={d.name}>{d.name}</label>
-        <select className="sel" aria-label={d.name} value={Math.round(v)} onChange={(e) => onChange(d.key, Number(e.target.value))}>
+        <select className="sel" data-param={d.key} aria-label={d.name} value={Math.round(v)} onChange={(e) => onChange(d.key, Number(e.target.value))}>
           {d.choices.map((c, i) => <option key={c} value={d.min + i}>{c}</option>)}
         </select>
       </div>
@@ -47,7 +47,7 @@ function Row({ d, v, onChange }: { d: ParamDesc; v: number; onChange: Props["onC
   return (
     <div className="knob-row" title="Double-click to reset" onDoubleClick={() => onChange(d.key, d.default)}>
       <label>{d.name}</label>
-      <input type="range" aria-label={d.name} aria-valuetext={readout(d, v)}
+      <input type="range" data-param={d.key} aria-label={d.name} aria-valuetext={readout(d, v)}
         min={ratio ? 0 : d.min} max={ratio ? 1 : d.max} step={ratio ? 0.002 : d.step ?? (d.max - d.min) / 200} value={ratio ? toPos(d, Math.max(d.min, v)) : v}
         onChange={(e) => onChange(d.key, ratio ? Number(fromPos(d, Number(e.target.value)).toPrecision(4)) : Number(e.target.value))} />
       <span className="val">{readout(d, v)}</span>

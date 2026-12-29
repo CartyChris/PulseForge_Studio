@@ -6,11 +6,13 @@ import { applyFeel, applyFeelToNotes, feelFromSteps, type Feel } from "../../sha
 import { newId } from "../../shared/project";
 import { trackLength } from "../../shared/stepplay";
 import { Icon } from "./shell/Icons";
+import { useEscape } from "./shell/escape";
 
 export function FeelPanel({ onClose }: { onClose: () => void }) {
   const { project, selection, update, toast } = useStudio();
   const { mine, load, save, remove } = useFeels();
   const [amount, setAmount] = useState(1);
+  useEscape(onClose);
   const pattern = project.patterns.find((p) => p.id === selection.patternId) ?? project.patterns[0];
   const channel = project.channels.find((c) => c.id === selection.channelId);
   const [scope, setScope] = useState<"one" | "all">(channel ? "one" : "all");

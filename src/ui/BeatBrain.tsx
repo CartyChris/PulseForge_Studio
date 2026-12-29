@@ -11,6 +11,7 @@ import { writeDrumRows } from "./GrooveLibrary";
 import { newId, type Step } from "../../shared/project";
 import { NOTE_NAMES, SCALES, TICKS_PER_STEP } from "../../shared/time";
 import { BRAIN_STYLES, ROLES, ROLE_NAMES, brainBackend, generateBeat, generateMelody, loadBeatBrain, scaleMask, type BrainStyle } from "../engine/beat-brain";
+import { useEscape } from "./shell/escape";
 
 const STYLE_LABEL: Record<BrainStyle, string> = { trap: "Trap", "boom-bap": "Boom bap", house: "House", drill: "Drill", lofi: "Lo-fi", dnb: "Drum & bass", afrobeats: "Afrobeats", techno: "Techno" };
 const STYLE_KIT: Record<BrainStyle, string> = { trap: "trap-808", "boom-bap": "boom-bap", house: "house", drill: "drill-uk", lofi: "lofi-dust", dnb: "dnb", afrobeats: "afrobeats", techno: "techno" };
@@ -76,6 +77,7 @@ export function BeatBrainButton() {
     writePref("pf_brain_style", style); writePref("pf_brain_density", density); writePref("pf_brain_complexity", complexity);
     toast(generateBeatIntoPattern(style, density, complexity, newSeed(), useKit), "success");
   };
+  useEscape(() => setOpen(null), !!open);
   const pos = open ? clampToWindow(open.left, open.bottom + 6, 320, 360) : null;
   return (
     <>
@@ -86,8 +88,7 @@ export function BeatBrainButton() {
       {open && pos && (
         <Portal>
           <div className="brain-scrim" onMouseDown={() => setOpen(null)} />
-          <div className="brain-pop" style={{ left: pos.left, top: pos.top, width: 320 }} role="dialog" aria-label="Beat Brain"
-            onKeyDown={(e) => { if (e.key === "Escape") setOpen(null); }}>
+          <div className="brain-pop" style={{ left: pos.left, top: pos.top, width: 320 }} role="dialog" aria-label="Beat Brain">
             <div className="row"><b><Icon name="dice" size={14} /> Beat Brain</b><div className="spacer" /><span className="pill" title="Where the generator runs">{backend === "wasm" ? "Rust · WASM" : "TypeScript"}</span></div>
             <p className="small dim" style={{ margin: "6px 0 8px" }}>Rolls 160 beats from the style's rules and keeps the one with the best groove. Every roll is different; ⌘Z undoes.</p>
             <div className="chip-row">

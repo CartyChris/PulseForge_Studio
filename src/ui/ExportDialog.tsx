@@ -9,6 +9,7 @@ import { HEAVY_LIMITING_DB } from "../../shared/limiter";
 import type { BitDepth } from "../../shared/wav";
 import type { CoverArt } from "../../shared/audio-tags";
 import type { Dither } from "../../shared/dither";
+import { useEscape } from "./shell/escape";
 
 type What = ExportWhat | "midi";
 const WHAT: Array<[What, string, string]> = [
@@ -86,8 +87,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  useEscape(() => { if (busy) job.current?.abort(); else onClose(); });
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Escape") { e.stopPropagation(); if (busy) job.current?.abort(); else onClose(); return; }
     if (e.key === "Tab") {
       const all = [...box.current!.querySelectorAll<HTMLElement>("button, input, select, summary")].filter((x) => !(x as HTMLButtonElement).disabled && x.getClientRects().length);
       const first = all[0], last = all[all.length - 1], at = document.activeElement;

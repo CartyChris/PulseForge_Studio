@@ -10,6 +10,7 @@ import { copySel, cutHats, deleteChannel, editRow, generators, moveRowBy, pasteA
 import { clearRow } from "./grid-input";
 import { useRack } from "./rack-store";
 import { RowLength } from "./StepRow";
+import { useEscape } from "../shell/escape";
 
 export function ChannelMenu({ ch, at, own, length, patternId, onClose }: { ch: Channel; at: DOMRect; own: number; length: number; patternId: string; onClose: () => void }) {
   const channels = useStudio((s) => s.project.channels), dispatch = useStudio((s) => s.dispatch);
@@ -20,11 +21,10 @@ export function ChannelMenu({ ch, at, own, length, patternId, onClose }: { ch: C
   useEffect(() => {
     box.current?.focus();
     const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose(); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("keydown", esc, true); };
+    return () => document.removeEventListener("pointerdown", outside, true);
   }, []);
+  useEscape(onClose);
   const others = (g: number) => channels.filter((c) => c.id !== ch.id && c.chokeGroup === g).map((c) => c.name).join(", ");
   const act = (fn: () => void) => () => { fn(); onClose(); };
   const spot = channels.findIndex((c) => c.id === ch.id);

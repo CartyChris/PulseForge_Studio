@@ -10,6 +10,7 @@ import { ShowAt, LevelSwitch, AiSwitch } from "./shell/Level";
 import { LcdSpectrum, LcdBeats } from "./viz/LiveVisuals";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
+import { useEscape } from "./shell/escape";
 import { TypingButton } from "./live/LivePanel";
 import { EngineInfo } from "./master/Performance";
 import { MonitorChip } from "./master/MonitorChip";
@@ -62,6 +63,7 @@ function MasterMeter() {
 export function TransportBar() {
   const { project, playing, recording, micActive, cloudActive, aiBusy, aiEnabled, dirty, lastSavedAt, snap, setSnap, playMode, setPlayMode, update, undo, redo, undoStack, redoStack, save, setTab, toast } = useStudio();
   const [moreAt, setMoreAt] = useState<{ x: number; y: number; tap: boolean; tools: boolean } | null>(null); // ⋯ popover anchor (fixed: the bar clips overflow)
+  useEscape(() => setMoreAt(null), !!moreAt);
   const moreOpen = moreAt !== null;
   const tapTimes = useRef<number[]>([]);
   const level = useStudio((s) => s.level);
@@ -200,7 +202,7 @@ export function TransportBar() {
         {moreAt && (
           <Portal>
             <div className="tb-more-scrim" onMouseDown={() => setMoreAt(null)} />
-            <div className="tb-more-pop" style={{ left: Math.max(130, Math.min(moreAt.x, window.innerWidth - 130)), top: moreAt.y }}>
+            <div className="tb-more-pop" role="dialog" aria-label="More transport options" style={{ left: Math.max(130, Math.min(moreAt.x, window.innerWidth - 130)), top: moreAt.y }}>
               {((moreAt.tap && level !== "beginner") || moreAt.tools) && (
                 <div className="tb-more-row">
                   {moreAt.tap && <ShowAt min="intermediate"><button className="tbtn" title="Tap tempo" onClick={tapTempo}>TAP</button></ShowAt>}

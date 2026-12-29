@@ -20,6 +20,7 @@ import { useVizCanvas } from "../../viz/useVizCanvas";
 import { Icon } from "../shell/Icons";
 import { atLeast, useLevel } from "../shell/Level";
 import type { Channel } from "../../../shared/project";
+import { useEscape } from "../shell/escape";
 
 /** a gradient swatch per scene for the picker */
 export const SCENE_SWATCH: Record<string, string> = {
@@ -71,6 +72,7 @@ export function VisualizerPage() {
   const [idleUi, setIdleUi] = useState(false);
   const [hideUi, setHideUi] = useState(false);
   const [panel, setPanel] = useState(false);
+  useEscape(() => setPanel(false), panel);
   const [pads, setPads] = useState(false);
   const [full, setFull] = useState(false);
   const [title, setTitle] = useState<{ name: string; blurb: string; n: number } | null>(null);

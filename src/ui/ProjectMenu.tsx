@@ -4,14 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { useStudio, flushAutosave } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
-import { exportMidi, exportPortable } from "../audio/export";
 import { getHost } from "../host/adapter";
 import { newId } from "../../shared/project";
 import { engine } from "../engine/engine";
-import { ExportDialog } from "./ExportDialog";
+import { later } from "./shell/later";
 import { Portal, placeMenu } from "./shell/Portal";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
+import { useEscape } from "./shell/escape";
+
+export const ExportDialog = later(() => import("./ExportDialog").then((m) => m.ExportDialog));
 
 type Dialog = null | "open" | "new" | "saveas" | "export";
 
@@ -28,6 +30,7 @@ export function ProjectMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  useEscape(() => setMenuAt(null), menuOpen);
   // the menu is portaled to <body>, so "outside" means outside both the button and the menu
   useEffect(() => {
     if (!menuOpen) return;
@@ -35,12 +38,10 @@ export function ProjectMenu() {
       const t = e.target as Node;
       if (!ref.current?.contains(t) && !menuRef.current?.contains(t)) setMenuAt(null);
     };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuAt(null); };
     const gone = () => setMenuAt(null);
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", esc);
     window.addEventListener("resize", gone);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); window.removeEventListener("resize", gone); };
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("resize", gone); };
   }, [menuOpen]);
 
   const openProject = async (id: string) => {
@@ -99,14 +100,14 @@ export function ProjectMenu() {
             {item("Export…", () => setDialog("export"))}
             {item("Export Portable Project (.pfproj)", async () => {
               await save();
-              try { await exportPortable(project); toast("Portable project exported", "success"); }
+              try { await (await import("../audio/export")).exportPortable(project); toast("Portable project exported", "success"); }
               catch (e) { toast(String(e), "error"); }
             })}
             {item("Import Portable Project…", importPortable)}
             {item("Back Up All Projects (.pfbackup)…", () => void backUpEverything())}
             {item("Restore From Backup…", () => void restoreFromBackup())}
             {item("Export MIDI (.mid)", async () => {
-              try { await exportMidi(project, useStudio.getState().selection.patternId); toast("MIDI exported", "success"); }
+              try { await (await import("../audio/export")).exportMidi(project, useStudio.getState().selection.patternId); toast("MIDI exported", "success"); }
               catch (e) { toast(String(e), "error"); }
             })}
             {item("Export Session Sheet with comments (.md)", async () => {
@@ -145,6 +146,7 @@ export function ProjectMenu() {
   function NewDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
     const [name, setName] = useState("Untitled");
     const [templateId, setTemplateId] = useState("hiphop-90");
+    useEscape(onClose);
     return (
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <div className="modal">
@@ -175,6 +177,7 @@ function OpenDialog({ onOpen, onClose }: { onOpen: (id: string) => void; onClose
   const { toast } = useStudio();
   const refresh = () => listProjects().then(setProjects);
   useEffect(() => { refresh(); }, []);
+  useEscape(onClose);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ minWidth: 520 }}>
@@ -202,6 +205,7 @@ function OpenDialog({ onOpen, onClose }: { onOpen: (id: string) => void; onClose
 
 function NameDialog({ title, initial, onSubmit, onClose }: { title: string; initial: string; onSubmit: (name: string) => void; onClose: () => void }) {
   const [name, setName] = useState(initial);
+  useEscape(onClose);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">

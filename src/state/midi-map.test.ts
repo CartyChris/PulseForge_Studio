@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyProject, ProjectSchema, type Project } from "../../shared/project";
 import { addReturn } from "../../shared/returns";
 import { applyCommand } from "./commands";
-import { controlFor, learnTargets, LearnTargetSchema, type LearnTarget } from "./midi-map";
+import { controlFor, learnTargets, LearnTargetSchema, targetName, type LearnTarget } from "./midi-map";
 
 const song = (): Project => {
   let p = addReturn(applyCommand(createEmptyProject("t", 120), { type: "createTrack", name: "Drums", kind: "pattern", color: "#fff" }), "reverb");
@@ -24,6 +24,19 @@ describe("MIDI learn targets", () => {
         if (t.kind === "volume" || t.kind === "pan" || t.kind === "macro") expect(controlFor(q, t)!.value).toBeCloseTo(v, 1);
       }
     }
+  });
+  it("knows the newer effects, their dry/wet, tempo sync and Forge, and calls controls by the names on screen", () => {
+    let p = song();
+    const drums = p.mixer.channels.find((c) => c.name === "Drums")!;
+    for (const effectType of ["eq8", "ott", "delay"] as const) p = applyCommand(p, { type: "addEffect", mixerChannelId: drums.id, effectType, params: {} });
+    p = { ...p, channels: p.channels.map((c) => ({ ...c, instrument: { type: "synth" as const, synthId: "forge", presetId: "", params: {} } })) };
+    const items = learnTargets(p).flatMap((g) => g.items), find = (label: string) => items.find((i) => i.label === label)!.target;
+    const mix = find("Drums OTT (up + down multiband): Mix (dry to wet)");
+    expect(controlFor(controlFor(p, mix)!.set(0.25), mix)!.value).toBeCloseTo(0.25);
+    const time = find("Drums Delay: Time (s)"), moved = controlFor(p, time)!.set(0.5).mixer.channels.find((c) => c.id === drums.id)!.effects.find((e) => e.type === "delay")!;
+    expect(moved.sync).toBeUndefined(); // turning the knob takes it off the tempo, or nothing would be heard
+    expect(targetName(find("Keys: Filter 1 cutoff (Hz)"))).toBe("Keys: Filter 1 cutoff (Hz)");
+    expect(items.length).toBeLessThan(350); // the EQ and the shaper offer what is in use, not every number they store
   });
   it("finds the same-named channel in another song, and does nothing where there is none", () => {
     const a = song(), b = song();

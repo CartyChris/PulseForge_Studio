@@ -14,6 +14,7 @@ import { fmtBytes } from "../../shared/gguf";
 import { LocalModels } from "./LocalModels";
 import { Portal } from "./shell/Portal";
 import { Icon } from "./shell/Icons";
+import { useEscape } from "./shell/escape";
 
 /** "✦ Ollama · qwen3:8b ▾" — what does the AI work, and the way to change it. */
 export function BrainButton({ className = "btn small", label }: { className?: string; label?: string }) {
@@ -55,10 +56,8 @@ function Sheet() {
   useEffect(() => {
     void refreshProviders();
     if (!isPhone()) search.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [refreshProviders, setOpen]);
+  }, [refreshProviders]);
+  useEscape(close);
 
   const configured = useMemo(() => providers.filter((p) => p.configured || isLocalServer(p.id)), [providers]);
   const missing = useMemo(() => providers.filter((p) => !p.configured && !isLocalServer(p.id) && !isClientBrain(p.id)), [providers]);

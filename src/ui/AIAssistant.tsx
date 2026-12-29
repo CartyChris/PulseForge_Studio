@@ -14,6 +14,7 @@ import { useBrain, useModels } from "../ai/models";
 import { BrainButton } from "./BrainPicker";
 import { detectAudioRequest } from "../ai/generate-audio";
 import { useGenerate, previewAsset, placeOnSong, stopPreview, type GeneratedAssetInfo } from "../audio/sampling";
+import { useEscape } from "./shell/escape";
 
 type Mode = ChatMode;
 
@@ -286,6 +287,7 @@ export function ProviderSetup({ providers, onClose }: { providers: ProviderInfo[
   const [key, setKey] = useState("");
   const [config, setConfig] = useState<Record<string, string>>({});
   const [testResult, setTestResult] = useState("");
+  useEscape(onClose);
   const p = providers.find((x) => x.id === sel);
 
   useEffect(() => { setConfig({ ...p?.config, ...(p && p.kind === "text" && useModels.getState().chosen[p.id] ? { model: useModels.getState().chosen[p.id]! } : {}) }); setTestResult(""); setKey(""); }, [sel, p]);

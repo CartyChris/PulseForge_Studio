@@ -6,6 +6,7 @@ import { useStudio } from "../../state/store";
 import { Portal, clampToWindow } from "../shell/Portal";
 import { copySel, deleteSel, nudgeSel, pasteAt, patchSel, selectedSteps } from "./actions";
 import { selSpan, useRack } from "./rack-store";
+import { useEscape } from "../shell/escape";
 
 export function StepEditor() {
   const editor = useRack((s) => s.editor), clip = useRack((s) => s.clip), set = useRack((s) => s.set);
@@ -16,11 +17,10 @@ export function StepEditor() {
     if (!editor) return;
     if (editor.back) box.current?.querySelector<HTMLElement>("input")?.focus();
     const outside = (e: Event) => { if (!box.current?.contains(e.target as Node)) set({ editor: null }); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("keydown", esc, true); };
+    return () => document.removeEventListener("pointerdown", outside, true);
   }, [editor]);
+  useEscape(close, !!editor);
   if (!editor) return null;
   const { sel } = editor, picked = selectedSteps(sel), st = picked[0];
   const patch = (p: StepPatch) => patchSel(sel, p);

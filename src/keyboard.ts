@@ -51,14 +51,15 @@ export function installKeyboardShortcuts(): () => void {
     if (keyIsTaken(document.activeElement as HTMLElement | null, e.key)) return;
     const s = useStudio.getState();
     const mod = e.metaKey || e.ctrlKey;
+    // under an open window only Space, ?, undo and the like get through: Delete must not eat clips you cannot see
+    if (!mod && e.code !== "Space" && e.key !== "?" && document.querySelector(".modal-backdrop")) return;
 
     if (e.code === "Space") {
       e.preventDefault();
       if (engine.playing) engine.pause();
       else engine.play();
     } else if (e.key === "Escape") {
-      if (s.paletteOpen) s.setFlags({ paletteOpen: false });
-      else s.select({ clipIds: [], noteIds: [] });
+      s.select({ clipIds: [], noteIds: [] }); // an open window takes the key first: ui/shell/escape.ts
     } else if (mod && e.key.toLowerCase() === "z") {
       e.preventDefault();
       if (e.shiftKey) s.redo();
@@ -154,7 +155,7 @@ export function installKeyboardShortcuts(): () => void {
             ? { ...x, notes: { ...x.notes, [channelId]: (x.notes[channelId] ?? []).map((n) => (noteIds.includes(n.id) ? { ...n, startTick: Math.max(0, n.startTick + dir * 24) } : n)) } }
             : x)),
         }));
-      } else if (!mod) {
+      } else if (!mod && !e.altKey && s.tab !== "visualizer") { // there they change the scene
         engine.seek(Math.max(0, usePlayhead.getState().ticks + dir * 96));
       }
     } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && s.tab === "piano-roll" && s.selection.noteIds.length && s.selection.patternId && s.selection.channelId) {

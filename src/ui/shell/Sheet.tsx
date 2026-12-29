@@ -1,16 +1,11 @@
 /** A titled window over the studio: closes with Esc, the ✕, or a press outside it. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Icon, type IconName } from "./Icons";
 import { Portal } from "./Portal";
+import { useEscape } from "./escape";
 
 export function Sheet({ title, icon, width = 620, onClose, children }: { title: string; icon: IconName; width?: number; onClose: () => void; children: ReactNode }) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close.current(); } };
-    window.addEventListener("keydown", k, true);
-    return () => window.removeEventListener("keydown", k, true);
-  }, []);
+  useEscape(onClose);
   return (
     <Portal>
       <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

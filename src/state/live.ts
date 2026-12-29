@@ -334,6 +334,9 @@ export async function setMidi(on: boolean): Promise<void> {
   } catch { set({ midiStatus: "refused" }); }
 }
 
+/** how far the pitch wheel goes, in semitones: Forge has a control for it, everything else bends by a tone */
+const bendRange = (c: Channel): number => (c.instrument.type === "synth" && c.instrument.params.bendRange) || 2;
+
 function onMessage(m: MidiMessage, device: string, timeStamp: number): void {
   const s = get();
   if ((s.device !== "all" && s.device !== device) || (s.channel && s.channel !== m.ch)) return;
@@ -362,7 +365,7 @@ function onMessage(m: MidiMessage, device: string, timeStamp: number): void {
     for (const pitch of held.pedal(m.value >= 64)) endNote(pitch, late);
     set({ sounding: held.sounding });
   } else if (m.type === "cc" && (m.num === 120 || m.num === 123)) releaseEverything();
-  else if (ch && m.type === "bend") { heldOn ||= ch.id; wheel = true; engine.bend(ch.id, m.amount * 2); }
+  else if (ch && m.type === "bend") { heldOn ||= ch.id; wheel = true; engine.bend(ch.id, m.amount * bendRange(ch)); }
   else if (ch && (m.type === "pressure" || (m.type === "cc" && m.num === 1))) { heldOn ||= ch.id; wheel = true; engine.mod(ch.id, m.value / 127); }
 }
 

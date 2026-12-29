@@ -6,6 +6,7 @@ import { ticksPerBar, ticksPerBeat, type TimeSignature } from "../../../shared/t
 import { Portal, placeMenu } from "../shell/Portal";
 import { Icon } from "../shell/Icons";
 import { KEYS_W, STRIP_H } from "./geometry";
+import { useEscape } from "../shell/escape";
 
 interface Props {
   spans: ChordSpan[]; pxPerTick: number; patternTicks: number; sig: TimeSignature; grid: number;
@@ -107,12 +108,11 @@ function ChordPalette({ at, title, chords, sevenths, setSevenths, pitches, onPic
   close.current = onClose;
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>(".roll-pick")?.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); close.current(); } };
     const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
-    window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", away, true);
-    return () => { window.removeEventListener("keydown", key, true); window.removeEventListener("pointerdown", away, true); };
+    return () => window.removeEventListener("pointerdown", away, true);
   }, []);
+  useEscape(onClose);
   const width = Math.min(340, window.innerWidth - 16);
   const group = (borrowed: boolean) => (
     <div className="roll-picks">

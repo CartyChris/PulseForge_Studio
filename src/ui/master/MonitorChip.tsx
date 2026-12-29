@@ -1,4 +1,4 @@
-/** "Listening through: phone speaker": says on every page that what you hear isn't the plain mix. Also owns the X key
+/** "Listening through: phone speaker": says on every page that what you hear isn't the plain mix. Also owns the X key (not on Melody)
  *  and the one-time warning when the audio can't keep up. */
 import { useEffect } from "react";
 import { masterMeter } from "../../engine/master-meter";
@@ -15,7 +15,7 @@ export function MonitorChip() {
   const words = monitorWords(useMonitor());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "x" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || keyIsTaken(document.activeElement as HTMLElement | null, e.key)) return;
+      if (e.key.toLowerCase() !== "x" || useStudio.getState().tab === "piano-roll" /* X mutes notes there */ || document.querySelector(".modal-backdrop") || e.repeat || e.metaKey || e.ctrlKey || e.altKey || keyIsTaken(document.activeElement as HTMLElement | null, e.key)) return;
       void toggleReference();
     };
     window.addEventListener("keydown", key);

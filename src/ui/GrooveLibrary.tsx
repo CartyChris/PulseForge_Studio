@@ -6,6 +6,7 @@ import { getKit } from "../engine/kits";
 import { linkNewHats } from "../../shared/choke";
 import { newId, type Channel, type Step } from "../../shared/project";
 import { Icon } from "./shell/Icons";
+import { useEscape } from "./shell/escape";
 
 const PAD_COLORS = ["#ff6a3d", "#ffc94d", "#3ec6ff", "#4fe39a", "#8b6cff", "#ff6fcf", "#5ee6d0", "#ff9f43"];
 
@@ -66,6 +67,7 @@ export function GrooveLibrary({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
   const [setBpm, setSetBpm] = useState(true);
   const [useKit, setUseKit] = useState(false);
+  useEscape(onClose);
   const list = useMemo(() => GROOVES.filter((g) => (cat === "all" || g.category === cat) && (!q || `${g.name} ${g.category} ${g.tip ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [cat, q]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

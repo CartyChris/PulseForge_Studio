@@ -10,7 +10,7 @@ export function NumField({ value, min, max, step = 0.1, show, label, onChange, c
   const typed = draft !== null && draft !== show(value); // only looked at: the shown number is rounded, so writing it back would change it
   const keep = () => { const v = typed ? parseNumber(draft) : null; if (v !== null) put(v); setDraft(null); };
   return (
-    <input className={`num-field ${className}`} type="text" inputMode="text" aria-label={label} title={`${label}: click to type a value`} value={draft ?? show(value)}
+    <input className={`num-field ${className}`} type="text" inputMode="text" aria-label={label} title={`${label}: click to type a value`} value={draft ?? show(value)} data-own-esc={typed || undefined}
       onClick={(e) => e.stopPropagation()} onFocus={(e) => { setDraft(show(value)); const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.select(); }); }}
       onChange={(e) => setDraft(e.target.value)} onBlur={keep}
       onKeyDown={(e) => {

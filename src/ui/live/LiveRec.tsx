@@ -1,5 +1,5 @@
 /** Melody toolbar: record what you play, capture what you just played, or enter it step by step. */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { INPUT_GRIDS, type InputGrid } from "../../../shared/live-record";
 import { capture, setLivePrefs, stepBack, stepRest, toggleRecording, toggleStepInput, useLive } from "../../state/live";
 import { useStudio } from "../../state/store";
@@ -7,6 +7,7 @@ import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
 import { placeMenu, Portal } from "../shell/Portal";
 import { TypingButton } from "./LivePanel";
+import { useEscape } from "../shell/escape";
 
 export function LiveRecControls() {
   const { rec, canCapture, step, typing, midiStatus } = useLive();
@@ -35,12 +36,7 @@ export function LiveRecControls() {
 function Options({ at, onClose }: { at: DOMRect; onClose: () => void }) {
   const { replace, grid, strength } = useLive();
   const { project, update } = useStudio();
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-    // once: the studio's own Esc re-renders this mid-key-press, and a listener added again then would miss it
-  }, []);
+  useEscape(onClose);
   return (
     <Portal>
       <div className="brain-scrim" onMouseDown={onClose} />

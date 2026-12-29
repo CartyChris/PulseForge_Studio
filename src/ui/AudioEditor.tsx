@@ -15,6 +15,7 @@ import { runDsp } from "../engine/dsp-jobs";
 import { clamp } from "../../shared/time";
 import { ChopScrewPanel } from "./ChopScrew";
 import { MoreTools, AiOnly } from "./shell/Level";
+import { useEscape } from "./shell/escape";
 
 export function AudioEditor() {
   const { project, selection, select, update, addAsset, dispatch, toast, setTab, zoom, setZoom } = useStudio();
@@ -28,6 +29,8 @@ export function AudioEditor() {
   const [busy, setBusy] = useState(false);
   const [tuneOpen, setTuneOpen] = useState(false);
   const [stemsOpen, setStemsOpen] = useState(false);
+  useEscape(() => setStemsOpen(false), stemsOpen);
+  useEscape(() => setTuneOpen(false), tuneOpen);
   const [zeroSnap, setZeroSnap] = useState(true);
   const stopPreview = useRef<(() => void) | null>(null);
 

@@ -9,7 +9,7 @@ export const targetKey = (t: AutomationTarget): string => [t.kind, t.mixerChanne
 export interface TargetChoice { key: string; group: string; label: string; target: AutomationTarget }
 
 /** The EQ and the shaper have dozens of numbers: offer the ones that do something and are worth drawing. */
-function worthMoving(fx: EffectInstance, key: string): boolean {
+export function worthMoving(fx: EffectInstance, key: string): boolean {
   if (fx.type === "shaper") return !/^(p\d+|join|shape|rate)$/.test(key);
   const m = fx.type === "eq8" ? /^b(\d)(\w+)$/.exec(key) : null;
   if (!m) return true;

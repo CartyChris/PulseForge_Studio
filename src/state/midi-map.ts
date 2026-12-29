@@ -3,8 +3,10 @@ import { z } from "zod";
 import { MASTER_ID, type EffectInstance, type MixerChannel, type Project } from "../../shared/project";
 import { setSend } from "../../shared/returns";
 import { clamp } from "../../shared/time";
-import { EFFECT_DEFS } from "../engine/effects";
-import { getEngine } from "../engine/instruments";
+import { controlValue, EFFECT_DEFS, effectControls } from "../engine/effects";
+import { withEffectParam } from "../engine/fx/notes";
+import { getEngine, SYNTH_ENGINES } from "../engine/instruments";
+import { worthMoving } from "./automation-targets";
 
 // names ride along with ids, so a fader tied to "Drums" also finds the Drums channel of the next song
 const Named = { id: z.string().max(200), name: z.string().max(200) };
@@ -89,11 +91,11 @@ export function controlFor(p: Project, t: LearnTarget): Control | null {
     return { value: norm(m.sends.find((s) => s.toChannelId === to.id)?.levelDb ?? -60, ...SEND_DB), set: (v) => setSend(p, m.id, to.id, at(v, ...SEND_DB, 1)) };
   }
   const fx = m.effects.find((e) => e.id === t.effectId) ?? m.effects.find((e) => e.type === t.type);
-  const d = fx && EFFECT_DEFS[fx.type].params.find((x) => x.key === t.param);
+  const d = fx && effectControls(fx.type).find((x) => x.key === t.param);
   if (!fx || !d) return null;
   return {
-    value: norm(fx.params[d.key] ?? d.default, d.min, d.max),
-    set: (v) => patchMixer(p, [m.id], (c) => ({ ...c, effects: c.effects.map((e) => (e.id === fx.id ? { ...e, params: { ...e.params, [d.key]: at(v, d.min, d.max, d.step) } } : e)) })),
+    value: norm(controlValue(fx, d), d.min, d.max),
+    set: (v) => patchMixer(p, [m.id], (c) => ({ ...c, effects: c.effects.map((e) => (e.id === fx.id ? withEffectParam(e, d.key, at(v, d.min, d.max, d.step)) : e)) })),
   };
 }
 
@@ -104,8 +106,8 @@ export function targetName(t: LearnTarget): string {
     case "volume": return `${t.name} volume`;
     case "pan": return `${t.name} pan`;
     case "send": return `${t.name} to ${t.toName}`;
-    case "instrument": return `${t.name}: ${t.param}`;
-    case "effect": return `${t.name} ${EFFECT_DEFS[t.type as EffectInstance["type"]]?.name ?? t.type}: ${t.param}`;
+    case "instrument": return `${t.name}: ${SYNTH_ENGINES.flatMap((e) => e.params).find((d) => d.key === t.param)?.name ?? t.param}`;
+    case "effect": return `${t.name} ${EFFECT_DEFS[t.type as EffectInstance["type"]]?.name ?? t.type}: ${(t.type in EFFECT_DEFS && effectControls(t.type as EffectInstance["type"]).find((d) => d.key === t.param)?.name) || t.param}`;
   }
 }
 export const sameTarget = (a: LearnTarget, b: LearnTarget): boolean => JSON.stringify(LearnTargetSchema.parse(a)) === JSON.stringify(LearnTargetSchema.parse(b));
@@ -124,7 +126,7 @@ export function learnTargets(p: Project): Array<{ group: string; items: Array<{ 
     add(`Mixer: ${m.name}`, [
       { kind: "volume", ...ref }, { kind: "pan", ...ref },
       ...(m.kind === "track" ? buses.map((b): LearnTarget => ({ kind: "send", ...ref, toId: b.id, toName: b.name })) : []),
-      ...m.effects.flatMap((e) => EFFECT_DEFS[e.type].params.map((d) => ({ label: `${m.name} ${EFFECT_DEFS[e.type].name}: ${d.name}`, target: { kind: "effect" as const, ...ref, effectId: e.id, type: e.type, param: d.key } }))),
+      ...m.effects.flatMap((e) => effectControls(e.type).filter((d) => worthMoving(e, d.key)).map((d) => ({ label: `${m.name} ${EFFECT_DEFS[e.type].name}: ${d.name}`, target: { kind: "effect" as const, ...ref, effectId: e.id, type: e.type, param: d.key } }))),
     ]);
   }
   for (const c of p.channels) {

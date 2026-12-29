@@ -9,6 +9,7 @@ import { sameTarget, sourceLabel, targetName, type LearnTarget } from "../../sta
 import { useStudio } from "../../state/store";
 import { Icon } from "../shell/Icons";
 import { clampToWindow, Portal } from "../shell/Portal";
+import { useEscape } from "../shell/escape";
 
 export function TypingButton({ className = "", small = false }: { className?: string; small?: boolean }) {
   const on = useLive((s) => s.typing);
@@ -50,12 +51,7 @@ function LearnMenu() {
   const at = useLearnMenu((s) => s.at);
   const { links, midiStatus } = useLive();
   const close = () => useLearnMenu.setState({ at: null });
-  useEffect(() => {
-    if (!at) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [at]);
+  useEscape(close, !!at);
   if (!at) return null;
   const linked = links.find((l) => sameTarget(l.target, at.target));
   const item = (label: string, run: () => void) => <button className="btn small" role="menuitem" onClick={() => { close(); run(); }}>{label}</button>;
@@ -74,12 +70,7 @@ function LearnMenu() {
 
 function Learning() {
   const { learning, midiStatus } = useLive();
-  useEffect(() => {
-    if (!learning) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") learn(null); };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [learning]);
+  useEscape(() => learn(null), !!learning);
   if (!learning) return null;
   return (
     <div className="live-hud" role="status">

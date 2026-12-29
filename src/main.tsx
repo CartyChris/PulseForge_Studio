@@ -17,6 +17,7 @@ import { saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES } from "./stora
 import { encodeInWorker } from "./workers/encode-client";
 import { applyPulseTune } from "./ui/PulseTune";
 import { EFFECT_DEFS } from "./engine/effects";
+import { loadForge } from "./engine/forge";
 import { INSTRUMENT_PRESETS, createInstrument, SYNTH_ENGINES } from "./engine/instruments";
 import { SamplerInstrument, DEFAULT_SAMPLER_PARAMS } from "./engine/sampler";
 import * as Tone from "tone";
@@ -45,7 +46,7 @@ import * as patterntools from "../shared/patterntools";
   master: { masterMeter, LoudnessMeter, monitor, useMonitor, useReference, chooseReference, referencePosition, drawStats },
   parseWavHeader, decodeWavSamples, peakLevel,
   saveProject, loadProjectWithRecovery, PROJECT_TEMPLATES,
-  Tone, createInstrument, SYNTH_ENGINES, SamplerInstrument, DEFAULT_SAMPLER_PARAMS,
+  Tone, loadForge, createInstrument, SYNTH_ENGINES, SamplerInstrument, DEFAULT_SAMPLER_PARAMS,
 };
 
 installViewportFix();

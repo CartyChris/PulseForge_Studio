@@ -6,6 +6,7 @@ import { isClaudeArtifactHost } from "../ai/claude-host";
 import { factorySampleAsset } from "../audio/assets";
 import { EFFECT_DEFS, type EffectDef } from "../engine/effects";
 import { engine } from "../engine/engine";
+import { getEngine, type ParamDesc } from "../engine/instruments";
 import { FACTORY_SAMPLES } from "../engine/kits";
 import { saveProject } from "../storage/projects";
 import { flushAutosave, useStudio } from "./store";
@@ -27,16 +28,16 @@ export const useIncoming = create<{ song: SharedSong | null }>(() => ({ song: nu
 
 /** Settings from a stranger stay inside the range the knobs have: no link may blast your speakers. */
 export function tame(p: Project): Project {
+  const inRange = (params: Record<string, number>, descs: ParamDesc[]) => { const defs = new Map(descs.map((d) => [d.key, d])); return Object.fromEntries(Object.entries(params).flatMap(([k, v]) => { const d = defs.get(k); return d ? [[k, Math.min(d.max, Math.max(d.min, v))]] : []; })); };
   return {
     ...p,
+    channels: p.channels.map((c) => (c.instrument.type === "synth" ? { ...c, instrument: { ...c.instrument, params: inRange(c.instrument.params, getEngine(c.instrument.synthId).params) } } : c)),
     clips: p.clips.map((c) => (c.automationPoints.length ? { ...c, automationPoints: c.automationPoints.map((a) => ({ ...a, value: Math.min(1, Math.max(0, a.value)) })) } : c)),
     mixer: { channels: p.mixer.channels.map((c) => ({
       ...c,
       effects: c.effects.map((e) => {
         const def = EFFECT_DEFS[e.type] as EffectDef | undefined;
-        if (!def) return { ...e, params: {} };
-        const defs = new Map(def.params.map((d) => [d.key, d]));
-        return { ...e, params: Object.fromEntries(Object.entries(e.params).flatMap(([k, v]) => { const d = defs.get(k); return d ? [[k, Math.min(d.max, Math.max(d.min, v))]] : []; })) };
+        return { ...e, params: def ? inRange(e.params, def.params) : {} };
       }),
     })) },
   };

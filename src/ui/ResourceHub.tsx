@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useStudio } from "../state/store";
 import { getHost } from "../host/adapter";
 import { idb } from "../storage/db";
+import { useEscape } from "./shell/escape";
 
 interface Resource {
   id: string;
@@ -42,6 +43,7 @@ export function ResourceHub() {
   const { toast } = useStudio();
   const [custom, setCustom] = useState<Resource[]>([]);
   const [adding, setAdding] = useState(false);
+  useEscape(() => setAdding(false), adding);
   const [form, setForm] = useState({ name: "", description: "", contentType: "", url: "", license: "" });
 
   useEffect(() => {

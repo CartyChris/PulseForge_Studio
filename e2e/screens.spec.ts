@@ -7,9 +7,7 @@ import { goTo, openStudio, report, RESULTS, unknownOffenders } from "./helpers";
 
 /** App bugs these tests found and that are still open, as "layout/<size>-<page>" or "escape/<page>" -> the bug. They are printed on
  *  every run; whoever fixes one removes its line, and from then on it is enforced. */
-export const KNOWN_ISSUES: Record<string, string> = {
-  "escape/settings": "Settings listens for Esc, but the global shortcut's own Esc handling (src/keyboard.ts) changes the store first; that re-renders the window, which re-adds its listener (src/ui/Settings.tsx, the effect on onClose) in the middle of the key press",
-};
+export const KNOWN_ISSUES: Record<string, string> = {};
 
 const RAIL: Record<string, string> = {
   home: "Home", beat: "Beat", melody: "Melody", song: "Song", instrument: "Instrument", sample: "Sample",

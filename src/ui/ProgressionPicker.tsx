@@ -6,6 +6,7 @@ import { PROGRESSIONS, progressionNotes, CHORD_RHYTHMS, type ChordRhythm, type P
 import { parseKey } from "../engine/chop";
 import { newId, type Channel } from "../../shared/project";
 import { Icon } from "./shell/Icons";
+import { useEscape } from "./shell/escape";
 
 export function applyProgression(prog: Progression, o: { rhythm: ChordRhythm; barsPerChord: number; bass: boolean }): string {
   const s = useStudio.getState();
@@ -38,6 +39,7 @@ export function ProgressionPicker({ onClose }: { onClose: () => void }) {
   const [rhythm, setRhythm] = useState<ChordRhythm>("whole");
   const [bars, setBars] = useState(1);
   const [bass, setBass] = useState(false);
+  useEscape(onClose);
   const keyPc = parseKey(project.key)?.pc ?? 0;
   const list = useMemo(() => PROGRESSIONS.filter((p) => (mode === "all" || p.mode === mode) && (!q || `${p.name} ${p.moods.join(" ")} ${p.styles.join(" ")}`.toLowerCase().includes(q.toLowerCase()))), [mode, q]);
   return (

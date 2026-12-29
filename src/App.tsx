@@ -4,8 +4,6 @@ import { useStudio, startTransportLoop, levelRank, flushAutosave, isAutosavePend
 import { TransportBar } from "./ui/TransportBar";
 import { Browser } from "./ui/Browser";
 import { Inspector } from "./ui/Inspector";
-import { PianoRoll } from "./ui/PianoRoll";
-import { Playlist } from "./ui/Playlist";
 import { CommandPalette } from "./ui/CommandPalette";
 import { NavRail, NAV, visibleNav, levelNav, useNavCustom } from "./ui/shell/NavRail";
 import { AmbientGlow } from "./ui/viz/LiveVisuals";
@@ -15,9 +13,6 @@ import { LiveOverlay } from "./ui/live/LivePanel";
 import { PageFrame, StatusBar, Onboarding, HelpSheet } from "./ui/shell/Chrome";
 import { Home } from "./ui/pages/Home";
 import { SafetyHost } from "./ui/SafetyHost";
-import { BeatPage } from "./ui/pages/Beat";
-import { MixPage } from "./ui/pages/Mix";
-import { SongTools } from "./ui/pages/SongTools";
 import { installKeyboardShortcuts } from "./keyboard";
 import { setHost, StandaloneHostAdapter } from "./host/adapter";
 import { initUiPrefs } from "./ui/Settings";
@@ -28,10 +23,16 @@ import { pagePlayMode } from "./engine/playback-plan";
 import { openBeatLink } from "./state/open-beat-link";
 import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
+import { loadLaterWindows } from "./ui/shell/later";
 
-// Pages that aren't part of the everyday beat loop load on demand, keeping startup lean; they are
+// Everything but Home loads on demand, keeping startup lean; the pages are
 // prefetched once the studio is idle so switching to them is still instant (and works offline).
 const PAGE_CHUNKS = {
+  BeatPage: () => import("./ui/pages/Beat").then((m) => ({ default: m.BeatPage })),
+  PianoRoll: () => import("./ui/PianoRoll").then((m) => ({ default: m.PianoRoll })),
+  Playlist: () => import("./ui/Playlist").then((m) => ({ default: m.Playlist })),
+  SongTools: () => import("./ui/pages/SongTools").then((m) => ({ default: m.SongTools })),
+  MixPage: () => import("./ui/pages/Mix").then((m) => ({ default: m.MixPage })),
   AudioEditor: () => import("./ui/AudioEditor").then((m) => ({ default: m.AudioEditor })),
   InstrumentEditor: () => import("./ui/InstrumentEditor").then((m) => ({ default: m.InstrumentEditor })),
   AIAssistant: () => import("./ui/AIAssistant").then((m) => ({ default: m.AIAssistant })),
@@ -43,6 +44,11 @@ const PAGE_CHUNKS = {
   ProgressionPicker: () => import("./ui/ProgressionPicker").then((m) => ({ default: m.ProgressionPicker })),
   VisualizerPage: () => import("./ui/pages/Visualizer").then((m) => ({ default: m.VisualizerPage })),
 };
+const BeatPage = lazy(PAGE_CHUNKS.BeatPage);
+const PianoRoll = lazy(PAGE_CHUNKS.PianoRoll);
+const Playlist = lazy(PAGE_CHUNKS.Playlist);
+const SongTools = lazy(PAGE_CHUNKS.SongTools);
+const MixPage = lazy(PAGE_CHUNKS.MixPage);
 const AudioEditor = lazy(PAGE_CHUNKS.AudioEditor);
 const InstrumentEditor = lazy(PAGE_CHUNKS.InstrumentEditor);
 const AIAssistant = lazy(PAGE_CHUNKS.AIAssistant);
@@ -55,7 +61,7 @@ const ProgressionPicker = lazy(PAGE_CHUNKS.ProgressionPicker);
 const VisualizerPage = lazy(PAGE_CHUNKS.VisualizerPage);
 function prefetchPages(): void {
   const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500));
-  idle(() => { for (const load of Object.values(PAGE_CHUNKS)) void load().catch(() => {}); }, { timeout: 4000 });
+  idle(() => { for (const load of Object.values(PAGE_CHUNKS)) void load().catch(() => {}); loadLaterWindows(); }, { timeout: 4000 });
 }
 
 /** Startup runs once per page load (React StrictMode mounts effects twice in development, which

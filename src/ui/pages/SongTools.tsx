@@ -7,6 +7,7 @@ import { renderSongToAsset } from "../../audio/sampling";
 import { rateToSemitones } from "../../engine/chop";
 import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
+import { useEscape } from "../shell/escape";
 
 export function SongTools() {
   const { project, toast, setTab } = useStudio();
@@ -48,6 +49,7 @@ function BlueprintPicker({ onClose, hasArrangement }: { onClose: () => void; has
   const ranked = [...project.patterns].sort((a, b) => contentOf(b.id) - contentOf(a.id));
   const [src, setSrc] = useState(selection.patternId && contentOf(selection.patternId) > 0 ? selection.patternId : ranked[0]?.id ?? "");
   const [replace, setReplace] = useState(!hasArrangement);
+  useEscape(onClose);
   const go = (id: string) => {
     const bp = BLUEPRINTS.find((b) => b.id === id)!;
     try {

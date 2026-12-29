@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { placeMenu, Portal } from "../shell/Portal";
+import { useEscape } from "../shell/escape";
 
 export interface MenuItem { label: string; run(): void; disabled?: boolean }
 
@@ -7,14 +8,8 @@ export interface MenuItem { label: string; run(): void; disabled?: boolean }
 export function Menu({ anchor, label, items, onClose }: { anchor: HTMLElement; label: string; items: MenuItem[]; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null);
   const width = 220, spot = placeMenu(anchor.getBoundingClientRect(), width, items.length * 36 + 14);
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { close.current(); anchor.focus(); } };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [anchor]);
+  useEffect(() => { box.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(); }, [anchor]);
+  useEscape(() => { onClose(); anchor.focus(); });
   return (
     <Portal>
       <div className="fx-menu-catch" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />

@@ -5,6 +5,7 @@ import { Icon } from "../shell/Icons";
 import { CHOP_RHYTHMS } from "../../../shared/rolltools";
 import { spellMidi } from "../../../shared/chord-name";
 import { PANEL_TITLE, type Panel } from "./panels";
+import { useEscape } from "../shell/escape";
 
 export interface EditItem { label: string; tip: string; keys?: string; run: () => void }
 export interface EditGroup { name: string; items: EditItem[] }
@@ -16,12 +17,11 @@ export function EditMenu({ groups, count, scope }: { groups: EditGroup[]; count:
   useEffect(() => {
     if (!at) return;
     pop.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); setAt(null); button.current?.focus(); } };
     const away = (e: PointerEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !button.current?.contains(t)) setAt(null); };
-    window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", away, true);
-    return () => { window.removeEventListener("keydown", key, true); window.removeEventListener("pointerdown", away, true); };
+    return () => window.removeEventListener("pointerdown", away, true);
   }, [at]);
+  useEscape(() => { setAt(null); button.current?.focus(); }, !!at);
   const width = Math.min(620, window.innerWidth - 16);
   return (
     <>
@@ -73,13 +73,13 @@ export function EditPanel({ panel, set, scope, songKey, scaleName, onApply, onCa
   panel: Panel; set: (p: Panel) => void; scope: string; songKey: string; scaleName: string; onApply: () => void; onCancel: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const acts = useRef({ onApply, onCancel });
-  acts.current = { onApply, onCancel };
+  const apply = useRef(onApply);
+  apply.current = onApply;
+  useEscape(onCancel);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("input, select, .seg button.on")?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopImmediatePropagation(); acts.current.onCancel(); }
-      else if (e.key === "Enter" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); e.stopImmediatePropagation(); acts.current.onApply(); }
+      if (e.key === "Enter" && !(e.target as HTMLElement).closest?.("button")) { e.preventDefault(); e.stopImmediatePropagation(); apply.current(); }
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);

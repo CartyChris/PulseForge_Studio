@@ -5,9 +5,11 @@ import { DRUM_KITS } from "../../engine/kits";
 import { INSTRUMENT_PRESETS } from "../../engine/instruments";
 import { COLORS } from "./StepRow";
 import type { InstrumentRef } from "../../../shared/project";
+import { useEscape } from "../shell/escape";
 
 export function AddChannel({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
+  useEscape(onClose);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (...text: string[]) => { const all = text.join(" ").toLowerCase(); return words.every((w) => all.includes(w)); };
   const kits = useMemo(() => DRUM_KITS.map((kit) => ({ kit, sounds: kit.sounds.filter((s) => hit(kit.name, s.name, s.role)) })).filter((k) => k.sounds.length), [q]);
@@ -19,7 +21,7 @@ export function AddChannel({ onClose }: { onClose: () => void }) {
   const drum = (kitId: string, s: { id: string; name: string }) => add(s.name, { type: "drum-sound", kitId, soundId: s.id });
   const cats = [...new Set(presets.map((p) => p.category))];
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal add-channel" role="dialog" aria-label="Add Channel">
         <h2>Add Channel</h2>
         <input className="search-box" type="search" autoFocus placeholder="Search sounds and instruments…" aria-label="Search sounds and instruments" value={q} onChange={(e) => setQ(e.target.value)} />

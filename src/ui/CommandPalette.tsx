@@ -9,6 +9,7 @@ import { engine } from "../engine/engine";
 import { capture, setTyping, toggleRecording, useLive } from "../state/live";
 import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
+import { useEscape } from "./shell/escape";
 
 export function CommandPalette() {
   const studio = useStudio();
@@ -64,6 +65,7 @@ export function CommandPalette() {
   const filtered = commands.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()));
 
   const close = () => studio.setFlags({ paletteOpen: false });
+  useEscape(close);
 
   return (
     <>
@@ -75,8 +77,7 @@ export function CommandPalette() {
           value={q}
           onChange={(e) => { setQ(e.target.value); setIdx(0); }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") close();
-            else if (e.key === "ArrowDown") setIdx((i) => Math.min(filtered.length - 1, i + 1));
+            if (e.key === "ArrowDown") setIdx((i) => Math.min(filtered.length - 1, i + 1));
             else if (e.key === "ArrowUp") setIdx((i) => Math.max(0, i - 1));
             else if (e.key === "Enter" && filtered[idx]) { filtered[idx]!.run(); close(); }
           }}

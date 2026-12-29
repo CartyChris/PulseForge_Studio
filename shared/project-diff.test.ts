@@ -39,6 +39,23 @@ describe("changes in plain words", () => {
     expect(describeChanges(a, withNotes(a, [note("zzz")]))).toBe("No changes");
     expect(describeChanges(a, { ...a, modifiedAt: "2030-01-01T00:00:00.000Z" })).toBe("No changes");
   });
+  it("has words for slides, mutes, rolls, own lengths, chokes and the newer effects", () => {
+    const a = song(), one = { index: 0, velocity: 1, probability: 1, micro: 0 };
+    expect(stepLabel(a, withNotes(a, [{ ...note("a"), slide: true }]))).toBe("Slide of 1 note in Melody 2");
+    expect(stepLabel(a, withNotes(a, [{ ...note("a"), muted: true }]))).toBe("Mute of 1 note in Melody 2");
+    const beat = (steps: object[], more = {}): Project => ({ ...a, patterns: [{ ...a.patterns[0]!, steps: { c1: steps as never }, ...more }] });
+    expect(stepLabel(beat([one]), beat([{ ...one, ratchet: 4 }]))).toBe("Roll of 1 hit in Melody 2");
+    expect(stepLabel(beat([one]), beat([{ ...one, ratchet: 4, pitch: 3 }]))).toBe("Edit 1 hit in Melody 2");
+    expect(stepLabel(beat([one]), beat([one], { channelLengths: { c1: 12 } }))).toBe("Loop Melody 2 every 12 steps");
+    expect(stepLabel(beat([one], { channelLengths: { c1: 12 } }), beat([one]))).toBe("Melody 2 full length");
+    expect(describeChanges(a, { ...a, channels: [{ ...a.channels[0]!, chokeGroup: 1 }] })).toBe("Melody 2 cut each other off");
+    const master = a.mixer.channels[0]!, fx = (effects: object[]): Project => ({ ...a, mixer: { channels: [{ ...master, effects: effects as never }] } });
+    const eq = (params: object, more = {}) => ({ id: "e", type: "eq8", enabled: true, params, ...more });
+    expect(stepLabel(fx([]), fx([eq({}), { id: "o", type: "ott", enabled: true, params: {} }]))).toBe(`Add EQ 8, OTT to ${master.name}`);
+    expect(stepLabel(fx([eq({ b3gain: 0 })]), fx([eq({ b3gain: 4, b3freq: 250 })]))).toBe(`${master.name} EQ 8 band 3: +4 dB at 250 Hz`);
+    expect(stepLabel(fx([eq({})]), fx([eq({}, { mix: 0.5 })]))).toBe(`${master.name} EQ 8 dry/wet`);
+    expect(stepLabel(fx([eq({})]), fx([eq({}, { enabled: false })]))).toBe(`${master.name} EQ 8 off`);
+  });
   it("counts what a change takes away", () => {
     const a = song();
     expect(removedCount(a, { ...a, clips: [], patterns: [] })).toBe(3);

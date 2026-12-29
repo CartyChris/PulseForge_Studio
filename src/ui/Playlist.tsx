@@ -1,6 +1,6 @@
 /** Playlist: multitrack arrangement — pattern/audio/automation clips, drag/trim/split,
  * fades, markers, sections, ripple edit, track management, drop targets for samples. */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
 import { AutomationLane } from "./AutomationLane";
 import { useStudio, usePlayhead } from "../state/store";
@@ -10,6 +10,8 @@ import { newId } from "../../shared/project";
 import { ticksPerBar, snapTicks, clamp } from "../../shared/time";
 import { engine } from "../engine/engine";
 import { dragRange, isDrag, moveRange, resizeRange, type LoopRange } from "./ruler-loop";
+import { useEscape } from "./shell/escape";
+import { keyIsTaken } from "../keys";
 
 const RULER_H = 34;
 const COLORS = ["#e8663c", "#ffd166", "#4cc2ff", "#8ef58a", "#7b6cff", "#ff7bd5", "#5ad9c9"];
@@ -23,8 +25,18 @@ export function Playlist() {
   const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, setTab } = useStudio();
   const [drag, setDrag] = useState<null | { kind: "move" | "trim-l" | "trim-r"; clipId: string; startX: number; startY: number; orig: Clip; origAll: Clip[] }>(null);
   const [tool, setTool] = useState<"select" | "split">("select");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || keyIsTaken(document.activeElement as HTMLElement | null, e.key) || document.querySelector(".modal-backdrop")) return;
+      const k = e.key.toLowerCase();
+      if (k === "b" || k === "s") setTool(k === "s" ? "split" : "select");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [ripple, setRipple] = useState(false);
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null);
+  useEscape(() => setMenu(null), !!menu);
   const bodyRef = useRef<HTMLDivElement>(null);
   /** the timeline column (right of the track headers): every tick position is measured from here */
   const timelineRef = useRef<HTMLDivElement>(null);
@@ -239,8 +251,8 @@ export function Playlist() {
         <button className="btn small" onClick={() => addTrack("audio")}>+ Audio Track</button>
         <ShowAt min="intermediate"><button className="btn small" onClick={() => addTrack("automation")}>+ Automation</button></ShowAt>
         <span className="dim small">|</span>
-        <button className={`tbtn ${tool === "select" ? "active" : ""}`} title="Select tool (B)" onClick={() => setTool("select")}>▭</button>
-        <button className={`tbtn ${tool === "split" ? "active" : ""}`} title="Split tool (S) — click a clip to cut" onClick={() => setTool("split")}>✂</button>
+        <button className={`tbtn ${tool === "select" ? "active" : ""}`} title="Select tool (B)" aria-label="Select tool" aria-pressed={tool === "select"} onClick={() => setTool("select")}>▭</button>
+        <button className={`tbtn ${tool === "split" ? "active" : ""}`} title="Split tool (S): click a clip to cut it" aria-label="Split tool" aria-pressed={tool === "split"} onClick={() => setTool("split")}>✂</button>
         <ShowAt min="intermediate">
         <label className="row small dim" title="Ripple edit: trims shift later clips">
           <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />ripple

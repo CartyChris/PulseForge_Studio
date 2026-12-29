@@ -6,7 +6,7 @@ import type { MixerChannel } from "../../shared/project";
 import { MASTER_ID } from "../../shared/project";
 import { addReturn, isReturn, setSend } from "../../shared/returns";
 import { automate } from "./fx/edit";
-import { EffectEditor } from "./fx/EffectEditor";
+import { later } from "./shell/later";
 import { Fader } from "./fx/Fader";
 import { FxList } from "./fx/FxList";
 import { MixerAB } from "./fx/MixerAB";
@@ -15,6 +15,8 @@ import { engine } from "../engine/engine";
 import { atLeast, useLevel } from "./shell/Level";
 import { learnable } from "./live/LivePanel";
 import { useRef } from "react";
+
+const EffectEditor = later(() => import("./fx/EffectEditor").then((m) => m.EffectEditor));
 
 /** Live FFT spectrum of the master bus, drawn outside React's render loop. */
 function Spectrum() {

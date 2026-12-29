@@ -8,6 +8,7 @@ function installBench(): void {
   type Script = [number, (inst: any, t: number) => void][];
   const render = async (make: () => any, script: Script, sec: number): Promise<Float32Array> => {
     const buf = await Tone.Offline(async () => {
+      await pf.loadForge(); // as the app's own renderer does; without it Forge's stand-in would be measured
       const inst = make();
       inst.connect(Tone.getDestination());
       const tr = Tone.getTransport();
@@ -96,33 +97,44 @@ test("every engine: a held note sounds until let go, then stops; stop is quick a
   }
 });
 
-test("no dead knobs: every control of every engine changes the sound while it plays", async ({ page }) => {
-  test.setTimeout(120_000);
+/** what has to be on for the other controls to matter */
+const HEARD: Record<"built-in" | "forge", Record<string, number>> = {
+  "built-in": { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5, click: 0 },
+  // Forge: both oscillators with unison and warp, sub and held noise, both filters, every effect, and every source linked to something
+  forge: {
+    bOn: 1, bTable: 3, aUni: 3, bUni: 3, aRand: 0.2, bRand: 0.2, aWarp: 3, aWarpAmt: 0.3, bWarp: 1, bWarpAmt: 0.3, subLevel: 0.5, noiseLevel: 0.3, noiseType: 3,
+    f1Cut: 1500, f1Res: 0.4, f1Env: 2, f2Type: 2, f2Cut: 4000, f2Res: 0.3, f2Env: 1, e1D: 0.1, e1S: 0.6, e2D: 0.1, e2S: 0.3, e3D: 0.1, e3S: 0.6, l2Rate: 6, l3Rate: 8, velCurve: 0.3,
+    fxDrive: 1, fxChorus: 1, fxDelay: 1, fxReverb: 1, mac1: 0.5, mac2: 0.5, mac3: 0.5, mac4: 0.5,
+    ...Object.fromEntries([[4, 14, 0.3], [5, 1, 0.3], [6, 2, 0.3], [3, 14, 0.6], [12, 14, 0.3], [13, 3, 0.2], [14, 26, 0.3], [15, 23, 0.3], [11, 14, 0.2], [7, 14, 0.2], [8, 14, 0.2], [1, 19, 0.2]]
+      .flatMap(([src, dst, amt], i) => [[`m${i + 1}Src`, src], [`m${i + 1}Dst`, dst], [`m${i + 1}Amt`, amt]])),
+  },
+};
+for (const which of ["built-in", "forge"] as const) test(`no dead knobs, ${which}: every control changes the sound while it plays`, async ({ page }) => {
+  test.setTimeout(150_000);
   await bench(page);
-  const rows = await page.evaluate(async () => {
+  const rows = await page.evaluate(async ({ which, on }) => {
     const S = (window as any).__syn, pf = (window as any).__pulseforge;
     const dead: string[] = [], loud: string[] = [];
     let n = 0, moved = 0;
-    // what has to be on for the others to matter
-    const on: Record<string, number> = { perc: 0.6, lfoDepth: 0.5, vibratoDepth: 0.5, rotary: 0.5, drive: 0.3, buzz: 0.3, octave: 0.5, reverb: 0, texture: 0.3, release: 0.3, noise: 0.2, decay: 1.5, click: 0 };
-    for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-"))) {
+    for (const e of pf.SYNTH_ENGINES.filter((x: any) => !x.id.startsWith("sampled-") && (x.id === "forge") === (which === "forge"))) {
       let was: any = null, wasFor = "";
       for (const d of e.params) {
         if (d.key === "voices") continue; // a limit, not a sound
         const base = Object.fromEntries(e.params.filter((q: any) => q.key in on).map((q: any) => [q.key, on[q.key]]));
         if (d.key === "glide") base.mono = 1;
         if (d.key === "osc") base.reese = 0;
+        if (which === "forge" && d.key === "glide") base.mode = 1;
         const from = base[d.key] ?? d.default;
         const wide = d.min > 0 && d.max / d.min >= 40; // heard as ratios, like Hz
-        const to = wide ? (from * from > d.min * d.max ? d.min : d.max) : Math.abs(d.max - from) > Math.abs(from - d.min) ? d.max : d.min;
+        const to = /^[ab]Phase$/.test(d.key) ? 0.5 /* a whole turn is no turn */ : wide ? (from * from > d.min * d.max ? d.min : d.max) : Math.abs(d.max - from) > Math.abs(from - d.min) ? d.max : d.min;
         const play = (set: object | null) => S.render(S.synth(e.id, base), [
           [0, (i: any) => { i.attack(48, 0, 0.8); }],
-          [0.15, (i: any) => { if (set) i.set(set); }],
+          [0.15, (i: any, t: number) => { if (set) i.set(set, t); if (d.key === "bendRange") i.bend(24, t); }],
           [0.25, (i: any, t: number) => i.attack(55, t, 0.8)],
           [0.35, (i: any, t: number) => { i.release(48, t); i.release(55, t); }],
           [0.65, (i: any, t: number) => i.triggerAttackRelease(52, 0.2, t, 0.8)],
         ], 0.95);
-        const same = JSON.stringify(base);
+        const same = JSON.stringify(base) + (d.key === "bendRange"); // that one also bends
         if (same !== wasFor) { was = await play(null); wasFor = same; }
         const now = await play({ [d.key]: to });
         // the 20 ms where it matters most, against the level of the whole
@@ -140,9 +152,9 @@ test("no dead knobs: every control of every engine changes the sound while it pl
       }
     }
     return { n, dead, loud, moved };
-  });
+  }, { which, on: HEARD[which] });
   console.log("knobs", JSON.stringify(rows));
-  expect(rows.n).toBeGreaterThan(90);
+  expect(rows.n).toBeGreaterThan(which === "forge" ? 145 : 90);
   expect(rows.dead).toEqual([]);
   expect(rows.loud).toEqual([]);
 });
