@@ -81,6 +81,7 @@ export function soundsIn(project: Project, events: EventList): Needed {
 
 export function buildGraph(project: Project, destination: Tone.ToneAudioNode | AudioNode, withMeters: boolean, needed?: Needed): BuiltGraph {
   const mixer = new Map<string, MixerNodes>();
+  const disposables: Array<{ dispose(): unknown }> = [];
   const gates = mixGates(project.mixer.channels), gate = (open: boolean | undefined) => new Tone.Gain(open ? 1 : 0);
 
   // 1. create all mixer channel strips
@@ -101,9 +102,13 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
     if (ch.sidechainFromId) {
       const duckGain = new Tone.Gain(0); // signal-driven: follower adds (1-env)
       const release = ch.sidechainRelease ?? 0.12;
-      const follower = (ch.sidechainAttack !== undefined && createDuckFollower(ch.sidechainAttack, release)) || new Tone.Follower(release);
+      const own = ch.sidechainAttack !== undefined ? createDuckFollower(ch.sidechainAttack, release) : null, follower = own ?? new Tone.Follower(release);
       const scale = new Tone.Scale(1, 1 - (ch.sidechainDepth ?? 0.85)); // env 0..1 -> gain 1..floor
-      Tone.connect(follower as Tone.ToneAudioNode, scale);
+      if (ch.sidechainAttack !== undefined && !own) { // no worklets here: Tone's follower reads an average, ours reads peaks and then some
+        const lift = new Tone.WaveShaper((x: number) => Math.min(1, Math.max(0, x) * 2.5), 1025);
+        (follower as Tone.Follower).chain(lift, scale);
+        disposables.push(lift);
+      } else Tone.connect(follower as Tone.ToneAudioNode, scale);
       scale.connect(duckGain.gain);
       head.connect(duckGain);
       head = duckGain;
@@ -146,7 +151,6 @@ export function buildGraph(project: Project, destination: Tone.ToneAudioNode | A
   }
 
   // 3. rack channels: instruments + drum players
-  const disposables: Array<{ dispose(): void }> = [];
   const instruments = new Map<string, InstrumentInstance>();
   const drumPlayers = new Map<string, SamplerInstrument>();
   const strips = new Map<string, { gain: Tone.Gain; pan: StereoPan }>();
