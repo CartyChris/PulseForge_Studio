@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect } from "vitest";
 import { PROJECT_TEMPLATES } from "./projects";
-import { ProjectSchema, type Project } from "../../shared/project";
+import { migrateProject, ProjectSchema, type Project } from "../../shared/project";
 import { STARTER_SONGS } from "./starter-songs";
 import { buildEventList } from "../engine/events";
 import { SCALES, NOTE_NAMES } from "../../shared/time";
@@ -11,6 +11,8 @@ describe("project templates", () => {
     for (const t of PROJECT_TEMPLATES) {
       const p = t.create();
       expect(() => ProjectSchema.parse(p), t.id).not.toThrow();
+      expect(migrateProject(p), t.id).toEqual(p); // new sounds and effects: opening it again doesn't take it for an old song
+      expect(p.soundVersion, t.id).toBe(2);
     }
     for (const id of ["screwed-tape", "sample-flip", "lofi-tape", "phonk-memphis"]) {
       const p = PROJECT_TEMPLATES.find((t) => t.id === id)!.create();

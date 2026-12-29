@@ -48,7 +48,7 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: ""
       - run: npm run build
-      - run: npx playwright test --shard=${{ matrix.part }}/5
+      - run: npx playwright test --project=chromium --shard=${{ matrix.part }}/5
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -58,3 +58,19 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+  # Safari's engine (desktop and iPhone size) and Firefox: one spec that touches everything
+  engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps webkit firefox
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: ""
+      - run: npm run build
+      - run: npx playwright test --project=webkit --project=iphone --project=firefox

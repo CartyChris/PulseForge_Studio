@@ -1,6 +1,7 @@
 /** What a link from a stranger can't do. */
 import { describe, expect, it } from "vitest";
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
 import { encodeSong } from "../../shared/share-codec";
 import { createEmptyProject, migrateProject, type Project } from "../../shared/project";
 import { applyCommand } from "./commands";
@@ -23,6 +24,16 @@ describe("a shared song", () => {
     expect(by.a!.outputId).toBe("b");
     expect(by.a!.sends.map((s) => s.toChannelId)).toEqual(["c"]);
     expect([by.b!.outputId, by.b!.sends]).toEqual([null, []]);
+  });
+  it("keeps the sound it was mixed on, and only that: no knob goes past its range by it", () => {
+    const marks = (p: Project) => [p.soundVersion, ...p.channels.map((c) => (c.instrument.type === "synth" ? c.instrument.params.trimDb : 0)), ...p.mixer.channels.flatMap((m) => m.effects.map((f) => f.params.old))];
+    const p = migrateProject(JSON.parse(readFileSync("e2e/old-songs/rnb-steel.json", "utf8"))), trip = (x: Project) => { receiveSong(encodeSong(x).code); return useIncoming.getState().song!.project; };
+    expect(marks(p).filter((x) => x === 1).length).toBeGreaterThan(5);
+    expect(marks(p).some((x) => x! < 0)).toBe(true);
+    expect(marks(trip(p))).toEqual(marks(p));
+    const loud = JSON.parse(JSON.stringify(p).replace(/"trimDb":-[\d.]+/g, '"trimDb":90')) as Project;
+    expect(marks(trip(loud)).some((x) => x! > 2)).toBe(false);
+    expect(marks(trip(song([], { effects: [fx("eq3", { low: 3 })] })))).toEqual([2, undefined]);
   });
   it("with names JavaScript gives a meaning to is just a song", () => {
     const p = JSON.parse(JSON.stringify(createEmptyProject("x")).replace('"patterns":[]', '"patterns":[{"id":"p","name":"constructor","notes":{"__proto__":[{"pitch":60,"startTick":0,"lengthTicks":9}],"constructor":[]}}]').replace('"effects":[]', '"effects":[{"id":"f","type":"gain","params":{"__proto__":5,"toString":9,"gain":3}}]')) as Project;

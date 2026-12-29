@@ -1,8 +1,9 @@
 /** Ways a song could get lost or damaged between one day and the next. Each of these went wrong before it was fixed, or must never start to. */
 import { describe, expect, it } from "vitest";
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { createEmptyProject, migrateProject, newId, type AudioAsset, type Project } from "../../shared/project";
+import { createEmptyProject, forSaving, migrateProject, newId, type AudioAsset, type Project } from "../../shared/project";
 import { unzipSafely } from "../../shared/safe-unzip";
 import { applyCommand } from "../state/commands";
 import { exportBackup, importBackup, restoreText } from "./backup";
@@ -11,14 +12,21 @@ import { sweepBlobs, trashBlobs, TRASH_MS } from "./blob-trash";
 import { idb } from "./db";
 import * as Studio20 from "./fixtures/studio-2.0-project";
 import old from "./fixtures/studio-2.0-songs.json";
-import { exportPortableProject, importPortableProject, listProjects, loadProjectWithRecovery, missingAudio, saveProject } from "./projects";
-import { listVersions, loadVersion } from "./versions";
+import { deleteProject, duplicateProject, exportPortableProject, importPortableProject, listProjects, loadProjectWithRecovery, missingAudio, saveProject } from "./projects";
+import { listVersions, loadVersion, recordVersion } from "./versions";
 
 type Row = { id: string; name: string; modifiedAt: string; createdAt: string; bpm: number; json: string; autosave?: boolean };
 const asset = (blobKey: string): AudioAsset => ({ id: newId("asset"), name: "take", durationSec: 1, sampleRate: 44100, channels: 1, source: "recording", blobKey, originalBlobKey: null, licenseNote: "", tags: [], favorite: false, bpmEstimate: null, keyEstimate: null, aiMeta: null });
 const bytes = (...x: number[]) => new Uint8Array(x).buffer;
 const row = async (id: string) => (await idb.get<Row>("projects", id))!;
 const songOf = (r: Row) => JSON.parse(r.json) as Project;
+
+/** which sounds and effects of a song play the way the first sound engine did */
+const marks = (p: Project): string[] => [
+  ...p.channels.flatMap((c) => (c.instrument.type === "synth" && c.instrument.params.trimDb !== undefined ? [`${c.id} ${c.instrument.params.trimDb}`] : [])),
+  ...p.mixer.channels.flatMap((m) => m.effects.flatMap((f) => (f.params.old !== undefined ? [`${f.id} ${f.params.old}`] : []))),
+];
+const unmarked = (p: Project): Project => JSON.parse(JSON.stringify(p, (k, v) => (k === "trimDb" || k === "old" ? undefined : v)));
 
 describe("coming from studio 2.0", () => {
   const rows = old.rows as Row[];
@@ -30,13 +38,26 @@ describe("coming from studio 2.0", () => {
     for (const r of rows.filter((x) => !x.autosave)) {
       const was = JSON.parse(rows.find((x) => x.id === `autosave:${r.id}`)?.json ?? r.json) as Project;
       const { project } = (await loadProjectWithRecovery(r.id))!;
-      expect({ ...project, schemaVersion: 1 }).toEqual(was);
+      // the one thing added: a note that it was mixed on the first sound engine (old-sound.ts)
+      const { soundVersion, ...rest } = project;
+      expect(soundVersion).toBe(2);
+      expect({ ...rest, schemaVersion: 1 }).toEqual(was);
       const louder = applyCommand(project, { type: "setTrackVolume", mixerChannelId: "master", volumeDb: -3 });
       await saveProject(louder);
       const now = songOf(await row(r.id));
       expect(now.schemaVersion).toBe(1);
-      expect(Studio20.migrateProject(now)).toEqual(now); // 2.0 reads it and drops nothing
+      const { soundVersion: _note, ...song } = now;
+      expect(Studio20.migrateProject(now)).toEqual(song); // 2.0 reads it and drops nothing but the note
     }
+  });
+  it("a song with sounds that have changed since goes to 2.0 and back without losing how it sounded", async () => {
+    const p = migrateProject(JSON.parse(readFileSync("e2e/old-songs/rnb-steel.json", "utf8")));
+    await saveProject(p);
+    const now = songOf(await row(p.id)), { soundVersion: _note, ...song } = now;
+    expect(marks(now).length).toBeGreaterThan(5);
+    const there = Studio20.migrateProject(now);
+    expect(there).toEqual(song);
+    expect(forSaving(migrateProject(there))).toEqual(now); // 2.0 saved over it: opening it marks it the same way again
   });
   it("a song using anything new is refused by 2.0 instead of being opened, stripped and saved over", async () => {
     const p = songOf(rows[2]!), ch = p.channels[0]!.id;
@@ -61,6 +82,33 @@ describe("coming from studio 2.0", () => {
     expect((await loadVersion(v!)).name).toBe("From the old tab");
     await saveProject({ ...p, name: "Again" }, { tab: "new" });
     expect(await listVersions(p.id)).toHaveLength(1); // our own saves are no strangers
+  });
+});
+
+describe("the sound a song was mixed on", () => {
+  const trips: Record<string, (p: Project) => Promise<Project>> = {
+    save: async (p) => { await saveProject(p); return (await loadProjectWithRecovery(p.id))!.project; },
+    duplicate: async (p) => { await saveProject(p); const copy = (await duplicateProject(p.id))!; return (await loadProjectWithRecovery(copy.id))!.project; },
+    ".pfproj": async (p) => importPortableProject(await (await exportPortableProject(p)).arrayBuffer()),
+    version: async (p) => loadVersion(await recordVersion(p, { kind: "saved" })),
+    backup: async (p) => { await saveProject(p); const { blob } = await exportBackup(); await deleteProject(p.id); await importBackup(await blob.arrayBuffer()); return (await loadProjectWithRecovery(p.id))!.project; },
+    "a damaged value": async (p) => { await saveProject(p); const r = await row(p.id); await idb.put("projects", { ...r, json: JSON.stringify({ ...songOf(r), bpm: 9000 }) }); return (await loadProjectWithRecovery(p.id))!.project; },
+  };
+  const old = () => ({ ...(JSON.parse(readFileSync("e2e/old-songs/rnb-steel.json", "utf8")) as Project), id: newId("proj") });
+  for (const [name, trip] of Object.entries(trips)) it(`survives: ${name}`, async () => {
+    const before = migrateProject(old()), after = await trip(before);
+    expect(after.soundVersion).toBe(2);
+    expect(marks(before).length).toBeGreaterThan(5);
+    expect(marks(after)).toEqual(marks(before));
+    // the same sounds in a song made today are never taken for old ones
+    const fresh = await trip({ ...unmarked(before), id: newId("proj") });
+    expect(fresh.soundVersion).toBe(2);
+    expect(marks(fresh)).toEqual([]);
+  });
+  it("is noted even when 2.0 left the song damaged", async () => {
+    const p = old();
+    await idb.put("projects", { id: p.id, name: p.name, modifiedAt: p.modifiedAt, createdAt: p.createdAt, bpm: 9000, json: JSON.stringify({ ...p, bpm: 9000 }) });
+    expect(marks((await loadProjectWithRecovery(p.id))!.project)).toEqual(marks(migrateProject(p)));
   });
 });
 
