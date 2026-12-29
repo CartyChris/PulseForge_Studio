@@ -189,7 +189,10 @@ export function PianoRoll() {
     placeRef.current = place;
     const v = view.current, seen = remembered.get(place);
     const pitches = stored.map((n) => n.pitch);
-    const pitch = seen?.pitch ?? (pitches.length ? Math.round((Math.min(...pitches) + Math.max(...pitches)) / 2) : 60);
+    const lo = Math.min(...pitches), hi = Math.max(...pitches);
+    // all of them when they fit, otherwise wherever the part begins
+    const home = !pitches.length ? 60 : (hi - lo + 3) * rowH <= v.h ? Math.round((lo + hi) / 2) : stored.reduce((a, n) => (n.startTick < a.startTick ? n : a)).pitch;
+    const pitch = seen?.pitch ?? home;
     const first = stored.length ? Math.min(...stored.map((n) => n.startTick)) * pxPerTick : 0;
     let row = rowOf(pitch);
     if (row < 0) row = rows.findIndex((p) => p <= pitch);
