@@ -42,25 +42,25 @@ export function Inspector() {
           <>
             <h3 className="section">Clip — {clip.name ?? clip.kind}</h3>
             <div className="knob-row"><label>Gain (dB)</label>
-              <input type="range" min={-48} max={24} step={0.5} value={clip.gainDb}
+              <input type="range" aria-label="Gain (dB)" min={-48} max={24} step={0.5} value={clip.gainDb}
                 onChange={(e) => dispatch({ type: "setClipGain", clipId: clip.id, gainDb: Number(e.target.value) })} />
               <span className="val">{clip.gainDb}</span></div>
             <div className="knob-row"><label>Fade in (ticks)</label>
-              <input type="range" min={0} max={clip.lengthTicks} step={12} value={clip.fadeInTicks}
+              <input type="range" aria-label="Fade in (ticks)" min={0} max={clip.lengthTicks} step={12} value={clip.fadeInTicks}
                 onChange={(e) => dispatch({ type: "setClipFades", clipId: clip.id, fadeInTicks: Number(e.target.value) })} />
               <span className="val">{clip.fadeInTicks}</span></div>
             <div className="knob-row"><label>Fade out (ticks)</label>
-              <input type="range" min={0} max={clip.lengthTicks} step={12} value={clip.fadeOutTicks}
+              <input type="range" aria-label="Fade out (ticks)" min={0} max={clip.lengthTicks} step={12} value={clip.fadeOutTicks}
                 onChange={(e) => dispatch({ type: "setClipFades", clipId: clip.id, fadeOutTicks: Number(e.target.value) })} />
               <span className="val">{clip.fadeOutTicks}</span></div>
             {clip.kind === "audio" && (
               <>
                 <div className="knob-row"><label>Pitch (st)</label>
-                  <input type="range" min={-24} max={24} step={1} value={clip.pitchSemitones}
+                  <input type="range" aria-label="Pitch (st)" min={-24} max={24} step={1} value={clip.pitchSemitones}
                     onChange={(e) => update((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, pitchSemitones: Number(e.target.value) } : c)) }))} />
                   <span className="val">{clip.pitchSemitones}</span></div>
                 <div className="knob-row"><label>Stretch</label>
-                  <input type="range" min={0.25} max={4} step={0.05} value={clip.stretch}
+                  <input type="range" aria-label="Stretch" min={0.25} max={4} step={0.05} value={clip.stretch}
                     onChange={(e) => update((p) => ({ ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, stretch: Number(e.target.value) } : c)) }))} />
                   <span className="val">×{clip.stretch.toFixed(2)}</span></div>
                 <label className="row small" title="On: pitch changes leave the length alone. Off: tape style, higher is also faster.">
@@ -112,8 +112,8 @@ function SynthParams({ channelId }: { channelId: string }) {
         const value = inst.params[p.key] ?? p.default;
         return (
           <div className="knob-row" key={p.key}>
-            <label>{p.name}</label>
-            <input type="range" min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value}
+            <label title={p.name}>{p.name}</label>
+            <input type="range" data-param={p.key} aria-label={`${p.name} (Inspector)`} min={p.min} max={p.max} step={p.step ?? (p.max - p.min) / 200} value={value}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 update((proj) => ({
@@ -170,8 +170,8 @@ function SamplerParams({ channelId }: { channelId: string }) {
       <p className="dim small">Sampler · {asset?.name ?? "no sample loaded"}</p>
       {numRows.map(([key, label, min, max, step]) => (
         <div className="knob-row" key={key}>
-          <label>{label}</label>
-          <input type="range" min={min} max={max} step={step} value={Number(params[key])}
+          <label title={label}>{label}</label>
+          <input type="range" aria-label={`${label} (Inspector)`} min={min} max={max} step={step} value={Number(params[key])}
             onChange={(e) => set(key, clamp(Number(e.target.value), min, max))} />
           <span className="val">{Number(params[key]).toFixed(step >= 1 ? 0 : 2)}</span>
         </div>

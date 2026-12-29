@@ -121,7 +121,9 @@ export const THEMES: { id: string; name: string; blurb: string; swatch: string }
 ];
 
 interface UiPrefs { accent: string; scale: number; reducedMotion: boolean; compact: boolean; theme: string; glass: boolean }
-const DEFAULTS: UiPrefs = { accent: "#ff6a3d", scale: 1, reducedMotion: false, compact: false, theme: "midnight", glass: true };
+const asked = (what: string) => { try { return matchMedia(`(prefers-reduced-${what}: reduce)`).matches; } catch { return false; } };
+/** until you choose here, what your computer is set to counts */
+const DEFAULTS: UiPrefs = { accent: "#ff6a3d", scale: 1, reducedMotion: asked("motion"), compact: false, theme: "midnight", glass: !asked("transparency") };
 
 function hexToSoft(hex: string): string {
   return `${hex}33`; // 20% alpha for the "-soft" glow variables
@@ -269,7 +271,7 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
               <div className="set-row">
                 <span className="set-text"><b>Interface size</b><span>Scale everything up or down</span></span>
                 <span className="row" style={{ gap: 8 }}>
-                  <input type="range" min={0.7} max={1.3} step={0.05} value={prefs.scale} style={{ width: 150 }}
+                  <input type="range" aria-label="Interface size" min={0.7} max={1.3} step={0.05} value={prefs.scale} style={{ width: 150 }}
                     onChange={(e) => { const scale = Number(e.target.value); set({ scale }); setUiScale(scale); }} />
                   <span className="mono small dim" style={{ width: 38, textAlign: "right" }}>{Math.round(prefs.scale * 100)}%</span>
                 </span>
@@ -336,7 +338,7 @@ function SettingsModal({ onClose, initial }: { onClose: () => void; initial: Pan
               <Toggle on={!prefs.glass} onChange={(v) => set({ glass: !v })} label="Reduce transparency" hint="Solid bars and panels instead of glass" />
               <div className="row" style={{ marginTop: 14 }}>
                 <button className="btn" onClick={() => {
-                  setPrefs(DEFAULTS); setUiScale(1); setFlags({ reducedMotion: false });
+                  setPrefs(DEFAULTS); setUiScale(1); setFlags({ reducedMotion: DEFAULTS.reducedMotion });
                   applyUiPrefs(DEFAULTS);
                   toast("Interface reset to defaults");
                 }}>Reset appearance</button>

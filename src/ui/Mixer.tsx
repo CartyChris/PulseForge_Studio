@@ -16,6 +16,7 @@ import { engine } from "../engine/engine";
 import { atLeast, useLevel } from "./shell/Level";
 import { learnable } from "./live/LivePanel";
 import { useRef } from "react";
+import { askText } from "./shell/Ask";
 
 const EffectEditor = later(() => import("./fx/EffectEditor").then((m) => m.EffectEditor));
 
@@ -104,14 +105,14 @@ export function Mixer() {
           <div key={c.id} className={`strip ${c.kind === "master" ? "master" : ""} ${selection.mixerChannelId === c.id ? "selected" : ""}`}
             onClick={() => select({ mixerChannelId: c.id })}>
             <span className="sname" title={`${c.name}${fed ? ` ← ${fed}` : ""} → ${c.kind === "master" ? "output" : c.outputId ?? "Master"} — double-click to rename`}
-              onDoubleClick={() => {
-                const name = prompt("Channel name", c.name);
+              onDoubleClick={async () => {
+                const name = await askText("Channel name", c.name);
                 if (name) patchChannel(c.id, { name });
               }}>
               {c.kind === "bus" ? "⊕ " : ""}{c.name}
             </span>
             {c.kind === "master" && <Spectrum />}
-            {fed && <span className="faint" style={{ fontSize: 8, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Fed by: ${fed}`}>← {fed}</span>}
+            {fed && <span className="faint" style={{ fontSize: 10, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`Fed by: ${fed}`}>← {fed}</span>}
 
             <FxList channel={c} onOpen={(effectId) => setFxEditor({ channelId: c.id, effectId })} />
 
@@ -127,10 +128,10 @@ export function Mixer() {
               onChange={(e) => patchChannel(c.id, { pan: Number(e.target.value) })} />
 
             <div className="row" style={{ gap: 3 }}>
-              <button className={`ms-btn m ${c.muted ? "active" : ""}`} title="Mute"
+              <button className={`ms-btn m ${c.muted ? "active" : ""}`} title="Mute" aria-pressed={c.muted} aria-label={`Mute ${c.name}`}
                 onClick={(e) => { e.stopPropagation(); dispatch({ type: "setTrackMuted", mixerChannelId: c.id, muted: !c.muted }); }}>M</button>
               {c.kind !== "master" && (
-                <button className={`ms-btn s ${c.soloed ? "active" : ""}`} title="Solo"
+                <button className={`ms-btn s ${c.soloed ? "active" : ""}`} title="Solo" aria-pressed={c.soloed} aria-label={`Solo ${c.name}`}
                   onClick={(e) => { e.stopPropagation(); patchChannel(c.id, { soloed: !c.soloed }); }}>S</button>
               )}
             </div>
@@ -139,7 +140,7 @@ export function Mixer() {
               const level = c.sends.find((s) => s.toChannelId === r.id)?.levelDb ?? -60;
               return (
                 <label key={r.id} className="row" style={{ width: "100%", gap: 2 }} title={`${r.name}: ${level <= -60 ? "off" : `${level} dB`}`} onClick={(e) => e.stopPropagation()}>
-                  <span style={{ fontSize: 9, width: 34, overflow: "hidden", whiteSpace: "nowrap" }} className={level <= -60 ? "faint" : "dim"}>{r.name}</span>
+                  <span style={{ fontSize: 10, width: 38, overflow: "hidden", whiteSpace: "nowrap" }} className={level <= -60 ? "faint" : "dim"}>{r.name}</span>
                   <input type="range" style={{ flex: 1, minWidth: 0, height: 10 }} min={-60} max={6} step={1} value={level} aria-label={`${c.name} to ${r.name}`}
                     onChange={(e) => update((p) => setSend(p, c.id, r.id, Number(e.target.value)))} />
                 </label>
@@ -147,14 +148,14 @@ export function Mixer() {
             })}
             {c.kind !== "master" && showRouting && (
               <>
-                <select className="sel" style={{ fontSize: 9, maxWidth: "100%" }} value={c.outputId ?? MASTER_ID} title="Output routing"
+                <select className="sel" style={{ fontSize: 10, maxWidth: "100%" }} value={c.outputId ?? MASTER_ID} title="Where this channel goes" aria-label={`${c.name} output`}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => patchChannel(c.id, { outputId: e.target.value === MASTER_ID ? null : e.target.value })}>
                   {project.mixer.channels.filter((x) => x.id !== c.id && x.kind !== "track" && (x.id === c.outputId || !flowsInto(project.mixer.channels, x.id, c.id))).map((x) => (
                     <option key={x.id} value={x.id}>→ {x.name}</option>
                   ))}
                 </select>
-                <select className="sel" style={{ fontSize: 9, maxWidth: "100%" }} value="" title="Add send to a bus"
+                <select className="sel" style={{ fontSize: 10, maxWidth: "100%" }} value="" title="Add send to a bus" aria-label={`Send ${c.name} to a bus`}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => {
                     if (e.target.value) dispatch({ type: "addSend", fromMixerChannelId: c.id, toMixerChannelId: e.target.value, levelDb: -12 });
@@ -173,14 +174,14 @@ export function Mixer() {
                         e.preventDefault();
                         patchChannel(c.id, { sends: c.sends.filter((x) => x.toChannelId !== s.toChannelId) });
                       }}>
-                      <span style={{ fontSize: 8 }} className="dim">{target?.name?.slice(0, 6)}</span>
+                      <span style={{ fontSize: 10 }} className="dim">{target?.name?.slice(0, 6)}</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={-60} max={6} step={1} value={s.levelDb}
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => patchChannel(c.id, { sends: c.sends.map((x) => (x.toChannelId === s.toChannelId ? { ...x, levelDb: Number(e.target.value) } : x)) })} />
                     </div>
                   );
                 })}
-                <select className="sel" style={{ fontSize: 9, maxWidth: "100%" }} value={c.sidechainFromId ?? ""} title="Sidechain duck: this channel ducks when the source plays"
+                <select className="sel" style={{ fontSize: 10, maxWidth: "100%" }} value={c.sidechainFromId ?? ""} aria-label={`${c.name} ducks under`} title="Sidechain duck: this channel ducks when the source plays"
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => dispatch({ type: "setSidechain", mixerChannelId: c.id, fromMixerChannelId: e.target.value || null })}>
                   <option value="">no sidechain</option>
@@ -190,17 +191,17 @@ export function Mixer() {
                 </select>
                 {c.sidechainFromId && (
                   <div className="col" style={{ width: "100%", gap: 1 }} onClick={(e) => e.stopPropagation()}>
-                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Duck depth: down to ${Math.round((1 - c.sidechainDepth) * 100)}% when the source hits`}>
-                      <span className="dim" style={{ width: 22 }}>depth</span>
+                    <label className="row" style={{ fontSize: 10, gap: 2 }} title={`Duck depth: down to ${Math.round((1 - c.sidechainDepth) * 100)}% when the source hits`}>
+                      <span className="dim" style={{ width: 30 }}>depth</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.2} max={1} step={0.05} value={c.sidechainDepth}
                         onChange={(e) => patchChannel(c.id, { sidechainDepth: Number(e.target.value) })} />
                     </label>
-                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Attack: ${c.sidechainAttack === undefined ? "soft (same as release)" : `grabs in ${Math.round(c.sidechainAttack * 1000)} ms`}`}>
+                    <label className="row" style={{ fontSize: 10, gap: 2 }} title={`Attack: ${c.sidechainAttack === undefined ? "soft (same as release)" : `grabs in ${Math.round(c.sidechainAttack * 1000)} ms`}`}>
                       <span className="dim" style={{ width: 22 }}>atk</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.001} max={0.1} step={0.001} value={c.sidechainAttack ?? 0.1} aria-label={`${c.name} duck attack`}
                         onChange={(e) => patchChannel(c.id, { sidechainAttack: Number(e.target.value) })} />
                     </label>
-                    <label className="row" style={{ fontSize: 8, gap: 2 }} title={`Release: back to full in ${Math.round(c.sidechainRelease * 1000)} ms`}>
+                    <label className="row" style={{ fontSize: 10, gap: 2 }} title={`Release: back to full in ${Math.round(c.sidechainRelease * 1000)} ms`}>
                       <span className="dim" style={{ width: 22 }}>rel</span>
                       <input type="range" style={{ flex: 1, height: 10 }} min={0.03} max={0.6} step={0.01} value={c.sidechainRelease}
                         onChange={(e) => patchChannel(c.id, { sidechainRelease: Number(e.target.value) })} />
@@ -219,7 +220,7 @@ export function Mixer() {
             onClick={() => { update((p) => addReturn(p, k)); toast(`Shared ${k} added. Each channel now has a ${k} slider.`, "success"); }}>+ {k === "reverb" ? "Reverb" : "Delay"}</button>
         ))}
         <button className="btn small" onClick={() => dispatch({ type: "createBus", name: `Bus ${project.mixer.channels.filter((c) => c.kind === "bus").length + 1}` })}>+ Bus</button>
-        <span className="dim" style={{ fontSize: 9, textAlign: "center" }}>sends & groups route here</span>
+        <span className="dim" style={{ fontSize: 10, textAlign: "center" }}>sends & groups route here</span>
       </div>
 
       {fxEditor && <EffectEditor channelId={fxEditor.channelId} effectId={fxEditor.effectId} onClose={() => setFxEditor(null)} />}

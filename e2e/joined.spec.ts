@@ -108,7 +108,7 @@ test("right-click on any instrument slider offers its MIDI link, by name", async
   await goTo(page, "Instrument");
   const missing = await page.evaluate(() => [...document.querySelectorAll(".snd-group input[type=range], .snd-group select")].filter((e) => !e.getAttribute("data-param")).length);
   expect(missing).toBe(0);
-  await page.getByRole("slider", { name: "Filter Cutoff" }).click({ button: "right" });
+  await page.getByRole("slider", { name: "Filter Cutoff", exact: true }).click({ button: "right" });
   await expect(page.getByRole("menu", { name: "MIDI link" })).toContainText("Wob: Filter Cutoff");
 });
 

@@ -13,6 +13,7 @@ import { bpmAt, secAt, tempoOf, tickAt } from "../../shared/tempo";
 import { newId } from "../../shared/project";
 import { EFFECT_CHAIN_PRESETS, presetEffects } from "../engine/effects";
 import { PulseTunePanel } from "./PulseTune";
+import { NumBox } from "./shell/NumBox";
 
 const VOCAL_PRESETS = ["Clean Rap", "Aggressive Rap", "Melodic Rap", "Intimate Vocal", "Ad-Lib Wide", "Vocal Double", "Lo-Fi Vocal", "Telephone Vocal", "Podcast Voice", "Harmonized Vocal", "Background Vocal"];
 
@@ -26,6 +27,7 @@ export function Recording() {
   const [deviceId, setDeviceId] = useState<string>("");
   const [rec, setRec] = useState<RecorderState>(recorder.state);
   const [punchIn, setPunchIn] = useState(0);
+  const barOf = (tick: number) => Math.round((tick / ticksPerBar(project.timeSignature) + 1) * 100) / 100, tickOf = (bar: number) => Math.round((bar - 1) * ticksPerBar(project.timeSignature));
   const [punchOut, setPunchOut] = useState(0);
   const [usePunch, setUsePunch] = useState(false);
   const [loopTakes, setLoopTakes] = useState(false);
@@ -207,14 +209,14 @@ export function Recording() {
           <h3>1 · Microphone</h3>
           {!rec.active ? (
             <>
-              <p className="dim small">PulseForge records locally — audio never leaves this device unless you explicitly send it to an AI provider. Your browser will ask for microphone permission.</p>
+              <p className="dim small">What you record stays on this device. Your browser will ask for microphone permission.</p>
               <button className="btn primary" onClick={() => openMic()}>Enable Microphone</button>
               {rec.permission === "denied" && <p className="warn">Permission denied. Allow microphone access for this site in your browser settings (Safari/Chrome → Settings → Websites → Microphone), then retry.</p>}
             </>
           ) : (
             <>
               <div className="field"><label>Input device</label>
-                <select value={deviceId} onChange={(e) => { setDeviceId(e.target.value); openMic(e.target.value); }}>
+                <select aria-label="Input device" value={deviceId} onChange={(e) => { setDeviceId(e.target.value); openMic(e.target.value); }}>
                   <option value="">Default input</option>
                   {devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}
                 </select></div>
@@ -234,7 +236,14 @@ export function Recording() {
 
         <div className="card">
           <h3>2 · Record</h3>
-          <p className="dim small">Count-in: {project.countInBars} bar(s) (set in the top bar) · Metronome: {project.metronome ? "on" : "auto during count-in"}</p>
+          <div className="row wrap small" style={{ marginBottom: 10 }}>
+            <label className="row small">Count-in
+              <select className="sel" value={project.countInBars} aria-label="Count-in" onChange={(e) => update((p) => ({ ...p, countInBars: Number(e.target.value) }))}>
+                {[0, 1, 2].map((n) => <option key={n} value={n}>{n === 0 ? "None" : `${n} bar${n > 1 ? "s" : ""}`}</option>)}
+              </select>
+            </label>
+            <label className="row small"><input type="checkbox" checked={project.metronome} onChange={() => update((p) => ({ ...p, metronome: !p.metronome }))} />Click while recording</label>
+          </div>
           <div className="row">
             {!rec.recording ? (
               <button className="btn primary" disabled={!rec.active} onClick={startRecording}>● Start Recording</button>
@@ -243,14 +252,14 @@ export function Recording() {
             )}
           </div>
           <label className="row small" style={{ marginTop: 10 }}>
-            <input type="checkbox" checked={usePunch} onChange={(e) => setUsePunch(e.target.checked)} /> Punch in/out (ticks)
+            <input type="checkbox" checked={usePunch} onChange={(e) => { setUsePunch(e.target.checked); if (punchOut <= punchIn) setPunchOut(punchIn + 4 * ticksPerBar(project.timeSignature)); }} /> Only record from bar to bar (punch in and out)
           </label>
           {usePunch && (
             <div className="row">
-              <input className="num-input" type="number" value={punchIn} onChange={(e) => setPunchIn(Number(e.target.value))} title="Punch in tick" />
+              <NumBox value={barOf(punchIn)} min={1} max={9999} step={0.25} label="Punch in at bar" onChange={(b) => setPunchIn(tickOf(b))} />
               <span className="dim">→</span>
-              <input className="num-input" type="number" value={punchOut} onChange={(e) => setPunchOut(Number(e.target.value))} title="Punch out tick" />
-              <button className="btn small" onClick={() => { setPunchIn(Math.round(usePlayhead.getState().ticks)); }}>in=playhead</button>
+              <NumBox value={barOf(punchOut)} min={1} max={9999} step={0.25} label="Punch out at bar" onChange={(b) => setPunchOut(tickOf(b))} />
+              <button className="btn small" onClick={() => { setPunchIn(Math.round(usePlayhead.getState().ticks)); }}>Start at the playhead</button>
             </div>
           )}
           <label className="row small" style={{ marginTop: 6 }}>
@@ -285,7 +294,7 @@ export function Recording() {
           <p className="dim small">Reported output latency: ~{rec.active ? outLatency : "—"}ms. Recorded takes are shifted earlier by the compensation value so they line up with the beat.</p>
           <div className="row">
             <label className="small dim">Compensation</label>
-            <input className="num-input" type="number" value={latencyMs} onChange={(e) => { setLatencyMs(Number(e.target.value)); recorder.setLatencyComp(Number(e.target.value)); }} />
+            <input className="num-input" type="number" aria-label="Compensation in milliseconds" value={latencyMs} onChange={(e) => { setLatencyMs(Number(e.target.value)); recorder.setLatencyComp(Number(e.target.value)); }} />
             <span className="dim small">ms</span>
             <button className="btn small" disabled={!rec.active || calibrating} onClick={async () => {
               setCalibrating(true);

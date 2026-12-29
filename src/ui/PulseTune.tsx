@@ -97,13 +97,13 @@ export function PulseTunePanel({ targetAssetId, onDone }: { targetAssetId?: stri
           </select></div>
       </div>
       <div className="knob-row"><label>Retune speed</label>
-        <input type="range" min={0} max={400} step={5} value={settings.retuneMs} onChange={(e) => set({ retuneMs: Number(e.target.value) })} />
+        <input type="range" aria-label="Retune speed" min={0} max={400} step={5} value={settings.retuneMs} onChange={(e) => set({ retuneMs: Number(e.target.value) })} />
         <span className="val">{settings.retuneMs === 0 ? "HARD" : `${settings.retuneMs}ms`}</span></div>
       <div className="knob-row"><label>Strength</label>
-        <input type="range" min={0} max={1} step={0.01} value={settings.strength} onChange={(e) => set({ strength: Number(e.target.value) })} />
+        <input type="range" aria-label="Strength" min={0} max={1} step={0.01} value={settings.strength} onChange={(e) => set({ strength: Number(e.target.value) })} />
         <span className="val">{Math.round(settings.strength * 100)}%</span></div>
       <div className="knob-row"><label>Humanize</label>
-        <input type="range" min={0} max={1} step={0.01} value={settings.humanize} onChange={(e) => set({ humanize: Number(e.target.value) })} />
+        <input type="range" aria-label="Humanize" min={0} max={1} step={0.01} value={settings.humanize} onChange={(e) => set({ humanize: Number(e.target.value) })} />
         <span className="val">{Math.round(settings.humanize * 100)}%</span></div>
       <div className="row end" style={{ marginTop: 8 }}>
         <button className="btn primary" disabled={busy} onClick={run}>{busy ? "Tuning…" : "Apply PulseTune ⚗"}</button>

@@ -82,7 +82,7 @@ export function BeatBrainButton() {
   return (
     <>
       <button className="btn small" onClick={(e) => setOpen(open ? null : e.currentTarget.getBoundingClientRect())} aria-expanded={!!open}
-        title="Beat Brain: generate a whole new beat from style rules + randomness, picking the best of 160 takes (no AI needed)">
+        title="Beat Brain: generate a whole new beat from style rules + randomness, picking the best of 160 takes">
         <Icon name="dice" size={14} /> Beat Brain
       </button>
       {open && pos && (

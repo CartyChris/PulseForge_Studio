@@ -2,7 +2,7 @@
  * "On this device" runs in a worker: free, private, works everywhere, rougher result.
  * The AI providers (ElevenLabs, Replicate) sound cleaner, but the user's audio is UPLOADED:
  * this panel says so and asks before sending.
- * Results come back as separate assets, optionally placed on new Playlist tracks. */
+ * Results come back as separate assets, optionally placed on new tracks on the Song page. */
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "../state/store";
 import { api, detectServerMode, serverMode, base64FromArrayBuffer, subscribeJobs, type ProviderInfo, type JobInfo } from "../api";
@@ -170,7 +170,7 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
       </label>}
       <label className="row small" style={{ padding: "4px 0" }}>
         <input type="checkbox" checked={addTracks} onChange={(e) => setAddTracks(e.target.checked)} />
-        Place stems on new Playlist tracks automatically
+        Place stems on new tracks on the Song page automatically
       </label>
 
       {local && (

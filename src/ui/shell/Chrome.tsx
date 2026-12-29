@@ -35,9 +35,7 @@ export function StatusBar({ showLeft, showRight, toggleLeft, toggleRight }: { sh
       )}
       <span className="hint">{hint}</span>
       <span><b>{project.name}</b> · {project.bpm} BPM · {project.key} {project.scale} · {playMode === "song" ? "Song" : "Pattern"} mode</span>
-      {aiEnabled
-        ? <BrainButton className="" />
-        : <span title="AI features are off (top bar or Settings → Workspace)">AI off</span>}
+      {aiEnabled && <BrainButton className="" />}
       <span>{dirty ? "● unsaved (autosaves)" : `✓ saved${lastSavedAt ? ` ${new Date(lastSavedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`}</span>
       <span>{LEVEL_INFO[level].label}</span>
     </footer>
@@ -72,7 +70,7 @@ export function Onboarding() {
         </div>
         <ul className="small dim" style={{ lineHeight: 1.7, paddingLeft: 18 }}>
           {aiEnabled && <li><b>AI Producer</b>: describe a beat and get a finished, mixed song. Works offline, and better with your AI subscriptions connected.</li>}
-          <li><b>Beat · Melody · Song · Mix</b>: build everything by hand, FL-style, with 29 drum kits and 100+ instruments.</li>
+          <li><b>Beat · Melody · Song · Mix</b>: build everything by hand, with 29 drum kits and 100+ instruments.</li>
         </ul>
         <div className="row end">
           {aiEnabled && <button className="btn" onClick={() => { finishOnboarding(pick); setTab("connections"); }}><Icon name="plug" size={14} /> Connect my AI first</button>}

@@ -10,7 +10,7 @@ import { ensureProjectAssetsLoaded } from "../../audio/assets";
 import { engine } from "../../engine/engine";
 import { BrainButton } from "../BrainPicker";
 import { Icon } from "../shell/Icons";
-import { LevelSwitch, LEVEL_INFO, ShowAt, useAi, AiSwitch } from "../shell/Level";
+import { LevelSwitch, LEVEL_INFO, ShowAt, useAi } from "../shell/Level";
 import { VizBackdrop } from "../viz/LiveVisuals";
 import { useVizPrefs } from "../../viz/prefs";
 import { SongThumb } from "../SongThumb";
@@ -102,7 +102,7 @@ function AiHome() {
           </div>
           <p className="small row wrap" style={{ margin: "14px 0 0", gap: 6 }}>
             <BrainButton /> <span className="dim">{provider ? "plans your beats." : "No AI needed. Pick one for smarter plans."}</span>
-            <button className="btn small ghost" onClick={() => setTab("connections")}><Icon name="plug" size={13} /> {connected ? `${connected} connected` : "Connect AI"}</button>
+            <button className="btn small ghost" onClick={() => setTab("connections")}><Icon name="plug" size={13} /> {connected ? `${connected} ready to use` : "Connect AI"}</button>
           </p>
         </section>
 
@@ -124,7 +124,7 @@ function AiHome() {
         <div className="grid two" style={{ marginTop: 22 }}>
           <div className="card">
             <h3><Icon name="pads" /> Start your own</h3>
-            <p className="small dim" style={{ marginTop: 0 }}>Build it yourself with the drum pads, piano roll and playlist.</p>
+            <p className="small dim" style={{ marginTop: 0 }}>Build it yourself with the pads, the piano roll and your own arrangement.</p>
             <div className="row wrap">
               {PROJECT_TEMPLATES.filter((t) => !t.cover).map((t) => (
                 <button key={t.id} className="btn small" onClick={() => newFromTemplate(t.id)} title={t.description}>{t.name}</button>
@@ -139,7 +139,8 @@ function AiHome() {
             <h3><Icon name="layers" /> Continue</h3>
             {!recent.length && <p className="small dim">Your saved projects will show up here.</p>}
             {recent.map((r) => (
-              <div key={r.id} className="list-row" style={{ cursor: "pointer" }} onClick={() => { void openProjectById(r.id); setTab("playlist"); }}>
+              <div key={r.id} className="list-row" role="button" tabIndex={0} aria-label={`Open ${r.name}`} style={{ cursor: "pointer" }} onClick={() => { void openProjectById(r.id); setTab("playlist"); }}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); void openProjectById(r.id); setTab("playlist"); } }}>
                 <SongThumb thumb={r.thumb} />
                 <div className="grow"><div className="title">{r.name}</div><div className="meta">{r.bpm} BPM · {ago(r.modifiedAt)}{r.change ? ` · ${r.change}` : ""}</div></div>
                 <Icon name="chevron" size={14} />
@@ -325,8 +326,7 @@ function StudioHome() {
             <h3><Icon name={LEVEL_INFO[level].icon} /> Your workspace: {LEVEL_INFO[level].label}</h3>
             <p className="small dim" style={{ marginTop: 0 }}>{LEVEL_INFO[level].blurb}</p>
             <LevelSwitch />
-            <p className="small faint" style={{ marginBottom: 6 }}>AI features are off, so this is a pure production studio. Want the AI Producer and AI Chat back?</p>
-            <AiSwitch />
+            <p className="small faint" style={{ marginBottom: 0 }}>Switching never removes anything. Higher levels show more controls at once, and every feature is in Expert.</p>
           </div>
           <div className="card">
             <h3><Icon name="help" /> Your first beat in 60 seconds</h3>

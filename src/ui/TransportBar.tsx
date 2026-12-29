@@ -12,6 +12,7 @@ import { ShowAt, LevelSwitch, AiSwitch } from "./shell/Level";
 import { LcdSpectrum, LcdBeats } from "./viz/LiveVisuals";
 import { useVizPrefs } from "../viz/prefs";
 import { Portal } from "./shell/Portal";
+import { NumBox } from "./shell/NumBox";
 import { useEscape } from "./shell/escape";
 import { TypingButton } from "./live/LivePanel";
 import { EngineInfo } from "./master/Performance";
@@ -183,8 +184,7 @@ export function TransportBar() {
       </button>
 
       <div className="bpm-box" title="Tempo (BPM)">
-        <input className="num-input" type="number" min={20} max={400} step={0.5} value={project.bpm} aria-label="BPM"
-          onChange={(e) => { const bpm = Number(e.target.value); if (bpm >= 20 && bpm <= 400) update((p) => ({ ...p, bpm })); }} />
+        <NumBox min={20} max={400} step={0.5} value={project.bpm} label="BPM" onChange={(bpm) => update((p) => ({ ...p, bpm }))} />
         <label>bpm</label>
         <ShowAt min="intermediate"><button className="tbtn tap-btn" title="Tap tempo" onClick={tapTempo}>TAP</button></ShowAt>
       </div>
@@ -232,7 +232,7 @@ export function TransportBar() {
 
       <MasterMeter />
 
-      <div className="status-lights" title="Status: microphone · cloud · AI · saved">
+      <div className="status-lights" title={`Status: microphone · cloud${aiEnabled ? " · AI" : ""} · saved`}>
         <ShowAt min="expert"><EngineInfo /></ShowAt>
         <span className={`light ${micActive ? "on-red" : ""}`} title={micActive ? "Microphone active" : "Microphone off"} />
         <span className={`light ${cloudActive ? "on-cyan" : ""}`} title={cloudActive ? "Cloud request in flight" : "No cloud activity"} />

@@ -131,7 +131,7 @@ export function SoundLab() {
   /** Resample the current loop region (layered result) into a new sample. */
   const resampleRegion = async () => {
     if (!(project.loop.endTick > project.loop.startTick)) {
-      return toast("Set a loop region in the Playlist first — it defines what gets resampled", "error");
+      return toast("Set a loop region on the Song page first: it defines what gets resampled", "error");
     }
     toast("Rendering loop region…");
     const res = await renderRegionToChannelData(project, project.loop.startTick, project.loop.endTick);
@@ -217,10 +217,10 @@ export function SoundLab() {
                       <button className="btn small" onClick={() => { select({ assetId: imported[job.id]! }); setTab("audio-editor"); }}>Open in Editor / Chop</button>
                       <button className="btn small" onClick={() => {
                         const track = project.tracks.find((t) => t.kind === "audio") ?? project.tracks[0];
-                        if (!track) return toast("Add a track in the Playlist first", "error");
+                        if (!track) return toast("Add a track on the Song page first", "error");
                         dispatch({ type: "placeAudioClip", trackId: track.id, assetId: imported[job.id]!, startTick: 0 });
-                        toast("Added to Playlist — layer it with your beat", "success");
-                      }}>Add to Playlist</button>
+                        toast("Added to the Song page. Layer it with your beat", "success");
+                      }}>Add to Song</button>
                       <button className="btn small" onClick={() => {
                         dispatch({ type: "createChannel", name: `AI ${job.prompt.slice(0, 18)}`, instrument: { type: "sampler", assetId: imported[job.id]!, params: {} as any } });
                         toast("Sampler instrument created", "success");
@@ -233,7 +233,7 @@ export function SoundLab() {
           </div>
         ))}
         <p className="faint small" style={{ maxWidth: 700 }}>
-          Workflow: generate → save to library → chop in the Audio Editor (slices → Drum Rack) → layer in the Playlist →
+          Workflow: generate → save to library → chop on Sample → layer on Song →
           set a loop region and “Resample loop region” to bounce your combined layers into one new sample.
         </p>
       </div>

@@ -105,7 +105,7 @@ export function ResourceHub() {
           <li>Folder structure becomes tags, so “DrumPack/Kicks/kick01.wav” is searchable as “kicks”.</li>
           <li>Waveform previews, loop/one-shot detection and BPM estimates are generated automatically (local analysis).</li>
           <li>Each imported sample keeps a license note naming its source pack.</li>
-          <li>Drag any imported sample into the Playlist, or add it to the Drum Rack / a Sampler from the Audio Editor.</li>
+          <li>Drag any imported sample onto the Song page, or open it on Sample to chop it onto your pads.</li>
         </ul>
       </div>
 

@@ -277,7 +277,7 @@ test("Instrument page: knobs act on the playing sound with no rebuild, the envel
   await page.evaluate(() => (window as any).__pulseforge.engine.play());
   await page.waitForFunction(() => (window as any).__pulseforge.engine.playing);
   const before = await state();
-  await page.getByRole("slider", { name: "Filter Cutoff" }).press("Home");
+  await page.getByRole("slider", { name: "Filter Cutoff", exact: true }).press("Home");
   await page.waitForTimeout(150);
   const after = await state();
   expect(after.params.cutoff).toBe(80);

@@ -1,10 +1,11 @@
 # Your First Song in PulseForge Studio 2.0
 
-Two paths: let the **AI Producer** make a finished beat in a minute and tweak it, or build
-everything by hand, step by step (~15 minutes). You can mix both freely.
+Three paths: open one of the **15 finished songs** on Home (▶ on its cover plays a few bars first) and change what you
+like, let the **AI Producer** make a beat in a minute and tweak it, or build everything by hand, step by step
+(~15 minutes). You can mix them freely.
 
 **Where things are.** The left **nav rail** has every section: Home, AI Producer, Beat,
-Melody, Song, Record, Mix, Sounds, Connect (Intermediate adds Instrument, Audio, Sound Lab and
+Melody, Song, Record, Mix, Sounds, Connect (Intermediate adds Instrument, Live, Sound Lab and
 AI Chat). Pick **Beginner**, **Intermediate** or **Expert** on first launch, or any time from the
 top bar. Levels only change how much is on screen; no feature is ever removed. Press `?` for
 all shortcuts, or ⌘K to search every action.
@@ -62,7 +63,8 @@ In the same menu, **Share as link** puts the whole song in a link: no upload, an
 after a week without a visit.
 
 ## 1. Create a project (by hand)
-1. Click **Project ▾ → New Project…** in the top bar, name it, pick a template, click **Create**.
+1. On **Home**, under **Start your own**, press **Drum Rack** for six drums and an empty grid (or **Project ▾ → New Project…**
+   in the top bar). **Project ▾ → Rename…** gives it a name.
 
 ## 2. Program a beat (Beat page)
 1. Open **Beat**. The top row is **drum pads**: click them, or press keys **1–8**, to hear sounds.
@@ -113,12 +115,17 @@ can drag an LFO or envelope onto any knob to make it move by itself.
 ## 5. Arrange the song (Song page)
 0. Fastest: **Song blueprint** turns your loop into a full arrangement (Rap Song, Trap Banger, Club Edit, Chopped
    & Screwed Tape…), bringing drums, bass, music and lead in and out per section.
-1. Open **Song**. In Beginner the top bar switches to **Song** mode here, so Play plays the
-   whole arrangement (Intermediate/Expert: flip **Pattern / Song** yourself).
-2. Double-click an empty lane to place the selected pattern; drag clips to move, drag their
-   edges to trim, ⌘D to duplicate.
+1. Open **Song**. The top bar switches to **Song** mode here, so Play plays the whole arrangement.
+2. Choose a **Pattern** in the toolbar and press **Place**: it goes in at the playhead, which moves on for the next one. Or
+   double-click an empty lane. Drag clips to move, drag their edges to trim, ⌘D to duplicate.
 3. **+ Audio Track** for audio layers; split with the scissors; fade with the clip-corner handles.
-4. **+ Marker** / **+ Section** to name your Intro/Verse/Hook/Outro.
+4. **+ Marker** / **+ Section** to name your Intro/Verse/Hook/Outro. Click a section to loop it, right-click (or press and
+   hold) to remove it.
+
+### Or jam it: the Live page
+**Live** (from Intermediate up) turns your patterns into slots. Press **Fill from my patterns**, start a slot or a whole row, and
+it comes in on the next bar; another slot in the same column takes its place. **1–9** start rows, **0** stops everything, and
+MIDI pads work too. Press **Record into Song** first (or **Capture 8 bars** afterwards) and what you played is on the Song page.
 
 ## 6. Mix it (Mix page)
 1. **Quick Mix** sliders: Loudness, Drums, Bass, Music, Space. **Loudness** drives the master
@@ -133,7 +140,7 @@ can drag an LFO or envelope onto any knob to make it move by itself.
 
 ## 7. Record a vocal (Record page): optional
 1. Pick your input device and watch the input meter.
-2. Turn on **count-in** and **metronome**, hit **Record**. Wear headphones.
+2. Choose a **count-in**, tick **Click while recording** if you want it, press **Start Recording**. Wear headphones.
 3. Comp your best take, then apply a vocal preset (e.g. **Clean Rap**) for an instant chain.
 4. Drag the take into the Song like any audio clip.
 
@@ -151,7 +158,7 @@ can drag an LFO or envelope onto any knob to make it move by itself.
 - **Layer early.** Add a piano or pad under your beat before you have a melody; a loop
   instantly feels like a song.
 - **Pattern vs Song**: Pattern always loops the pattern you're editing; Song plays the
-  arrangement. Beginner switches for you per page.
+  arrangement. Play follows the page you are on (Settings → Workspace if you'd rather switch by hand).
 - **Right-click is your friend**: steps, notes and clips all have deeper options.
 - **Euclidean (E) on hats/percussion** gives interesting rhythms instantly.
 - **Command palette (⌘K)** finds any action by typing; ⌥1…⌥9 jumps between sections.
@@ -183,7 +190,7 @@ Everything above works with zero AI. To connect your own:
 ---
 
 ## 🚀 Advanced: explore later
-- **Sample slicing**: import a loop, slice it (Audio page), send slices to the pads.
+- **Sample slicing**: import a loop, slice it (Sample page), send slices to the pads.
 - **Automation clips**: filter sweeps and volume fades over time in the Song.
 - **Sidechain ducking**: duck the bass under the kick (Mix → channel routing). The AI Producer
   sets this up for genres that use it.
@@ -192,4 +199,4 @@ Everything above works with zero AI. To connect your own:
 - **Stem export**: one file per part, together in one zip if you like. They add up to your mix.
 - **A tempo that moves**: draw the tempo as an automation line on the Song page. Synced echoes and LFOs follow it.
 - **MIDI import/export**: bring melodies in from other software, or export yours.
-- **PulseTune**: pitch correction for vocals (Audio page).
+- **PulseTune**: pitch correction for vocals (Sample page).

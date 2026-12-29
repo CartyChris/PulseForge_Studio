@@ -7,6 +7,7 @@ import { newId } from "../../shared/project";
 import { trackLength } from "../../shared/stepplay";
 import { Icon } from "./shell/Icons";
 import { useEscape } from "./shell/escape";
+import { askText } from "./shell/Ask";
 
 export function FeelPanel({ onClose }: { onClose: () => void }) {
   const { project, selection, update, toast } = useStudio();
@@ -41,7 +42,7 @@ export function FeelPanel({ onClose }: { onClose: () => void }) {
     if (!channel) return toast("Select the channel whose feel you want to save", "error");
     const id = newId("feel");
     if (!feelFromSteps(pattern.steps[channel.id] ?? [], trackLength(pattern, channel.id), 0, "", id)) return toast(`${channel.name} has no steps to learn a feel from`, "error");
-    const name = prompt("Name this feel", `${channel.name} feel`)?.trim();
+    const name = await askText("Name this feel", `${channel.name} feel`);
     if (!name) return;
     try {
       await save(feelFromSteps(pattern.steps[channel.id]!, trackLength(pattern, channel.id), pattern.swing || project.swing, name, id)!);

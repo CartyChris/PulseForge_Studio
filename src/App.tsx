@@ -25,6 +25,7 @@ import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
 import { useLauncher } from "./state/launcher";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
 import { loadLaterWindows } from "./ui/shell/later";
+import { AskHost } from "./ui/shell/Ask";
 
 // Everything but Home loads on demand, keeping startup lean; the pages are
 // prefetched once the studio is idle so switching to them is still instant (and works offline).
@@ -148,10 +149,10 @@ function renderTab(tab: Tab) {
         <Recording />
       </PageFrame>
     );
-    case "instrument": return <PageFrame title="Instrument" icon="knob" sub="Sound design for the selected channel"><InstrumentEditor /></PageFrame>;
+    case "instrument": return <PageFrame title="Instrument" icon="knob" sub="Sound design for the selected channel" tip={<>Pick a part and a preset, then shape it while the beat plays. <b>Open in Forge</b> gives the part the studio's own synth, where <b>Surprise me</b> rolls a new sound. Double-click a slider to put it back, right-click one to link it to a MIDI knob.</>}><InstrumentEditor /></PageFrame>;
     case "audio-editor": return (
       <PageFrame title="Sample" icon="wave" sub="Chop & screw · flip · fit to your beat · slice, tune, stretch"
-        tip={<>Get a sound (import, a free <b>starter loop</b>, or describe one), drag on the waveform to select a part, then <b>Screw</b>, <b>Chop</b> or give it a vintage sampler sound. <b>Chop to pads</b> turns it into playable pads with a pattern.</>}>
+        tip={<>Get a sound (import one, or make a free <b>starter loop</b>), drag on the waveform to select a part, then <b>Screw</b>, <b>Chop</b> or give it a vintage sampler sound. <b>Chop to pads</b> turns it into playable pads with a pattern.</>}>
         <AudioEditor />
       </PageFrame>
     );
@@ -169,6 +170,13 @@ export function App() {
   const [showLeft, setShowLeft] = useState(level === "expert");
   const [showRight, setShowRight] = useState(level === "expert");
   const [started, setStarted] = useState(false);
+
+  // the browser tab says which song it holds: with two open they looked the same
+  const songName = useStudio((s) => (s.projectLoaded ? s.project.name : ""));
+  useEffect(() => { document.title = songName ? `${songName} · PulseForge Studio` : "PulseForge Studio"; }, [songName]);
+
+  // on the document, not just the studio: windows and menus are drawn next to it, and used to keep moving
+  useEffect(() => { document.documentElement.classList.toggle("reduced-motion", reducedMotion); }, [reducedMotion]);
 
   // side panels follow the level's defaults whenever the level changes
   useEffect(() => { setShowLeft(level === "expert"); setShowRight(level === "expert"); }, [level]);
@@ -345,6 +353,7 @@ export function App() {
       {paletteOpen && <CommandPalette />}
       <HelpSheet />
       <LiveOverlay />
+      <AskHost />
       {aiEnabled && <BrainPicker />}
       <Onboarding />
 

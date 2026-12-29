@@ -7,6 +7,7 @@ import { ShowAt } from "../shell/Level";
 import { deleteChannel, generators, patchChannel, renameChannel, setRowLength } from "./actions";
 import { dragRow, gridClick, gridContextMenu, gridFocus, gridKeyDown, gridMouseDown, gridPointerDown } from "./grid-input";
 import { renderCount } from "./rack-store";
+import { NumBox } from "../shell/NumBox";
 
 export const COLORS = ["#e8663c", "#ffd166", "#4cc2ff", "#8ef58a", "#7b6cff", "#ff7bd5", "#5ad9c9", "#f5a623"];
 
@@ -87,8 +88,8 @@ export const StepRow = memo(function StepRow({ ch, steps, noteCount, length, own
 
       <div className="row rack-tools" style={{ gap: 3 }}>
         <ShowAt min="intermediate"><RowLength ch={ch} own={own} length={length} /></ShowAt>
-        <button className="mini-btn" title="Open in Piano Roll" onClick={openRoll}>♪</button>
-        <ShowAt min="intermediate"><button className="mini-btn" title="Euclidean rhythm" onClick={() => generators.euclidean(ch.id)}>E</button></ShowAt>
+        <button className="mini-btn" title="Open on the Melody page" onClick={openRoll}>♪</button>
+        <ShowAt min="intermediate"><button className="mini-btn" title="Even spread (Euclidean): share a number of hits out over the row" onClick={() => generators.euclidean(ch.id)}>E</button></ShowAt>
         <button className="mini-btn" title="Randomize: a new part that suits this drum" onClick={() => generators.randomize(ch.id)}>R</button>
         <ShowAt min="intermediate">
           <button className="mini-btn" title="Humanize velocities & timing" onClick={() => generators.humanize(ch.id)}>H</button>
@@ -97,7 +98,7 @@ export const StepRow = memo(function StepRow({ ch, steps, noteCount, length, own
         </ShowAt>
         <ShowAt min="expert">
           <button className="mini-btn" title="Add ghost notes between hits" onClick={() => generators.ghosts(ch.id)}>G</button>
-          <button className="mini-btn" title="Polyrhythm — hit every N steps" onClick={() => generators.poly(ch.id)}>P</button>
+          <button className="mini-btn" title="Polyrhythm: a hit every so many steps" onClick={() => generators.poly(ch.id)}>P</button>
           <button className="mini-btn" title="Accent every 4th step" onClick={() => generators.accent(ch.id)}>A</button>
           <button className="mini-btn" title="Thin out (remove some off-beats)" onClick={() => generators.thin(ch.id)}>T</button>
           <button className="mini-btn" title="Reverse pattern in time" onClick={() => generators.reverse(ch.id)}>↔</button>
@@ -115,8 +116,7 @@ export function RowLength({ ch, own, length }: { ch: Channel; own: number; lengt
   return (
     <span className={`row-len ${own < length ? "on" : ""}`} title="This row's own length: it loops inside the pattern (polymeter)">
       <button className="mini-btn" aria-label={`${ch.name}: one step shorter`} disabled={own <= 1} onClick={() => setRowLength(ch.id, own - 1)}>−</button>
-      <input className="num-input" type="number" min={1} max={length} value={own} aria-label={`${ch.name} length in steps`}
-        onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 1) setRowLength(ch.id, n); }} />
+      <NumBox min={1} max={length} value={own} label={`${ch.name} length in steps`} onChange={(n) => setRowLength(ch.id, Math.round(n))} />
       <button className="mini-btn" aria-label={`${ch.name}: one step longer`} disabled={own >= length} onClick={() => setRowLength(ch.id, own + 1)}>+</button>
     </span>
   );
