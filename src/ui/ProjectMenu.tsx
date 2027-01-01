@@ -1,7 +1,7 @@
 /** Project menu: new/templates, open, save as, duplicate, portable import/export, WAV/MIDI export. */
 import { sessionSheet } from "../../shared/session-sheet";
 import { useEffect, useRef, useState } from "react";
-import { useStudio, keepBeforeLeaving } from "../state/store";
+import { useStudio, pickFields, keepBeforeLeaving } from "../state/store";
 import { listProjects, loadProjectWithRecovery, deleteProject, duplicateProject, PROJECT_TEMPLATES, importPortableProject, saveProject, type ProjectListEntry } from "../storage/projects";
 import { ensureProjectAssetsLoaded } from "../audio/assets";
 import { getHost } from "../host/adapter";
@@ -19,7 +19,7 @@ export const ExportDialog = later(() => import("./ExportDialog").then((m) => m.E
 type Dialog = null | "open" | "new" | "saveas" | "export";
 
 export function ProjectMenu() {
-  const { project, setProject, save, toast } = useStudio();
+  const { project, setProject, save, toast } = useStudio(pickFields("project", "setProject", "save", "toast"));
   const [menuAt, setMenuAt] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const menuOpen = menuAt !== null;
   const setMenuOpen = (open: boolean) => {
@@ -189,7 +189,7 @@ export function ProjectMenu() {
 
 function OpenDialog({ onOpen, onClose }: { onOpen: (id: string) => void; onClose: () => void }) {
   const [projects, setProjects] = useState<ProjectListEntry[]>([]);
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   const refresh = () => listProjects().then(setProjects);
   useEffect(() => { refresh(); }, []);
   useEscape(onClose);

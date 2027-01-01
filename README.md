@@ -34,6 +34,8 @@ Or ignore the robots entirely and build every hit yourself. Either way, everythi
 - **Typing keyboard** in every browser: press **N**, then A W S E D… are the keys.
 - **Live**, a clip launcher: every pattern becomes a slot. Start and stop slots or whole scenes on the bar while the beat
   runs, by mouse, finger, letter keys or MIDI pads, then **Record into Song** writes down what you played, on the beat.
+- **Touch FX**, on Beat and Live: a pad you slide a finger on to filter, stutter, echo, gate, crush or tape-stop the whole
+  beat as it plays. **Hold** keeps an effect on, and **Rec** saves the performance as a sound you can chop or keep as a WAV.
 - **Capture:** played something good without recording? It turns into notes afterwards.
 - **15 finished songs on Home** to hear with one click, open and take apart: hip-hop, trap, house, drill, tech house,
   techno, drum & bass, amapiano, synthwave, hyperpop, R&B, lo-fi, phonk and more.
@@ -131,7 +133,7 @@ new from a template). Turn it back on any time; nothing is lost.
 *Just make beats* (4 pages), *Beat maker*, *Songwriter*, *Full studio* — or switch any section on or off.
 Hidden sections stay one ⌘K away.
 
-⌥1…⌥9 jumps between the sections you can see, ⌘K searches every action, `?` shows all shortcuts.
+⌥1…⌥9 jumps between the sections you can see, ⌘K searches every action, every built-in sound and your other songs, `?` shows all shortcuts.
 
 ## Look & feel
 
@@ -191,8 +193,8 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 | `npm run desktop:dev` | Run the Electron shell against a fresh build, unpackaged |
 | `npm run lint` | ESLint over the sources |
 | `npm run typecheck` | Strict TypeScript on frontend + backend |
-| `npm run test` | Vitest unit + integration suites (1153 tests) |
-| `npm run test:e2e` | Playwright end-to-end suite (142 tests in a real browser, with the sound measured) |
+| `npm run test` | Vitest unit + integration suites (1181 tests) |
+| `npm run test:e2e` | Playwright end-to-end suite (147 tests in a real browser, with the sound measured) |
 | `npm run test:engines` | The same studio in Safari's engine (desktop and iPhone size) and Firefox: 21 tests. First `npx playwright install webkit firefox`; Linux needs a sound card, real or virtual |
 | `npm run verify` | lint + typecheck + test + build + e2e, in order |
 
@@ -282,7 +284,7 @@ Press `?` in the studio for this list. On Windows and Linux, ⌘ is Ctrl and ⌥
 |  | X | Your song / the reference track |
 |  | ⌘Z / ⌘⇧Z | Undo / redo |
 |  | ⌘S | Save now |
-|  | ⌘K | Search every action |
+|  | ⌘K | Search every action, sound and song |
 |  | ⌥1 … ⌥9 | Jump to a section |
 |  | Esc | Close what is open on top, or let go of the selection |
 |  | ? | This help |

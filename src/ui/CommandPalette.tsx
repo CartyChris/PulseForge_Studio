@@ -1,6 +1,7 @@
 /** Command palette (⌘K): fuzzy-ish command search over studio actions. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStudio, type Tab, LEVELS, levelRank } from "../state/store";
+import type { InstrumentRef } from "../../shared/project";
 import { NAV } from "./shell/NavRail";
 import { GENRES, GENRE_IDS } from "../../shared/producer";
 import { useModels } from "../ai/models";
@@ -12,8 +13,14 @@ import { backUpEverything, restoreFromBackup } from "./backup-actions";
 import { openPanel } from "./SafetyHost";
 import { useEscape } from "./shell/escape";
 import { toggleLoop } from "../keyboard";
+import { toggleTouchFx } from "../state/touch-fx";
+import { DRUM_KITS } from "../engine/kits";
+import { INSTRUMENT_PRESETS } from "../engine/instruments";
+import { listProjects, type ProjectListEntry } from "../storage/projects";
+import { openProjectById } from "./pages/Home";
+import { COLORS } from "./beat/StepRow";
 
-interface Command { name: string; kbd: string; /** searched, not shown */ also?: string; run: () => unknown }
+interface Command { name: string; kbd: string; /** searched, not shown */ also?: string; /** what kind of thing it is, for sounds and songs */ tag?: string; run: () => unknown }
 const SHOWN = 12;
 /** other words people look for, by page */
 const ALSO: Partial<Record<Tab, string>> = {
@@ -21,6 +28,21 @@ const ALSO: Partial<Record<Tab, string>> = {
   instrument: "synth forge macros filter preset surprise", playlist: "arrangement playlist blueprint sections automation loop", live: "clip launcher scenes slots jam pads",
   mixer: "master loudness lufs check my mix auto-mix eq compressor reverb delay reference sidechain a/b", "audio-editor": "chop screw slice stretch pulsetune autotune", library: "kits presets samples browser",
 };
+/** Any of the built-in sounds as a new part: melodic ones open on Melody, drums on Beat. */
+function addSound(name: string, instrument: InstrumentRef): void {
+  const { project: p, dispatch, select, setTab, toast } = useStudio.getState();
+  dispatch({ type: "createChannel", name, color: COLORS[p.channels.length % COLORS.length], instrument });
+  const made = useStudio.getState().project.channels.at(-1);
+  if (!made || made.name !== name) return;
+  select({ channelId: made.id });
+  setTab(instrument.type === "synth" ? "piano-roll" : "channel-rack");
+  toast(`${name} added. ⌘Z takes it away`, "success");
+}
+const SOUNDS: Command[] = [
+  ...INSTRUMENT_PRESETS.map((p) => ({ name: `Add ${p.name}`, kbd: "", also: `${p.category} instrument sound`, tag: p.category, run: () => addSound(p.name, { type: "synth", synthId: p.engineId, presetId: p.id, params: p.params }) })),
+  ...DRUM_KITS.flatMap((k) => k.sounds.map((s) => ({ name: `Add ${s.name}, ${k.name}`, kbd: "", also: `${s.role} drum sound`, tag: "Drums", run: () => addSound(s.name, { type: "drum-sound", kitId: k.id, soundId: s.id }) }))),
+];
+
 const project = (what: string) => () => window.dispatchEvent(new CustomEvent("pf-project", { detail: what }));
 
 export function CommandPalette() {
@@ -29,8 +51,11 @@ export function CommandPalette() {
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const [songs, setSongs] = useState<ProjectListEntry[]>([]);
+
   useEffect(() => {
     inputRef.current?.focus();
+    listProjects().then((l) => setSongs(l.filter((p) => !p.autosave)), () => {});
   }, []);
 
   const commands = useMemo((): Command[] => {
@@ -60,6 +85,7 @@ export function CommandPalette() {
       { name: "Redo", kbd: "⌘⇧Z", run: () => studio.redo() },
       { name: "Toggle metronome", kbd: "M", run: () => studio.update((p) => ({ ...p, metronome: !p.metronome })) },
       { name: "Typing keyboard on / off (play notes with your computer keyboard)", kbd: "N", run: () => setTyping(!useLive.getState().typing) },
+      { name: "Touch effects: filter, stutter, echo, tape stop on the whole beat", kbd: "", also: "performance xy pad kaoss beat repeat live fx crush gate", run: toggleTouchFx },
       { name: "Record notes into Melody", kbd: "", run: () => { studio.setTab("piano-roll"); toggleRecording(); } },
       { name: "Capture what I just played", kbd: "", run: () => { studio.setTab("piano-roll"); capture(); } },
       { name: "Keyboard & MIDI settings", kbd: "", run: () => window.dispatchEvent(new CustomEvent("pf-settings", { detail: "midi" })) },
@@ -82,7 +108,13 @@ export function CommandPalette() {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
   const found = commands.filter((c) => has(`${c.name} ${c.also ?? ""}`));
-  const filtered = [...found.filter((c) => has(c.name)), ...found.filter((c) => !has(c.name))].slice(0, SHOWN);
+  const actions = [...found.filter((c) => has(c.name)), ...found.filter((c) => !has(c.name))];
+  // from two letters on, your songs and every built-in sound too. They never push an action out of sight
+  const more: Command[] = q.trim().length < 2 ? [] : [
+    ...songs.filter((p) => p.id !== studio.project.id && has(`open ${p.name}`)).map((p) => ({ name: `Open “${p.name}”`, kbd: "", tag: `${p.bpm} BPM`, run: () => { void openProjectById(p.id); studio.setTab("playlist"); } })),
+    ...SOUNDS.filter((c) => has(c.name)), ...SOUNDS.filter((c) => !has(c.name) && has(`${c.name} ${c.also}`)),
+  ];
+  const room = Math.max(SHOWN - actions.length, Math.min(more.length, 6)), filtered = [...actions.slice(0, SHOWN - Math.min(room, more.length)), ...more.slice(0, room)];
 
   const close = () => studio.setFlags({ paletteOpen: false });
   useEscape(close);
@@ -93,7 +125,7 @@ export function CommandPalette() {
       <div className="palette" role="dialog" aria-label="Command palette">
         <input
           ref={inputRef}
-          placeholder="Search every action…" aria-label="Search every action"
+          placeholder="Search actions, sounds and songs…" aria-label="Search every action"
           value={q}
           onChange={(e) => { setQ(e.target.value); setIdx(0); }}
           onKeyDown={(e) => {
@@ -104,9 +136,9 @@ export function CommandPalette() {
         />
         <div className="results" role="listbox" aria-label="Actions">
           {filtered.map((c, i) => (
-            <div key={c.name} role="option" aria-selected={i === idx} className={`result ${i === idx ? "active" : ""}`} onClick={() => { close(); c.run(); }}>
+            <div key={`${i} ${c.name}`} role="option" aria-selected={i === idx} className={`result ${i === idx ? "active" : ""}`} ref={i === idx ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onClick={() => { close(); c.run(); }}>
               <span>{c.name}</span>
-              <span className="kbd">{c.kbd}</span>
+              {c.tag && <span className="tag">{c.tag}</span>}{c.kbd && <span className="kbd">{c.kbd}</span>}
             </div>
           ))}
           {!filtered.length && <div className="result dim">Nothing by that name. Try a page, like “mix”, or a job, like “export”.</div>}

@@ -25,7 +25,7 @@ const SIZES = [
  *  clips or scrolls. Strips made to be swiped sideways are fine to run on, as long as you can scroll to the control. */
 function stickingOut(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const SWIPE = ".nav-rail, .mixer, .viz-scenes, .statusbar, .settings-side, .seg, .tabs, .steps, .rack, .pr-body, .pl-body, .ae-canvas-wrap";
+    const SWIPE = ".nav-rail, .mixer, .viz-scenes, .statusbar, .settings-side, .seg, .tabs, .steps, .rack, .pr-body, .pl-body, .ae-canvas-wrap, .pl-toolbar, .pr-toolbar, .song-tools";
     const CARD = ".card, .modal, .palette, .page-bar, .rack-toolbar, .strip, .pad, .topbar, .side-panel, .workspace-body";
     const GAP = 2;
     const out: string[] = [];

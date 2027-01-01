@@ -4,7 +4,7 @@
  * this panel says so and asks before sending.
  * Results come back as separate assets, optionally placed on new tracks on the Song page. */
 import { useEffect, useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { api, detectServerMode, serverMode, base64FromArrayBuffer, subscribeJobs, type ProviderInfo, type JobInfo } from "../api";
 import { ensureAssetLoaded, importAudioData } from "../audio/assets";
 import { encodeWav } from "../../shared/wav";
@@ -18,7 +18,7 @@ const ON_DEVICE = "device";
 const STEM_COLORS: Record<string, string> = { vocals: "#ff7bd5", drums: "#ffd166", bass: "#e8663c", other: "#4cc2ff", guitar: "#8ef58a", piano: "#7b6cff" };
 
 export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
-  const { project, dispatch, addAsset, setFlags, toast, setTab, select } = useStudio();
+  const { project, dispatch, addAsset, setFlags, toast, setTab, select } = useStudio(pickFields("project", "dispatch", "addAsset", "setFlags", "toast", "setTab", "select"));
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [providerId, setProviderId] = useState(ON_DEVICE);
   const [local, setLocal] = useState<{ progress: number; note: string } | null>(null);

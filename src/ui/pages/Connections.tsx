@@ -23,7 +23,7 @@ const HOSTED_MCP = "https://pulseforge-studio-app.vercel.app/api/mcp";
 
 /** PulseForge as a tool inside other AI apps. The hosted address works for everyone; the Mac app also answers on its own. */
 function McpCard() {
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   return (
     <div className="card">
       <h3><Icon name="plug" /> Make beats from Claude and other AI apps</h3>
@@ -38,7 +38,7 @@ function McpCard() {
 }
 
 export function Connections() {
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   const producer = useProducer();
   const [report, setReport] = useState<ConnectionsReport | null>(null);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);

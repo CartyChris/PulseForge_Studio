@@ -1,7 +1,7 @@
 /** Chord progression picker (Melody page): ~50 progressions, spelled in the project's key, written
  * into the current pattern on the selected (or a new keys) channel. One undo step. */
 import { useMemo, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { PROGRESSIONS, progressionNotes, CHORD_RHYTHMS, type ChordRhythm, type Progression } from "../../shared/progressions";
 import { parseKey } from "../engine/chop";
 import { newId, type Channel } from "../../shared/project";
@@ -33,7 +33,7 @@ export function applyProgression(prog: Progression, o: { rhythm: ChordRhythm; ba
 }
 
 export function ProgressionPicker({ onClose }: { onClose: () => void }) {
-  const { project, toast } = useStudio();
+  const { project, toast } = useStudio(pickFields("project", "toast"));
   const [mode, setMode] = useState<"all" | "major" | "minor">(project.scale.includes("minor") ? "minor" : "all");
   const [q, setQ] = useState("");
   const [rhythm, setRhythm] = useState<ChordRhythm>("whole");

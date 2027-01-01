@@ -1,6 +1,6 @@
 /** Draw an automation clip in place: click adds a point, drag moves it, drag the line bends it, double-click removes. */
 import { useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import type { Clip } from "../../shared/project";
 import { automationValueAt, withPoint, type CurvePoint } from "../../shared/automation";
 import { automationReadout } from "../state/automation-targets";
@@ -9,7 +9,7 @@ import { clamp } from "../../shared/time";
 type Grab = { kind: "point"; points: CurvePoint[]; index: number; x?: number; y?: number } | { kind: "bend"; points: CurvePoint[]; index: number; y: number };
 
 export function AutomationLane({ clip, width, height, color, snapTo }: { clip: Clip; width: number; height: number; color: string; snapTo: (tick: number) => number }) {
-  const { project, update, select } = useStudio();
+  const { project, update, select } = useStudio(pickFields("project", "update", "select"));
   const svg = useRef<SVGSVGElement>(null);
   const grab = useRef<Grab | null>(null);
   const lastTap = useRef({ index: -1, at: 0 }); // pointer events carry no click count

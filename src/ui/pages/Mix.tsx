@@ -4,7 +4,7 @@
  * and fall back gracefully when a project doesn't have them.
  */
 import { useState } from "react";
-import { useStudio } from "../../state/store";
+import { useStudio, pickFields } from "../../state/store";
 import { Mixer } from "../Mixer";
 import { MASTER_ID, type MixerChannel } from "../../../shared/project";
 import { renderProject } from "../../engine/render";
@@ -31,7 +31,7 @@ function Macro({ label, hint, channels, onChange }: { label: string; hint: strin
 /** Loudness: drives the pre-limiter gain stage when the master has one (the limiter keeps peaks safe);
  * otherwise falls back to the master fader. The post-limiter fader is never pushed past the ceiling. */
 function LoudnessMacro({ master }: { master: MixerChannel }) {
-  const { update } = useStudio();
+  const update = useStudio((s) => s.update);
   const limIdx = master.effects.findIndex((e) => e.type === "limiter");
   const drive = limIdx > 0 ? master.effects.slice(0, limIdx).reverse().find((e) => e.type === "gain") : undefined;
   if (!drive) return null;
@@ -51,7 +51,7 @@ function LoudnessMacro({ master }: { master: MixerChannel }) {
 }
 
 export function MixPage() {
-  const { project, update, dispatchMany, toast } = useStudio();
+  const { project, update, dispatchMany, toast } = useStudio(pickFields("project", "update", "dispatchMany", "toast"));
   const [busy, setBusy] = useState(false);
   const [metrics, setMetrics] = useState<MixMetrics | null>(null);
   const [why, setWhy] = useState<{ notes: string[]; target: number; at: number } | null>(null);

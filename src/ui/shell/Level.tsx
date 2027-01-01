@@ -8,7 +8,7 @@
  *   <Coach id="beat">…</Coach>              dismissible tip shown to Beginner/Intermediate
  */
 import { useState, type ReactNode } from "react";
-import { useStudio, levelRank, type Level } from "../../state/store";
+import { useStudio, pickFields, levelRank, type Level } from "../../state/store";
 import { Icon, type IconName } from "./Icons";
 
 export function useLevel(): Level {
@@ -45,7 +45,7 @@ export const LEVEL_INFO: Record<Level, { label: string; icon: IconName; blurb: s
 };
 
 export function LevelSwitch({ compact = false }: { compact?: boolean }) {
-  const { level, setLevel, toast } = useStudio();
+  const { level, setLevel, toast } = useStudio(pickFields("level", "setLevel", "toast"));
   return (
     <div className={`seg level-seg ${compact ? "compact" : ""}`} role="radiogroup" aria-label="Experience level">
       {(Object.keys(LEVEL_INFO) as Level[]).map((l) => (
@@ -93,7 +93,7 @@ export const AI_INFO = {
 
 /** top-bar switch, styled like the level switch */
 export function AiSwitch() {
-  const { aiEnabled, setAiEnabled, toast } = useStudio();
+  const { aiEnabled, setAiEnabled, toast } = useStudio(pickFields("aiEnabled", "setAiEnabled", "toast"));
   return (
     <button type="button" role="switch" aria-checked={aiEnabled} className={`ai-toggle ${aiEnabled ? "on" : ""}`}
       title={`${aiEnabled ? AI_INFO.on : AI_INFO.off} Click to turn AI ${aiEnabled ? "off" : "on"}.`}

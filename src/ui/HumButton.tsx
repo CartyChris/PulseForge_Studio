@@ -1,14 +1,14 @@
 /** 🎤 Hum: sing or hum a line, get piano-roll notes (YIN pitch tracking, quantized, snapped to key). */
 import { isClaudeArtifactHost } from "../ai/claude-host";
 import { useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { humToNotes } from "../../shared/hum";
 import { setAudioSession } from "../engine/audio-session";
 
 const MAX_SEC = 12;
 
 function HumButtonInner({ channelId, patternId }: { channelId: string; patternId: string }) {
-  const { project, dispatch, toast } = useStudio();
+  const { project, dispatch, toast } = useStudio(pickFields("project", "dispatch", "toast"));
   const [rec, setRec] = useState(false);
   const stopRef = useRef<(() => void) | null>(null);
 

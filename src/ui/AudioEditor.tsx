@@ -2,7 +2,7 @@
  * normalize/gain/fade/reverse/pitch/stretch (all non-destructive: results are new
  * assets), zero-crossing snap, BPM/key estimates, send-to Drum Rack/Playlist/Sampler. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { ensureAssetLoaded, assetPeaks, assetFromChannelData, sliceAsset } from "../audio/assets";
 import { runAnalysis } from "../workers/analysis-client";
 import { engine } from "../engine/engine";
@@ -19,7 +19,7 @@ import { useEscape } from "./shell/escape";
 import { askNumber } from "./shell/Ask";
 
 export function AudioEditor() {
-  const { project, selection, select, update, addAsset, dispatch, toast, setTab, zoom, setZoom } = useStudio();
+  const { project, selection, select, update, addAsset, dispatch, toast, setTab, zoom, setZoom } = useStudio(pickFields("project", "selection", "select", "update", "addAsset", "dispatch", "toast", "setTab", "zoom", "setZoom"));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState<{ start: number; end: number } | null>(null); // seconds

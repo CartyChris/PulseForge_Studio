@@ -5,7 +5,7 @@ import { HumButton } from "./HumButton";
 import { LiveRecControls, StepCursor } from "./live/LiveRec";
 import { NoteBrainButtons } from "./BeatBrain";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useStudio, usePlayhead, type PrTool } from "../state/store";
+import { useStudio, pickFields, usePlayhead, type PrTool } from "../state/store";
 import type { Note, Project } from "../../shared/project";
 import { newId } from "../../shared/project";
 import { SCALES, CHORD_SHAPES, NOTE_NAMES, snapTicks, ticksPerBar, ticksPerBeat, TICKS_PER_STEP, clamp, type SnapValue } from "../../shared/time";
@@ -54,7 +54,7 @@ const writeFlag = (k: string, v: boolean) => { try { localStorage.setItem(k, v ?
 const NO_NOTES: Note[] = [];
 
 export function PianoRoll() {
-  const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, prTool, setPrTool: setTool } = useStudio();
+  const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, prTool, setPrTool: setTool } = useStudio(pickFields("project", "selection", "select", "update", "dispatch", "zoom", "setZoom", "snap", "toast", "prTool", "setPrTool"));
   const level = useLevel();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const velRef = useRef<HTMLCanvasElement>(null);

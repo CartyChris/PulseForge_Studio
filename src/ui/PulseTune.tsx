@@ -2,7 +2,7 @@
  * period-synchronous retuner built in-house, not professional Auto-Tune. Non-destructive:
  * always writes a NEW asset. Used in the Recording tab and as a modal in the Audio Editor. */
 import { useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { pitchCorrect, type PitchCorrectOptions } from "../engine/analysis";
 import { ensureAssetLoaded, assetFromChannelData } from "../audio/assets";
 import { SCALES } from "../../shared/time";
@@ -46,7 +46,7 @@ export async function applyPulseTune(assetId: string, settings: PulseTuneSetting
 }
 
 export function PulseTunePanel({ targetAssetId, onDone }: { targetAssetId?: string; onDone?: (newAssetId: string) => void }) {
-  const { project, toast } = useStudio();
+  const { project, toast } = useStudio(pickFields("project", "toast"));
   const [assetId, setAssetId] = useState(targetAssetId ?? "");
   const [settings, setSettings] = useState<PulseTuneSettings>({ rootPc: 0, scaleName: "minor", ...PULSETUNE_PRESETS["Natural"]! });
   const [busy, setBusy] = useState(false);

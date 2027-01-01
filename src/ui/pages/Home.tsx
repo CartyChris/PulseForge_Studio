@@ -1,6 +1,6 @@
 /** Home — the front door: describe a beat, one-click genres, continue or start fresh, learn. */
 import { useEffect, useState } from "react";
-import { useStudio, keepBeforeLeaving } from "../../state/store";
+import { useStudio, pickFields, keepBeforeLeaving } from "../../state/store";
 import { useProducer } from "../../ai/useProducer";
 import { GENRES, GENRE_IDS, type GenreId } from "../../../shared/producer";
 import { renameProject, listProjects, loadProjectWithRecovery, saveProject, duplicateProject, deleteProject, importPortableProject, PROJECT_TEMPLATES, type ProjectListEntry } from "../../storage/projects";
@@ -60,7 +60,7 @@ export function Home() {
 }
 
 function AiHome() {
-  const { project, setTab, level, setProject, toast, reducedMotion } = useStudio();
+  const { project, setTab, level, setProject, toast, reducedMotion } = useStudio(pickFields("project", "setTab", "level", "setProject", "toast", "reducedMotion"));
   const backdrop = useVizPrefs((v) => v.backdrop) && !reducedMotion;
   const { running, providers, refreshProviders, resolvedProvider } = useProducer();
   const produce = useProduceAndGo();
@@ -185,7 +185,7 @@ function ago(iso: string): string {
 
 /** Home with AI off: a pure-production front door — your projects in the hero, templates below. */
 function StudioHome() {
-  const { project, setTab, level, setProject, toast, reducedMotion } = useStudio();
+  const { project, setTab, level, setProject, toast, reducedMotion } = useStudio(pickFields("project", "setTab", "level", "setProject", "toast", "reducedMotion"));
   const backdrop = useVizPrefs((v) => v.backdrop) && !reducedMotion;
   const [all, setAll] = useState<ProjectListEntry[] | null>(null);
   const [q, setQ] = useState("");

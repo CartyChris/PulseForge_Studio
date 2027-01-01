@@ -1,6 +1,6 @@
 /** Song page tools: turn a loop into a song with a Blueprint; bounce / screw / slowed+reverb the song. */
 import { useState } from "react";
-import { beforeSweep, useStudio } from "../../state/store";
+import { beforeSweep, useStudio, pickFields } from "../../state/store";
 import { BLUEPRINTS, blueprintBars } from "../../../shared/blueprints";
 import { applyBlueprint } from "../../state/blueprint";
 import { renderSongToAsset } from "../../audio/sampling";
@@ -8,9 +8,10 @@ import { rateToSemitones } from "../../engine/chop";
 import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
 import { useEscape } from "../shell/escape";
+import { Portal } from "../shell/Portal";
 
 export function SongTools() {
-  const { project, toast, setTab } = useStudio();
+  const { project, toast, setTab } = useStudio(pickFields("project", "toast", "setTab"));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [rate, setRate] = useState(0.8);
@@ -27,7 +28,7 @@ export function SongTools() {
   };
 
   return (
-    <div className="row wrap" style={{ padding: "6px 12px 0", gap: 6 }}>
+    <div className="row wrap song-tools" style={{ padding: "6px 12px 0", gap: 6 }}>
       <button className="btn small primary" onClick={() => setOpen(true)} title="Turn one loop into a full arrangement"><Icon name="layers" size={14} /> Song blueprint</button>
       <span className="faint small">|</span>
       <button className="btn small" disabled={!!busy} onClick={() => void render("screw")} title="Render the song and slow it down tape-style (slower and lower)"><Icon name="wave" size={14} /> Screw the song</button>
@@ -38,13 +39,13 @@ export function SongTools() {
       <button className="btn small" disabled={!!busy} onClick={() => void render("slowed")}>Slowed + reverb</button>
       <ShowAt min="intermediate"><button className="btn small" disabled={!!busy} onClick={() => void render("none")} title="Render the song to a sample you can chop">Bounce to sample</button></ShowAt>
       {busy && <span className="small dim">{busy} the song…</span>}
-      {open && <BlueprintPicker onClose={() => setOpen(false)} hasArrangement={project.clips.some((c) => c.kind === "pattern")} />}
+      {open && <Portal><BlueprintPicker onClose={() => setOpen(false)} hasArrangement={project.clips.some((c) => c.kind === "pattern")} /></Portal>}
     </div>
   );
 }
 
 function BlueprintPicker({ onClose, hasArrangement }: { onClose: () => void; hasArrangement: boolean }) {
-  const { project, selection, update, toast } = useStudio();
+  const { project, selection, update, toast } = useStudio(pickFields("project", "selection", "update", "toast"));
   const contentOf = (id: string) => { const p = project.patterns.find((x) => x.id === id)!; return Object.values(p.steps).reduce((a, s) => a + s.length, 0) + Object.values(p.notes).reduce((a, n) => a + n.length, 0); };
   const ranked = [...project.patterns].sort((a, b) => contentOf(b.id) - contentOf(a.id));
   const [src, setSrc] = useState(selection.patternId && contentOf(selection.patternId) > 0 ? selection.patternId : ranked[0]?.id ?? "");

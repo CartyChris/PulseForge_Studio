@@ -8,14 +8,14 @@
  * the "what it hears" signal strip; Expert adds the fine render controls.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { useStudio, usePlayhead } from "../../state/store";
+import { useStudio, pickFields, usePlayhead } from "../../state/store";
 import { engine } from "../../engine/engine";
 import { getHost } from "../../host/adapter";
 import { useVizPrefs } from "../../viz/prefs";
 import { SCENES } from "../../viz/scenes";
 import { vizFeed, type VizFrame } from "../../viz/feed";
 import { roleForChannel } from "../../viz/song";
-import type { ColorMode } from "../../viz/renderer";
+import type { ColorMode } from "../../viz/settings";
 import { useVizCanvas } from "../../viz/useVizCanvas";
 import { Icon } from "../shell/Icons";
 import { atLeast, useLevel } from "../shell/Level";
@@ -65,7 +65,7 @@ function padChannels(channels: Channel[]): Channel[] {
 export function VisualizerPage() {
   const prefs = useVizPrefs();
   const level = useLevel();
-  const { project, toast } = useStudio();
+  const { project, toast } = useStudio(pickFields("project", "toast"));
   const playing = usePlayhead((s) => s.playing);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

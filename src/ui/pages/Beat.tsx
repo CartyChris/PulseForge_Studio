@@ -5,13 +5,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { keyIsTaken } from "../../keyboard";
-import { useStudio, usePlayhead } from "../../state/store";
+import { useStudio, pickFields, usePlayhead } from "../../state/store";
 import { ChannelRack } from "../ChannelRack";
 import { DRUM_KITS, getKit } from "../../engine/kits";
 import { engine } from "../../engine/engine";
 import { buildProduction, ProductionSpecSchema, GENRES, GENRE_IDS, type GenreId } from "../../../shared/producer";
 import { newId, type Channel, type Step } from "../../../shared/project";
 import { Icon } from "../shell/Icons";
+import { TouchFxButton } from "../live/TouchFxButton";
 import { Coach, ShowAt, useLevel } from "../shell/Level";
 import { GENRE_COLORS } from "./Home";
 import { BeatBrainButton } from "../BeatBrain";
@@ -79,7 +80,7 @@ export function swapKit(kitId: string): string {
 
 export function BeatPage() {
   const level = useLevel();
-  const { project, toast, selection, select } = useStudio();
+  const { project, toast, selection, select } = useStudio(pickFields("project", "toast", "selection", "select"));
   const [hit, setHit] = useState<string | null>(null);
   const [libOpen, setLibOpen] = useState(false);
   const playing = usePlayhead((st) => st.playing);
@@ -202,6 +203,7 @@ export function BeatPage() {
                       {REPEAT_RATES.map((r) => <option key={r.id} value={r.id}>{r.id}</option>)}
                     </select>
                   </label>
+                  <TouchFxButton />
                   {rec && !playing && <span className="small faint">Press Space to start: hits record while it plays</span>}
                 </div>
                 <div className="pad-grid" style={level === "expert" ? { gridTemplateColumns: "repeat(auto-fill, minmax(78px, 1fr))" } : undefined}>

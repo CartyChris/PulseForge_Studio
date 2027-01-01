@@ -5,24 +5,10 @@
  * Resolution adapts to keep the frame rate up. Falls back to a Canvas2D spectrum when WebGL2 is
  * unavailable, so a visualizer never shows a blank box.
  */
+import { DEFAULT_VIZ_SETTINGS, type VizSettings } from "./settings";
 import { SCENES, guarded, VERT_FULLSCREEN, POINT_FRAG, POST, type SceneDef } from "./scenes";
 import { SPEC_BINS, WAVE_LEN, MAX_ORBS, type VizFrame } from "./feed";
 import { hslToRgb, type Rgb } from "./song";
-
-export type ColorMode = "song" | "accent" | "channels" | "rainbow" | "mono";
-
-export interface VizSettings {
-  intensity: number; // 0.3..1.6
-  speed: number; // 0.2..2
-  trails: number; // 0..1
-  bloom: number; // 0..1.5
-  grain: number; // 0..0.12
-  aberration: number; // 0..2
-  colorMode: ColorMode;
-  /** 0.35..1 resolution cap; 0 = adaptive */
-  quality: number;
-}
-export const DEFAULT_VIZ_SETTINGS: VizSettings = { intensity: 1, speed: 1, trails: 0.7, bloom: 0.8, grain: 0.035, aberration: 1, colorMode: "song", quality: 0 };
 
 interface Prog { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> }
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }

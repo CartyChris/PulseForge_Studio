@@ -2,7 +2,7 @@
  * audio import and sample-pack import (folder/ZIP via backend safety checks). */
 import { useEffect, useRef, useState } from "react";
 import { idb } from "../storage/db";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { DRUM_KITS } from "../engine/kits";
 import { FACTORY_SAMPLES } from "../engine/kits";
 import { INSTRUMENT_PRESETS } from "../engine/instruments";
@@ -13,7 +13,7 @@ import { getHost } from "../host/adapter";
 import { api, base64FromArrayBuffer, arrayBufferFromBase64 } from "../api";
 
 export function Browser() {
-  const { project, selection, select, update, addAsset, dispatch, toast, setTab } = useStudio();
+  const { project, selection, select, update, addAsset, dispatch, toast, setTab } = useStudio(pickFields("project", "selection", "select", "update", "addAsset", "dispatch", "toast", "setTab"));
   const [open, setOpen] = useState<Record<string, boolean>>({ kits: true, assets: true });
   const [query, setQuery] = useState("");
   // presets saved from the Instrument Editor ("Save preset") — listed here so they are one tap away

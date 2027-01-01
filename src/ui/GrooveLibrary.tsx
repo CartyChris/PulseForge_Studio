@@ -62,7 +62,7 @@ export function writeDrumRows(rows: Partial<Record<string, Step[]>>, lengthSteps
 }
 
 export function GrooveLibrary({ onClose }: { onClose: () => void }) {
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   const [cat, setCat] = useState<string>("all");
   const [q, setQ] = useState("");
   const [setBpm, setSetBpm] = useState(true);

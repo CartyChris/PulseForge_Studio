@@ -4,7 +4,7 @@
  * buttons; every result is a NEW asset (the original never changes) and every edit is undoable.
  */
 import { useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import type { AudioAsset } from "../../shared/project";
 import {
   screw, rateToSemitones, slowedReverb, chopRepeat, stutter, backspin, tapeStop, vintageSampler, VINTAGE_PRESETS,
@@ -31,7 +31,7 @@ interface Props {
 const yieldUI = () => new Promise((r) => setTimeout(r, 30));
 
 export function ChopScrewPanel({ asset, sel, markers, setMarkers }: Props) {
-  const { project, toast, setTab, addAsset, select } = useStudio();
+  const { project, toast, setTab, addAsset, select } = useStudio(pickFields("project", "toast", "setTab", "addAsset", "select"));
   const gen = useGenerate();
   const [busy, setBusy] = useState<string | null>(null);
   const [rate, setRate] = useState(0.8);
@@ -141,8 +141,8 @@ export function ChopScrewPanel({ asset, sel, markers, setMarkers }: Props) {
           </select>
           <B label={gen.running ? "Making…" : "Make starter loop"} icon="sparkles" onClick={makeStarter} disabled={gen.running} title="A royalty-free loop rendered by PulseForge: nothing to clear" />
         </div>
-        <AiOnly><div className="row" style={{ marginTop: 6 }}>
-          <input className="search-box" style={{ flex: 1, margin: 0, width: "auto" }} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="…or describe one: “dusty soul piano loop, 88 bpm, A minor”"
+        <AiOnly><div className="row wrap" style={{ marginTop: 6 }}>
+          <input className="search-box" style={{ flex: "1 1 220px", minWidth: 0, margin: 0, width: "auto" }} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="…or describe one: “dusty soul piano loop, 88 bpm, A minor”"
             onKeyDown={(e) => { if (e.key === "Enter" && prompt.trim()) void gen.start({ prompt: prompt.trim(), output: "loop", parts: ["chords", "melody"] }); }} />
           <B label="Generate loop" onClick={() => void gen.start({ prompt: prompt.trim(), output: "loop", parts: ["chords", "melody"] })} disabled={gen.running || !prompt.trim()} />
           <BrainButton className="btn small ghost" />
