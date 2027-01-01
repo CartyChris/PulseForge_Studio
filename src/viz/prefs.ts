@@ -1,7 +1,6 @@
 /** Visualizer + appearance preferences (per device, localStorage). Projects are unaffected. */
 import { create } from "zustand";
-import { DEFAULT_VIZ_SETTINGS, type VizSettings } from "./renderer";
-import { SCENES } from "./scenes";
+import { DEFAULT_VIZ_SETTINGS, SCENE_IDS, type VizSettings } from "./settings";
 
 export interface VizPrefs {
   scene: string;
@@ -25,7 +24,7 @@ function load(): VizPrefs {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULTS;
     const v = JSON.parse(raw) as Partial<VizPrefs>;
-    const scene = SCENES.some((s) => s.id === v.scene) ? v.scene! : DEFAULTS.scene;
+    const scene = (SCENE_IDS as readonly string[]).includes(v.scene ?? "") ? v.scene! : DEFAULTS.scene;
     return { ...DEFAULTS, ...v, scene, settings: { ...DEFAULT_VIZ_SETTINGS, ...(v.settings ?? {}) } };
   } catch { return DEFAULTS; }
 }

@@ -1,14 +1,14 @@
 /** AI Sound Lab: audio generation jobs (tracked, cancellable, SSE-updated),
  * import results into the library, chop/layer workflows, manual import path. */
 import { useEffect, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { api, subscribeJobs, type JobInfo, type ProviderInfo } from "../api";
 import { importAudioData } from "../audio/assets";
 import { base64ToArrayBuffer } from "../audio/base64";
 import { renderRegionToChannelData } from "../audio/export";
 import { assetFromChannelData } from "../audio/assets";
 import { ProviderSetup } from "./AIAssistant";
-import { AudioModelPicker } from "./BrainPicker";
+import { AudioModelPicker } from "./BrainSheet";
 import { useModels } from "../ai/models";
 import { StemExtractor } from "./StemExtractor";
 
@@ -25,7 +25,7 @@ const KIND_PRESETS = [
 ] as const;
 
 export function SoundLab() {
-  const { project, addAsset, dispatch, toast, setFlags, select, setTab } = useStudio();
+  const { project, addAsset, dispatch, toast, setFlags, select, setTab } = useStudio(pickFields("project", "addAsset", "dispatch", "toast", "setFlags", "select", "setTab"));
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [providerId, setProviderId] = useState("");
   const [prompt, setPrompt] = useState("");

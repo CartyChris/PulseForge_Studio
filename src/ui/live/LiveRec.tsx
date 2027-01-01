@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { INPUT_GRIDS, type InputGrid } from "../../../shared/live-record";
 import { capture, setLivePrefs, stepBack, stepRest, toggleRecording, toggleStepInput, useLive } from "../../state/live";
-import { useStudio } from "../../state/store";
+import { useStudio, pickFields } from "../../state/store";
 import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
 import { placeMenu, Portal } from "../shell/Portal";
@@ -35,7 +35,7 @@ export function LiveRecControls() {
 
 function Options({ at, onClose }: { at: DOMRect; onClose: () => void }) {
   const { replace, grid, strength } = useLive();
-  const { project, update } = useStudio();
+  const { project, update } = useStudio(pickFields("project", "update"));
   useEscape(onClose);
   return (
     <Portal>

@@ -1,15 +1,13 @@
 /** PulseForge Studio 2.0 shell: top bar · level-aware nav rail · pages · side panels · status bar. */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useStudio, startTransportLoop, levelRank, flushAutosave, isAutosavePending, type Tab } from "./state/store";
+import { useStudio, pickFields, startTransportLoop, levelRank, flushAutosave, isAutosavePending, type Tab } from "./state/store";
 import { TransportBar } from "./ui/TransportBar";
-import { Browser } from "./ui/Browser";
-import { Inspector } from "./ui/Inspector";
-import { CommandPalette } from "./ui/CommandPalette";
 import { NavRail, NAV, visibleNav, levelNav, useNavCustom } from "./ui/shell/NavRail";
 import { AmbientGlow } from "./ui/viz/LiveVisuals";
 import { Icon } from "./ui/shell/Icons";
 import { BrainPicker } from "./ui/BrainPicker";
 import { LiveOverlay } from "./ui/live/LivePanel";
+import { TouchFxHost } from "./ui/live/TouchFxButton";
 import { PageFrame, StatusBar, Onboarding, HelpSheet } from "./ui/shell/Chrome";
 import { Home } from "./ui/pages/Home";
 import { SafetyHost } from "./ui/SafetyHost";
@@ -24,8 +22,12 @@ import { openBeatLink } from "./state/open-beat-link";
 import { completeOpenRouterBrowserOAuth } from "./ai/oauth-client";
 import { useLauncher } from "./state/launcher";
 import { PageBoundary, PageLoading } from "./ui/shell/ErrorBoundary";
-import { loadLaterWindows } from "./ui/shell/later";
+import { later, loadLaterWindows } from "./ui/shell/later";
 import { AskHost } from "./ui/shell/Ask";
+
+const Browser = later(() => import("./ui/Browser").then((m) => m.Browser));
+const Inspector = later(() => import("./ui/Inspector").then((m) => m.Inspector));
+const CommandPalette = later(() => import("./ui/CommandPalette").then((m) => m.CommandPalette));
 
 // Everything but Home loads on demand, keeping startup lean; the pages are
 // prefetched once the studio is idle so switching to them is still instant (and works offline).
@@ -81,9 +83,9 @@ function Library() {
   return (
     <PageFrame title="Sounds" icon="library" sub="29 drum kits, 100+ instruments, factory one-shots, your imports and sound packs"
       tip={<>Click <b>+rack</b> on any sound to add it to your beat, drag samples onto Song lanes, or star favorites. Use <b>+ zip</b> / <b>+ folder</b> to import packs.</>}>
-      <div style={{ display: "flex", height: "100%", minHeight: 0 }}>
+      <div className="library" style={{ display: "flex", height: "100%", minHeight: 0 }}>
         <div className="side-panel" style={{ width: levelRank(level) >= 1 ? 420 : "100%", maxWidth: "100%" }}><Browser /></div>
-        {levelRank(level) >= 1 && <div style={{ flex: 1, minWidth: 0 }}><ResourceHub /></div>}
+        {levelRank(level) >= 1 && <div className="library-packs" style={{ flex: 1, minWidth: 0 }}><ResourceHub /></div>}
       </div>
     </PageFrame>
   );
@@ -164,7 +166,7 @@ function renderTab(tab: Tab) {
 }
 
 export function App() {
-  const { tab, setTab, toasts, dismissToast, projectLoaded, setProject, toast, paletteOpen, reducedMotion, uiScale, level } = useStudio();
+  const { tab, setTab, toasts, dismissToast, projectLoaded, setProject, toast, paletteOpen, reducedMotion, uiScale, level } = useStudio(pickFields("tab", "setTab", "toasts", "dismissToast", "projectLoaded", "setProject", "toast", "paletteOpen", "reducedMotion", "uiScale", "level"));
   const [leftW, setLeftW] = useState(250);
   const [rightW, setRightW] = useState(260);
   const [showLeft, setShowLeft] = useState(level === "expert");
@@ -354,6 +356,7 @@ export function App() {
       {paletteOpen && <CommandPalette />}
       <HelpSheet />
       <LiveOverlay />
+      <TouchFxHost />
       <AskHost />
       {aiEnabled && <BrainPicker />}
       <Onboarding />

@@ -1,6 +1,6 @@
 /** Shell chrome: page frame (title + coach tip), status bar, first-run onboarding, help sheet. */
 import { useEffect, useState, type ReactNode } from "react";
-import { useStudio, type Level } from "../../state/store";
+import { useStudio, pickFields, type Level } from "../../state/store";
 import { BrainButton } from "../BrainPicker";
 import { Icon, BrandMark, type IconName } from "./Icons";
 import { Coach, LEVEL_INFO, atLeast } from "./Level";
@@ -22,7 +22,7 @@ export function PageFrame({ title, icon, sub, tipTitle, tip, children }: { title
 }
 
 export function StatusBar({ showLeft, showRight, toggleLeft, toggleRight }: { showLeft: boolean; showRight: boolean; toggleLeft: () => void; toggleRight: () => void }) {
-  const { tab, project, level, dirty, lastSavedAt, playMode } = useStudio();
+  const { tab, project, level, dirty, lastSavedAt, playMode } = useStudio(pickFields("tab", "project", "level", "dirty", "lastSavedAt", "playMode"));
   const aiEnabled = useStudio((s) => s.aiEnabled);
   const hint = NAV.find((n) => n.tab === tab)?.hint ?? "";
   return (
@@ -43,7 +43,7 @@ export function StatusBar({ showLeft, showRight, toggleLeft, toggleRight }: { sh
 }
 
 export function Onboarding() {
-  const { needsOnboarding, finishOnboarding, setTab, aiEnabled, setAiEnabled } = useStudio();
+  const { needsOnboarding, finishOnboarding, setTab, aiEnabled, setAiEnabled } = useStudio(pickFields("needsOnboarding", "finishOnboarding", "setTab", "aiEnabled", "setAiEnabled"));
   const [pick, setPick] = useState<Level>("beginner");
   if (!needsOnboarding) return null;
   return (

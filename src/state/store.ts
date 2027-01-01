@@ -4,6 +4,7 @@
  * on each change and autosave runs on a debounce.
  */
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import type { Project, AudioAsset } from "../../shared/project";
 import { createEmptyProject, newId } from "../../shared/project";
 import type { DawCommand } from "../../shared/commands";
@@ -399,6 +400,13 @@ export const useStudio = create<StudioState>((set, get) => ({
     get().update((p) => ({ ...p, assets: [...p.assets, asset] }));
   },
 }));
+
+/** Only these fields of the studio: `const { project, toast } = useStudio(pickFields("project", "toast"))`. A component that takes the
+ *  whole store redraws for every notice, cloud light and playhead start, on every page, whether or not it shows them. */
+export function pickFields<K extends keyof StudioState>(...keys: K[]): (s: StudioState) => Pick<StudioState, K> {
+  // keys are literals at each call, so the order of hooks never changes
+  return useShallow((s: StudioState) => { const out = {} as Pick<StudioState, K>; for (const k of keys) out[k] = s[k]; return out; });
+}
 
 let autosaveGet: (() => StudioState) | null = null;
 let autosaveFailing = false;

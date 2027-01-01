@@ -40,7 +40,7 @@ export const SAMPLING_TIPS = [
 ];
 
 export function ResourceHub() {
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   const [custom, setCustom] = useState<Resource[]>([]);
   const [adding, setAdding] = useState(false);
   useEscape(() => setAdding(false), adding);

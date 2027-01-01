@@ -353,7 +353,8 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
         const out = await page.evaluate(() => {
           const bar = document.querySelector(".pr-toolbar")!.getBoundingClientRect();
           const all = [...document.querySelectorAll<HTMLElement>(".pr-toolbar button, .pr-toolbar select, .pr-toolbar label")];
-          return { n: all.length, bad: all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < bar.left - 1 || r.right > bar.right + 1; }).map((e) => e.textContent || e.title) };
+          const el = document.querySelector(".pr-toolbar")!, line = innerWidth <= 760 && /auto|scroll/.test(getComputedStyle(el).overflowX), gone = line ? el.scrollLeft : 0, slides = line ? el.scrollWidth - el.clientWidth - gone : 0; // on a phone it is one line that slides
+          return { n: all.length, bad: all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < bar.left - gone - 1 || r.right > bar.right + slides + 1; }).map((e) => e.textContent || e.title) };
         });
         expect(out.bad, `${level}${more ? " with more tools" : ""}`).toEqual([]);
         if (!more) count[level] = out.n;

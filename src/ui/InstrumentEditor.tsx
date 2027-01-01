@@ -1,6 +1,6 @@
 /** Instrument Editor: full parameter surface + preset switch + on-screen keyboard. */
 import { useEffect, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { getEngine, INSTRUMENT_PRESETS } from "../engine/instruments";
 import { engine } from "../engine/engine";
 import { DEFAULT_SAMPLER_PARAMS, SAMPLER_CONTROLS, type SamplerParams } from "../engine/sampler";
@@ -16,7 +16,7 @@ interface UserPreset { name: string; engineId: string; params: Record<string, nu
 const USER_PRESETS_KEY = "userPresets";
 
 export function InstrumentEditor() {
-  const { project, selection, select, update, toast } = useStudio();
+  const { project, selection, select, update, toast } = useStudio(pickFields("project", "selection", "select", "update", "toast"));
   const [userPresets, setUserPresets] = useState<UserPreset[]>([]);
   useEffect(() => { idb.get<UserPreset[]>("kv", USER_PRESETS_KEY).then((v) => setUserPresets(v ?? [])); }, []);
   const channel = project.channels.find((c) => c.id === selection.channelId) ?? project.channels[0];

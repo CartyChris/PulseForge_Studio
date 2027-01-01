@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Portal, clampToWindow } from "./shell/Portal";
 import { AutomationLane } from "./AutomationLane";
 import { crossfade, FadeHandles, nextMark, overlapOf } from "./ClipFades";
-import { useStudio, usePlayhead } from "../state/store";
+import { useStudio, pickFields, usePlayhead } from "../state/store";
 import { ShowAt } from "./shell/Level";
 import type { Clip, Track } from "../../shared/project";
 import { newId } from "../../shared/project";
@@ -27,7 +27,7 @@ function PlaylistPlayhead({ pxPerTick, height }: { pxPerTick: number; height: nu
 }
 
 export function Playlist() {
-  const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, setTab } = useStudio();
+  const { project, selection, select, update, dispatch, zoom, setZoom, snap, toast, setTab } = useStudio(pickFields("project", "selection", "select", "update", "dispatch", "zoom", "setZoom", "snap", "toast", "setTab"));
   const [drag, setDrag] = useState<null | { kind: "move" | "trim-l" | "trim-r"; clipId: string; startX: number; startY: number; orig: Clip; origAll: Clip[] }>(null);
   const [tool, setTool] = useState<"select" | "split">("select");
   useEffect(() => {

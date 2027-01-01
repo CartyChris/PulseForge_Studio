@@ -4,7 +4,7 @@ import { useChatDraft } from "../ai/chat-draft";
 import { continuePattern } from "../../shared/continue-pattern";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { FeelPanel } from "./FeelPanel";
-import { useStudio, usePlayhead } from "../state/store";
+import { useStudio, pickFields, usePlayhead } from "../state/store";
 import type { Step } from "../../shared/project";
 import { newId } from "../../shared/project";
 import { TICKS_PER_STEP } from "../../shared/time";
@@ -50,7 +50,7 @@ function useStepLight(rack: RefObject<HTMLDivElement | null>, lengthSteps: numbe
 }
 
 export function ChannelRack() {
-  const { project, selection, select, update, dispatch, toast, setTab, level } = useStudio();
+  const { project, selection, select, update, dispatch, toast, setTab, level } = useStudio(pickFields("project", "selection", "select", "update", "dispatch", "toast", "setTab", "level"));
   const { sel, tool, graph: graphPref, focus, drop, clip, set: setRack, setGraph } = useRack();
   const [addOpen, setAddOpen] = useState(false);
   const [feelOpen, setFeelOpen] = useState(false);

@@ -494,3 +494,12 @@ All 16 stages done, each with a failable check (unit tests + browser checks on r
 - **Failed downloads.** "Try again" could not recover, because the failure is remembered. It now saves, checks the connection, reloads and comes back to the same page.
 - **Mac app.** Its permission list refused MIDI and the folder for daily backups. Both are allowed now for the studio's own page (read from the code; not run on a Mac).
 - Tests: `forge/knobs.test.ts` turns every Forge control; `e2e/offline.spec.ts` opens, plays Forge and exports MP3 and FLAC with no connection.
+
+## 2027-01-01: Faster start, calmer redraws, phone pages, Touch FX
+
+- **Start.** `index.html` paints a start screen in your theme and accent before any script has arrived. Settings, the AI sheet, the browser, the inspector, search and the visualizer's renderer load when they are needed (they are fetched while idle, and the offline copy still holds everything).
+- **Redraws.** Every screen used to redraw on every change of the store. They now name the fields they use (`useStudio(pickFields("project", "update"))`), and a mixer strip redraws only when its own track changes.
+- **Touch FX.** `public/worklets/touch-fx.js` sits after the song and before the master tap, and puts out only the *difference* it makes, so it is exact silence when nobody touches it. It is live only: songs, exports and stems do not pass through it. `touch-fx.test.ts` runs the worklet itself; `e2e/touch-fx.spec.ts` listens in the browser.
+- **Search.** ⌘K also finds the built-in sounds and your other songs, listed under the actions.
+- **Phones.** Sounds was an empty page below 760 px, because its list was hidden with the desktop side panels. Song, Melody and song tools are one line that slides. Record no longer runs off the side. List actions that waited for a mouse show on touch.
+- Two layout checks changed with the sliding toolbars: on a phone they now accept what can be slid into view, as the page tabs already did.

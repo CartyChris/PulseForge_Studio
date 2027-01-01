@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getHost } from "../host/adapter";
 import { applyCommand } from "../state/commands";
-import { useStudio, usePlayhead } from "../state/store";
+import { useStudio, pickFields, usePlayhead } from "../state/store";
 import { recorder, type Capture, type InputDevice, type RecorderState } from "../engine/recorder";
 import { engine } from "../engine/engine";
 import { importAudioData, ensureAssetLoaded, assetFromChannelData } from "../audio/assets";
@@ -22,7 +22,7 @@ const VOCAL_PRESETS = ["Clean Rap", "Aggressive Rap", "Melodic Rap", "Intimate V
 let take: { stop: () => Promise<Capture>; startTick: number } | null = null;
 
 export function Recording() {
-  const { project, update, dispatch, toast, setFlags, setTab, select } = useStudio();
+  const { project, update, dispatch, toast, setFlags, setTab, select } = useStudio(pickFields("project", "update", "dispatch", "toast", "setFlags", "setTab", "select"));
   const [devices, setDevices] = useState<InputDevice[]>([]);
   const [deviceId, setDeviceId] = useState<string>("");
   const [rec, setRec] = useState<RecorderState>(recorder.state);

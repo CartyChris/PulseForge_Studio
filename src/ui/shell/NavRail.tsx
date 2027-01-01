@@ -3,7 +3,7 @@
  * station to the full studio. Hidden sections stay one ⌘K away; nothing is ever removed. */
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
-import { useStudio, type Tab, type Level, levelRank } from "../../state/store";
+import { useStudio, pickFields, type Tab, type Level, levelRank } from "../../state/store";
 import { Icon, type IconName } from "./Icons";
 
 export interface NavItem { tab: Tab; label: string; icon: IconName; min: Level; group: string; hint: string; hero?: boolean; /** hidden while AI features are off */ ai?: boolean }
@@ -72,7 +72,7 @@ export function visibleNav(level: Level, overrides = useNavCustom.getState().ove
 }
 
 export function NavRail({ onHelp }: { onHelp: () => void }) {
-  const { tab, setTab, level } = useStudio();
+  const { tab, setTab, level } = useStudio(pickFields("tab", "setTab", "level"));
   const overrides = useNavCustom((s) => s.overrides);
   const ai = useStudio((s) => s.aiEnabled);
   const items = visibleNav(level, overrides, ai);

@@ -1,7 +1,7 @@
 /** AI Production Assistant: provider setup, compose (structured songs), edit plans
  * (preview → accept/reject), analysis, lyrics, mix suggestions, Reversible Autopilot. */
 import { useEffect, useRef, useState } from "react";
-import { beforeSweep, useStudio } from "../state/store";
+import { beforeSweep, useStudio, pickFields } from "../state/store";
 import { api, type ProviderInfo } from "../api";
 import { projectSummary, songStructure, insertComposition, type InsertOptions } from "../state/composition";
 import type { Composition } from "../../shared/composition";
@@ -28,7 +28,7 @@ interface ChatMsg {
 }
 
 export function AIAssistant() {
-  const { project, update, dispatchMany, undo, toast, setFlags, select, setTab } = useStudio();
+  const { project, update, dispatchMany, undo, toast, setFlags, select, setTab } = useStudio(pickFields("project", "update", "dispatchMany", "undo", "toast", "setFlags", "select", "setTab"));
   const gen = useGenerate();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const brain = useBrain();
@@ -282,7 +282,7 @@ export function AIAssistant() {
 }
 
 export function ProviderSetup({ providers, onClose }: { providers: ProviderInfo[]; onClose: () => void }) {
-  const { toast } = useStudio();
+  const toast = useStudio((s) => s.toast);
   const [sel, setSel] = useState(providers[0]?.id ?? "");
   const [key, setKey] = useState("");
   const [config, setConfig] = useState<Record<string, string>>({});

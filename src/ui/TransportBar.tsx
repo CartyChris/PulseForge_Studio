@@ -1,6 +1,6 @@
 /** Top transport & toolbar: play/stop/record, BPM, tap tempo, position, meters, status lights. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useStudio, usePlayhead } from "../state/store";
+import { useStudio, pickFields, usePlayhead } from "../state/store";
 import { engine } from "../engine/engine";
 import { playOnLive } from "../state/launcher";
 import { formatPosition, formatSeconds, ticksPerBar } from "../../shared/time";
@@ -18,18 +18,18 @@ import { TypingButton } from "./live/LivePanel";
 import { EngineInfo } from "./master/Performance";
 import { MonitorChip } from "./master/MonitorChip";
 
-const SQUEEZE_STEPS = 12;
+const SQUEEZE_STEPS = 13;
 
 /** the bar doesn't fit: it overflows sideways, or (wrapping on phones) needs more than two rows */
 function tooBig(el: HTMLElement): boolean {
   if (el.scrollWidth > el.clientWidth + 1) return true;
   if (getComputedStyle(el).flexWrap !== "wrap") return false;
-  const rows = new Set<number>();
-  for (const c of el.children) {
-    const r = (c as HTMLElement).getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) rows.add(Math.round(r.top / 8));
-  }
-  return rows.size > 2;
+  // a row ends where the next control starts below it. (Counting different tops took a tall control next to a low one for two rows,
+  // and squeezed things off the bar that had room.)
+  const boxes = [...el.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).sort((a, b) => a.top - b.top);
+  let rows = 0, bottom = -Infinity;
+  for (const r of boxes) { if (r.top >= bottom - 4) { rows++; bottom = r.bottom; } else bottom = Math.max(bottom, r.bottom); }
+  return rows > 2;
 }
 
 /** The playhead readout: the only part of the bar that changes every frame while playing. */
@@ -64,8 +64,8 @@ function MasterMeter() {
 }
 
 export function TransportBar() {
-  const { project, playing, recording, micActive, cloudActive, aiBusy, aiEnabled, dirty, lastSavedAt, snap, setSnap, playMode, setPlayMode, update, undo, redo, undoStack, redoStack, save, setTab, toast } = useStudio();
-  const [moreAt, setMoreAt] = useState<{ x: number; y: number; tap: boolean; tools: boolean } | null>(null); // ⋯ popover anchor (fixed: the bar clips overflow)
+  const { project, playing, recording, micActive, cloudActive, aiBusy, aiEnabled, dirty, lastSavedAt, snap, setSnap, playMode, setPlayMode, update, undo, redo, undoStack, redoStack, save, setTab, toast } = useStudio(pickFields("project", "playing", "recording", "micActive", "cloudActive", "aiBusy", "aiEnabled", "dirty", "lastSavedAt", "snap", "setSnap", "playMode", "setPlayMode", "update", "undo", "redo", "undoStack", "redoStack", "save", "setTab", "toast"));
+  const [moreAt, setMoreAt] = useState<{ x: number; y: number; tap: boolean; tools: boolean; save: boolean } | null>(null); // ⋯ popover anchor (fixed: the bar clips overflow)
   useEscape(() => setMoreAt(null), !!moreAt);
   const moreOpen = moreAt !== null;
   const tapTimes = useRef<number[]>([]);
@@ -200,7 +200,7 @@ export function TransportBar() {
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             const bar = barRef.current;
-            setMoreAt(moreOpen ? null : { x: r.left + r.width / 2, y: r.bottom + 6, tap: !!bar?.classList.contains("sq7"), tools: !!bar?.classList.contains("sq8") });
+            setMoreAt(moreOpen ? null : { x: r.left + r.width / 2, y: r.bottom + 6, tap: !!bar?.classList.contains("sq7"), tools: !!bar?.classList.contains("sq8"), save: !!bar?.classList.contains("sq13") });
           }}><Icon name="sliders" size={15} /></button>
         {moreAt && (
           <Portal>
@@ -215,6 +215,7 @@ export function TransportBar() {
                     <button className="tbtn" title="Undo (⌘Z)" aria-label="Undo" disabled={!undoStack.length} onClick={undo}><Icon name="undo" size={15} /></button>
                     <button className="tbtn" title="Redo (⌘⇧Z)" aria-label="Redo" disabled={!redoStack.length} onClick={redo}><Icon name="redo" size={15} /></button>
                   </>}
+                  {moreAt.save && <button className="tbtn" title="Save (⌘S)" aria-label="Save" onClick={() => save(true)}><Icon name="save" size={15} /></button>}
                 </div>
               )}
               <ShowAt min="intermediate">{extras}</ShowAt>
@@ -242,7 +243,7 @@ export function TransportBar() {
 
       <AiSwitch />
       <LevelSwitch compact />
-      <button className="tbtn" title="Save (⌘S)" aria-label="Save" onClick={() => save(true)}><Icon name="save" size={15} /></button>
+      <button className="tbtn tb-save" title="Save (⌘S)" aria-label="Save" onClick={() => save(true)}><Icon name="save" size={15} /></button>
       <SettingsButton />
       <MonitorChip />
     </div>

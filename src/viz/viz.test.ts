@@ -3,6 +3,8 @@ import { bandEnergies, logSpectrum, levels, Envelope, OnsetDetector, normDb } fr
 import { buildVizIndex, hitsBetween, paletteForKey, roleForChannel, hexToRgb } from "./song";
 import { PROJECT_TEMPLATES } from "../storage/projects";
 import { TICKS_PER_STEP } from "../../shared/time";
+import { SCENES } from "./scenes";
+import { SCENE_IDS } from "./settings";
 
 const SR = 48000, FFT = 2048, N = FFT / 2;
 /** a dB spectrum that is loud (−20 dB) only around `hz` */
@@ -129,4 +131,8 @@ describe("song-aware viz index", () => {
     expect(hexToRgb("#fff")).toEqual([1, 1, 1]);
     expect(hexToRgb("#ff0000")).toEqual([1, 0, 0]);
   });
+});
+
+it("the list of scenes the studio starts with is the list the renderer has", () => {
+  expect([...SCENE_IDS]).toEqual(SCENES.map((s) => s.id));
 });

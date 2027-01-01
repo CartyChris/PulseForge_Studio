@@ -136,7 +136,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 .logo-mark { display: none; }
 .proj-btn { max-width: 170px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .proj-btn .proj-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* The top bar never scrolls or clips: TransportBar measures it and adds sq1…sq12 cumulatively,
+/* The top bar never scrolls or clips: TransportBar measures it and adds sq1…sq13 cumulatively,
    shedding the least important pieces first (never the transport, level switch or save);
    tap tempo, metronome and undo/redo move into the ⋯ popover when they leave the bar. */
 .tb-inline { display: contents; }
@@ -162,6 +162,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 .topbar.sq11 .logo { display: none; }
 .topbar.sq11 .tbtn { min-width: calc(var(--ctrl-h) - 6px); padding: 0 7px; }
 .topbar.sq11 .seg button { padding: 0 8px; }
+.topbar.sq13 .tb-save { display: none; } /* only Expert on a phone, where Settings was left alone on a third row; it is in the ⋯ menu, and songs save themselves */
 /* Beginner: Play already follows the page (Song page plays the song, Beat/Melody loop the pattern) */
 .lvl-beginner .topbar.sq12 .seg:not(.level-seg) { display: none; }
 /* Beginner has no snap/time-signature extras: the ⋯ button only appears once tools move into it */
@@ -585,6 +586,7 @@ input[type="range"]:not(.fader)::-moz-range-thumb { width: 14px; height: 14px; b
 .palette .results { max-height: 360px; overflow-y: auto; border-top: 1px solid var(--line); padding: 6px; }
 .palette .result { padding: 9px 14px; cursor: pointer; display: flex; justify-content: space-between; font-size: 13px; border-radius: 10px; }
 .palette .result.active, .palette .result:hover { background: var(--ember-soft); }
+.palette .result .tag { margin-left: auto; padding-left: 10px; color: var(--faint); font-size: 11px; white-space: nowrap; }
 .palette .result .kbd { color: var(--faint); }
 /* anchored menus (project menu, clip context menu): positioned from JS, rendered in <body> */
 .palette.menu-pop { transform: none; animation: menuIn .16s var(--ease); transform-origin: top left; }
@@ -1474,7 +1476,8 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .ask-back { z-index: 320; }
 .pl-place .sel { max-width: 150px; }
 .side-panel .knob-row label { width: 84px; flex-shrink: 0; }
-.side-panel .knob-row .val { width: 48px; }
+.side-panel .knob-row .val { width: 48px; flex-shrink: 0; }
+.side-panel .knob-row input[type="range"] { min-width: 0; } /* a slider's own width pushed the numbers out of the panel */
 .chop-screw .brain-btn { flex-shrink: 0; max-width: 250px; }
 body:has(.modal-backdrop) .live-hud { display: none; } /* it lay over the window's own buttons */
 @media (pointer: coarse) {
@@ -1504,3 +1507,54 @@ body:has(.modal-backdrop) .live-hud { display: none; } /* it lay over the window
   .fx-power::after { inset: -15px -10px -15px -8px; }
   .fx-chip .mini-btn { align-self: stretch; padding: 0 6px; }
 }
+
+/* ---------- Touch effects pad (src/ui/live/TouchFx.tsx) ---------- */
+.tfx { position: fixed; right: 16px; bottom: 44px; z-index: 54; width: min(372px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 9px; padding: 12px; color: var(--text); background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line2); border-radius: 18px; box-shadow: var(--shadow); animation: brainIn .18s var(--spring); }
+.tfx .row { flex-wrap: nowrap; gap: 6px; }
+.tfx-head b { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; white-space: nowrap; }
+.tfx-head svg { color: var(--ember); }
+.tfx-head .btn svg, .tfx-head .icon-btn svg { color: inherit; }
+.tfx-head .btn.on { color: var(--text); border-color: var(--ember); background: var(--ember-soft); }
+.tfx-head .rec.on { background: var(--red); border-color: var(--red); color: #fff; font-family: var(--mono); }
+.tfx-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.tfx-modes .chip { padding: 5px 4px; justify-content: center; text-align: center; font-size: 12px; }
+.tfx-pad { position: relative; height: 210px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line2); cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 -1px / 100% 25%, linear-gradient(90deg, var(--line) 1px, transparent 1px) -1px 0 / 12.5% 100%, radial-gradient(120% 130% at 0 100%, color-mix(in srgb, var(--ember) 20%, transparent), transparent 62%), radial-gradient(120% 130% at 100% 0, color-mix(in srgb, var(--violet) 24%, transparent), transparent 62%), var(--well); }
+.tfx-pad[aria-disabled="true"] { opacity: .6; cursor: default; }
+.tfx-pad:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.tfx-pad.on { border-color: var(--ember); }
+.tfx-pad > * { pointer-events: none; }
+.tfx-dot { position: absolute; width: 30px; height: 30px; margin: 0 0 -15px -15px; border-radius: 50%; border: 2px solid var(--dim); transition: width .12s, height .12s, margin .12s; }
+.tfx-pad.on .tfx-dot { width: 58px; height: 58px; margin: 0 0 -29px -29px; border-color: #fff; background: radial-gradient(circle, color-mix(in srgb, var(--ember) 90%, #fff), color-mix(in srgb, var(--ember) 30%, transparent) 62%, transparent 72%); box-shadow: 0 0 44px color-mix(in srgb, var(--ember) 70%, transparent); }
+.tfx-steps { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.tfx-steps span { padding-top: 8px; text-align: center; font: 600 11px var(--mono); color: var(--dim); border-left: 1px solid var(--line2); }
+.tfx-steps span:first-child { border-left: 0; }
+.tfx-steps span.on { color: var(--text); background: color-mix(in srgb, var(--ember) 15%, transparent); }
+.tfx-across, .tfx-up { position: absolute; font-size: 10.5px; color: var(--dim); }
+.tfx-across { bottom: 6px; left: 0; right: 0; text-align: center; }
+.tfx-up { left: 7px; top: 50%; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); }
+.tfx-note { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; font-size: 12.5px; background: color-mix(in srgb, var(--well) 80%, transparent); }
+.tfx-foot { min-height: 32px; line-height: 1.35; }
+.tfx-foot .btn { flex-shrink: 0; }
+.tfx-take { display: flex; align-items: center; gap: 6px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12px; }
+.tfx-take .ellipsis { flex: 1; }
+.tfx-take .btn { flex-shrink: 0; }
+@media (max-width: 760px) { .tfx { left: 8px; right: 8px; width: auto; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } .tfx-pad { height: min(270px, calc(var(--app-h, 100dvh) * .34)); } }
+@media (max-height: 500px) { .tfx { bottom: 8px; } .tfx-pad { height: 130px; } .tfx-foot { display: none; } }
+@media (pointer: coarse) { .tfx-modes .chip { min-height: 38px; } }
+
+/* ---------- Phones: nothing out of reach ---------- */
+@media (max-width: 760px) {
+  /* Sounds: the browser was hidden along with the desktop side panels, which left the page empty */
+  .library { flex-direction: column; height: auto !important; }
+  .library > .side-panel { display: flex; width: 100% !important; height: calc(var(--app-h, 100dvh) - 290px); min-height: 320px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .library > .library-packs { flex: none !important; }
+  .rec-grid { grid-template-columns: minmax(0, 1fr); }
+  /* one line of tools that slides, in place of four or five lines over the thing you are working on */
+  .pl-toolbar, .pr-toolbar, .song-tools { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; max-height: none; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding-right: 26px; }
+  .pl-toolbar > *, .pr-toolbar > *, .song-tools > * { flex-shrink: 0; }
+  .pl-toolbar .spacer, .pr-toolbar .spacer { display: none; }
+  .pl-toolbar::-webkit-scrollbar, .pr-toolbar::-webkit-scrollbar, .song-tools::-webkit-scrollbar { display: none; }
+}
+@media (hover: none) { .tree-item .actions { display: flex; } } /* they waited for a mouse to pass over */
+@media (pointer: coarse) { .tree-item { min-height: 42px; } .tree-title { min-height: 38px; } .library .mini-btn { min-width: 32px; min-height: 40px; padding-inline: 9px; } }

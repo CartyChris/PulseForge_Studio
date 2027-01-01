@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { stepLabel } from "../../shared/project-diff";
 import type { Project } from "../../shared/project";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { Sheet } from "./shell/Sheet";
 
 /** Words for each step, worked out once per pair of states and forgotten together with them. */
@@ -16,7 +16,7 @@ function labelOf(a: Project, b: Project): string {
 }
 
 export function UndoHistory({ onClose }: { onClose: () => void }) {
-  const { undoStack, redoStack, project, jumpTo } = useStudio();
+  const { undoStack, redoStack, project, jumpTo } = useStudio(pickFields("undoStack", "redoStack", "project", "jumpTo"));
   const states = [...undoStack, project, ...[...redoStack].reverse()];
   const now = undoStack.length;
   const here = useRef<HTMLButtonElement>(null);

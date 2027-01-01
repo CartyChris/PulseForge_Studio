@@ -1,6 +1,6 @@
 /** Feel templates: save how a channel swings and breathes, then lay that over any other channel. */
 import { useEffect, useState } from "react";
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { allFeels, useFeels } from "../state/feels";
 import { applyFeel, applyFeelToNotes, feelFromSteps, type Feel } from "../../shared/feel";
 import { newId } from "../../shared/project";
@@ -10,7 +10,7 @@ import { useEscape } from "./shell/escape";
 import { askText } from "./shell/Ask";
 
 export function FeelPanel({ onClose }: { onClose: () => void }) {
-  const { project, selection, update, toast } = useStudio();
+  const { project, selection, update, toast } = useStudio(pickFields("project", "selection", "update", "toast"));
   const { mine, load, save, remove } = useFeels();
   const [amount, setAmount] = useState(1);
   useEscape(onClose);

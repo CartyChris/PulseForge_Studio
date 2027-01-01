@@ -23,6 +23,7 @@ import { setAudioSession } from "./audio-session";
 import { applyLatency } from "./latency";
 import { masterMeter } from "./master-meter";
 import { monitor } from "./monitor";
+import { TouchFxPath } from "./touch-fx";
 import { tapOf, type Tap } from "./tap";
 import { ensureSampledInstrumentsLoaded, sampledInstrumentsReady } from "./sampled";
 import { countInClicks, countInSeconds, LivePlayer } from "./live-play";
@@ -69,6 +70,14 @@ class AudioEngine {
   private meterNode: AudioWorkletNode | null = null;
   private meterData = { peak: 0, rms: 0, clipped: false };
   private masterTap: Tone.Gain | null = null;
+  /** the mix on its way to masterTap: touch effects listen here and add what they change after it */
+  private mixOut: Tone.Gain | null = null;
+  /** effects played on the whole beat with a finger */
+  readonly touch = new TouchFxPath(() => this.mixOut, () => this.masterTap, () => {
+    const t = this._initialized ? Tone.getTransport() : null;
+    // stopped: the steps run on from the clock, so chopping a held note or a reverb tail still works
+    return { bpm: t?.bpm.value ?? 120, beat: t && this.playing ? t.getTicksAtTime(this.audioTime) / PPQ : (this.audioTime * (t?.bpm.value ?? 120)) / 60 };
+  });
   private rescheduleTimer: ReturnType<typeof setTimeout> | null = null;
   private _initialized = false;
   private live = new LivePlayer(() => this.graph, () => this.project);
@@ -108,6 +117,8 @@ class AudioEngine {
     const transport = Tone.getTransport();
     transport.PPQ = PPQ;
     this.masterTap = new Tone.Gain(1);
+    this.mixOut = new Tone.Gain(1);
+    this.mixOut.connect(this.masterTap);
     monitor.connect(this.masterTap); // → speakers, by way of the A/B switch and listening checks
     // AudioWorklet master meter (peak/RMS/clip) — real-time analysis off the UI thread.
     // Must go through Tone's context API: where applyLatency could not make a plain context, rawContext
@@ -256,7 +267,7 @@ class AudioEngine {
   }
 
   private rebuildGraph(): void {
-    if (!this.project || !this.masterTap) return;
+    if (!this.project || !this.mixOut) return;
     const wasScheduled = this.scheduled !== null;
     this.clearSchedule();
     this.live.forget();
@@ -268,7 +279,7 @@ class AudioEngine {
     const constants = (Tone.getContext() as unknown as { _constants?: Map<number, AudioBufferSourceNode> })._constants;
     constants?.forEach((c) => { c.disconnect(); c.stop(); });
     constants?.clear();
-    this.graph = buildGraph(this.project, this.masterTap, true);
+    this.graph = buildGraph(this.project, this.mixOut, true);
     this.rebuildCount++;
     if (wasScheduled && this.playing) {
       this.scheduleAll();

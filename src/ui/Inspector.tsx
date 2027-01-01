@@ -1,5 +1,5 @@
 /** Right inspector: context-sensitive properties for the current selection. */
-import { useStudio } from "../state/store";
+import { useStudio, pickFields } from "../state/store";
 import { tempoToNorm } from "../../shared/tempo";
 import { automationReadout, automationTargets, targetKey, targetLabel } from "../state/automation-targets";
 import { automationValueAt, withPoint } from "../../shared/automation";
@@ -8,7 +8,7 @@ import { DEFAULT_SAMPLER_PARAMS } from "../engine/sampler";
 import { clamp } from "../../shared/time";
 
 export function Inspector() {
-  const { project, selection, update, dispatch, setTab } = useStudio();
+  const { project, selection, update, dispatch, setTab } = useStudio(pickFields("project", "selection", "update", "dispatch", "setTab"));
   const channel = project.channels.find((c) => c.id === selection.channelId);
   const clip = project.clips.find((c) => c.id === selection.clipIds[0]);
   const asset = project.assets.find((a) => a.id === selection.assetId);
@@ -99,7 +99,7 @@ export function Inspector() {
 }
 
 function SynthParams({ channelId }: { channelId: string }) {
-  const { project, update } = useStudio();
+  const { project, update } = useStudio(pickFields("project", "update"));
   const channel = project.channels.find((c) => c.id === channelId);
   if (!channel || channel.instrument.type !== "synth") return null;
   const inst = channel.instrument;
@@ -135,7 +135,7 @@ function SynthParams({ channelId }: { channelId: string }) {
 }
 
 function SamplerParams({ channelId }: { channelId: string }) {
-  const { project, update } = useStudio();
+  const { project, update } = useStudio(pickFields("project", "update"));
   const channel = project.channels.find((c) => c.id === channelId);
   if (!channel || channel.instrument.type !== "sampler") return null;
   const inst = channel.instrument;
@@ -186,7 +186,7 @@ function SamplerParams({ channelId }: { channelId: string }) {
 }
 
 function AutomationEditor({ clipId }: { clipId: string }) {
-  const { project, update } = useStudio();
+  const { project, update } = useStudio(pickFields("project", "update"));
   const clip = project.clips.find((c) => c.id === clipId);
   if (!clip?.automationTarget) return null;
   const patch = (p: Partial<typeof clip>) => update((prj) => ({ ...prj, clips: prj.clips.map((c) => (c.id === clipId ? { ...c, ...p } : c)) }));

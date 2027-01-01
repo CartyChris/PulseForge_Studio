@@ -7,7 +7,8 @@ import { engine } from "../../engine/engine";
 import { learn, setMidi } from "../../state/live";
 import { captureLive, COLUMN_KEYS, launchScene, launchSlot, stopColumns, toggleTake, updateGrid, useLauncher } from "../../state/launcher";
 import type { LaunchTarget } from "../../state/midi-map";
-import { useStudio } from "../../state/store";
+import { useStudio, pickFields } from "../../state/store";
+import { TouchFxButton } from "../live/TouchFxButton";
 import { Menu, type MenuItem } from "../fx/Menu";
 import { PageFrame } from "../shell/Chrome";
 import { useEscape } from "../shell/escape";
@@ -72,7 +73,7 @@ function useLights(root: React.RefObject<HTMLDivElement | null>, columns: LiveCo
 }
 
 function ColumnFoot({ column, index, channels }: { column: LiveColumn; index: number; channels: Channel[] }) {
-  const { update } = useStudio();
+  const update = useStudio((s) => s.update);
   const own = channels.filter((c) => column.channelIds.includes(c.id));
   const patch = (fn: (c: Channel) => Partial<Channel>) => update((p) => ({ ...p, channels: p.channels.map((c) => (column.channelIds.includes(c.id) ? { ...c, ...fn(c) } : c)) }));
   // the fader shows the loudest channel, and moves them all by as much
@@ -95,7 +96,7 @@ function ColumnFoot({ column, index, channels }: { column: LiveColumn; index: nu
 interface OpenMenu { anchor: HTMLElement; label: string; items: MenuItem[] }
 
 export function LivePage() {
-  const { project, update, select, setTab, toast } = useStudio();
+  const { project, update, select, setTab, toast } = useStudio(pickFields("project", "update", "select", "setTab", "toast"));
   const { rec, mode, cue, canCapture, carry, performing } = useLauncher();
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -226,16 +227,17 @@ export function LivePage() {
     <PageFrame title="Live" icon="live" sub="Start patterns by hand" tip={<>Tap a slot to start it on the next bar; another slot in the same column takes its place. The <b>▶</b> at the left starts a whole row. Hold or right-click a slot for more. Press <b>Record into Song</b> and what you play becomes your arrangement.</>}>
       <div className="lv-page">
         <div className="lv-bar">
-          <label className="row small dim">Starts on <select aria-label="When started slots come in" value={live.quantize} onChange={(e) => updateGrid((g) => ({ ...g, quantize: e.target.value as typeof g.quantize }))}>{QUANTIZE.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
+          <label className="row small dim">Starts on <select className="sel" aria-label="When started slots come in" value={live.quantize} onChange={(e) => updateGrid((g) => ({ ...g, quantize: e.target.value as typeof g.quantize }))}>{QUANTIZE.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}</select></label>
           <button className="btn small" onClick={() => stopColumns()} title="Stop every column (0). Space stops the clock too"><Icon name="stop" size={12} /> Stop all</button>
           <span className="lv-rec">
             <button className={`btn small ${rec !== "off" ? "danger on" : ""}`} aria-pressed={rec !== "off"} onClick={toggleTake} title="Everything you start and stop is written on the Song page, on the beat">
               <Icon name="record" size={13} /> {rec === "off" ? "Record into Song" : rec === "armed" ? "Ready: start a slot" : "Recording: press to finish"}</button>
-            <select aria-label="Where the recording goes" value={mode} onChange={(e) => useLauncher.setState({ mode: e.target.value as WriteMode })}>
+            <select className="sel" aria-label="Where the recording goes" value={mode} onChange={(e) => useLauncher.setState({ mode: e.target.value as WriteMode })}>
               <option value="after">After the song</option><option value="replace">Instead of its patterns</option><option value="over">On top, where I played it</option>
             </select>
           </span>
           <button className="btn small" disabled={!canCapture || rec !== "off"} onClick={() => captureLive()} title="Write the last 8 bars you played into the Song, though you weren't recording">Capture 8 bars</button>
+          <TouchFxButton />
           <div className="spacer" />
           {scenes.length > 0 && <button className="btn small" onClick={(e) => show(e.currentTarget, "Add scenes", [{ label: "Empty scene", run: addScene }, { label: "Fill from my patterns", run: () => fill("patterns") }, { label: "Fill from my song's sections", disabled: !project.clips.length, run: () => fill("song") }])}><Icon name="plus" size={13} /> Scenes</button>}
           {scenes.length > 0 && <button className={`btn small ${sorting ? "primary" : ""}`} aria-pressed={sorting} onClick={() => setSorting(!sorting)}>Columns</button>}

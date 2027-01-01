@@ -8,7 +8,7 @@ like, let the **AI Producer** make a beat in a minute and tweak it, or build eve
 Melody, Song, Record, Mix, Sounds, Connect (Intermediate adds Instrument, Live, Sound Lab and
 AI Chat). Pick **Beginner**, **Intermediate** or **Expert** on first launch, or any time from the
 top bar. Levels only change how much is on screen; no feature is ever removed. Press `?` for
-all shortcuts, or ⌘K to search every action.
+all shortcuts, or ⌘K to search every action, sound and song.
 
 ## 0. The fast way: the AI Producer
 1. Launch the **Mac app** (or double-click **Start PulseForge.command**, or `npm run start`).
@@ -127,6 +127,11 @@ can drag an LFO or envelope onto any knob to make it move by itself.
 it comes in on the next bar; another slot in the same column takes its place. **1–9** start rows, **0** stops everything, and
 MIDI pads work too. Press **Record into Song** first (or **Capture 8 bars** afterwards) and what you played is on the Song page.
 
+### Touch FX
+Press **Touch FX** on Beat or Live, pick an effect, press Play and slide on the pad. Let go and the beat is clean again.
+**Hold** keeps the effect where you left it. **Rec** records what you hear; afterwards **Chop it** opens it on the Sample page and
+**Save WAV** downloads it. Nothing in your song changes, and exports don't include it.
+
 ## 6. Mix it (Mix page)
 1. **Quick Mix** sliders: Loudness, Drums, Bass, Music, Space. **Loudness** drives the master
    limiter, so it gets louder without clipping.
@@ -161,7 +166,7 @@ MIDI pads work too. Press **Record into Song** first (or **Capture 8 bars** afte
   arrangement. Play follows the page you are on (Settings → Workspace if you'd rather switch by hand).
 - **Right-click is your friend**: steps, notes and clips all have deeper options.
 - **Euclidean (E) on hats/percussion** gives interesting rhythms instantly.
-- **Command palette (⌘K)** finds any action by typing; ⌥1…⌥9 jumps between sections.
+- **Command palette (⌘K)** finds any action, built-in sound or song by typing; ⌥1…⌥9 jumps between sections.
 
 ---
 

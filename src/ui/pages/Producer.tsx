@@ -1,6 +1,6 @@
 /** AI Producer — describe → plan → compose → arrange → mix → review, then iterate in plain English. */
 import { useEffect, useState } from "react";
-import { useStudio } from "../../state/store";
+import { useStudio, pickFields } from "../../state/store";
 import { useProducer } from "../../ai/useProducer";
 import { OnDeviceAI } from "../OnDeviceAI";
 import { ClaudeHostCard } from "../ClaudeHostCard";
@@ -25,7 +25,7 @@ const REVISE_IDEAS = ["faster", "darker", "hit harder", "more swing", "another v
 
 export function Producer() {
   const level = useLevel();
-  const { setTab, playing } = useStudio();
+  const { setTab, playing } = useStudio(pickFields("setTab", "playing"));
   const p = useProducer();
   const [prompt, setPrompt] = useState(p.lastRequest?.prompt ?? "");
   const [genre, setGenre] = useState<GenreId | "">("");
