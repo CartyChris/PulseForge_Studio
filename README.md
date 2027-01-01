@@ -194,7 +194,7 @@ In the Claude apps, add the same address under *Settings → Connectors → Add 
 | `npm run lint` | ESLint over the sources |
 | `npm run typecheck` | Strict TypeScript on frontend + backend |
 | `npm run test` | Vitest unit + integration suites (1181 tests) |
-| `npm run test:e2e` | Playwright end-to-end suite (145 tests in a real browser, with the sound measured) |
+| `npm run test:e2e` | Playwright end-to-end suite (147 tests in a real browser, with the sound measured) |
 | `npm run test:engines` | The same studio in Safari's engine (desktop and iPhone size) and Firefox: 21 tests. First `npx playwright install webkit firefox`; Linux needs a sound card, real or virtual |
 | `npm run verify` | lint + typecheck + test + build + e2e, in order |
 
