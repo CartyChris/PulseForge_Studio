@@ -3,7 +3,7 @@
  * channel (how hard and how late each 16th lands, swing included) and laid over any other.
  */
 import type { Note, Step } from "./project";
-import { TICKS_PER_STEP } from "./time";
+import { TICKS_PER_STEP, swungTick } from "./time";
 
 export interface Feel {
   id: string;
@@ -56,13 +56,28 @@ export function applyFeel(steps: readonly Step[], feel: Feel, patternSwing: numb
   });
 }
 
-/** The same for piano-roll notes: each moves to its 16th plus the feel's lateness. Off-grid notes (triplets, rolls) stay put. */
+/**
+ * The start to store so the engine (which swings a note by the 16th it starts in) plays it at `heard`.
+ * Just after an off-16th begins nothing plays exactly there; the nearest moment that does is used.
+ */
+export function unswung(heard: number, swing: number): number {
+  const at = (t: number) => Math.abs(swungTick(t, swing) - heard);
+  const step = Math.floor(heard / TICKS_PER_STEP) * TICKS_PER_STEP;
+  return [heard, heard - swing * HALF, step - 1, step].map((t) => Math.max(0, Math.round(t))).reduce((a, b) => (at(b) < at(a) ? b : a));
+}
+
+/**
+ * The same for piano-roll notes: each is heard on its 16th plus the feel's lateness. Triplet notes stay put.
+ * ponytail: "triplet" = a length on the triplet grid but not the straight one; a feel never changes lengths, so
+ * notes it moved earlier are still recognised as 16ths and can be moved again (or straightened).
+ */
 export function applyFeelToNotes(notes: readonly Note[], feel: Feel, patternSwing: number, amount = 1): Note[] {
   return notes.map((n) => {
-    const index = Math.round(n.startTick / TICKS_PER_STEP);
-    if (Math.abs(n.startTick - index * TICKS_PER_STEP) > HALF / 2) return n;
-    const want = index * TICKS_PER_STEP + (feel.timing[index % feel.length] ?? 0) - swingTicks(index, patternSwing);
-    return { ...n, startTick: Math.max(0, Math.round(n.startTick + (want - n.startTick) * amount)) };
+    if (n.lengthTicks % (TICKS_PER_STEP * 2 / 3) === 0 && n.lengthTicks % HALF !== 0) return n;
+    const heard = swungTick(n.startTick, patternSwing);
+    const index = Math.round(heard / TICKS_PER_STEP);
+    const want = index * TICKS_PER_STEP + (feel.timing[index % feel.length] ?? 0);
+    return { ...n, startTick: unswung(heard + (want - heard) * amount, patternSwing) };
   });
 }
 

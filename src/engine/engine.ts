@@ -309,6 +309,9 @@ class AudioEngine {
   private clearSchedule(): void {
     const transport = Tone.getTransport();
     if (this.scheduled) {
+      // a control whose automation is deleted, muted or out of the new schedule must not stay where it was left:
+      // give them all back to the mixer first; the next schedule chases the ones it still drives
+      this.scheduled.restoreAutomation();
       this.scheduled.dispose();
       this.scheduled = null;
     }

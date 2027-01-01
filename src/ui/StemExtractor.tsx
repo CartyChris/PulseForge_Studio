@@ -73,6 +73,7 @@ export function StemExtractor({ targetAssetId }: { targetAssetId?: string }) {
         stems[name] = []; // one copy at a time, phones have little memory
         if (data.every((c) => c.every((v) => Math.abs(v) < 1e-3))) continue; // e.g. no vocal in a mono song
         const made1 = await importAudioData(`${asset.name} — ${name}.wav`, encodeWav(data, buf.sampleRate, 16), "render", { licenseNote: "Split from your own audio on this device. Your rights to the original still apply.", tags: ["stem", name] });
+        if (ctl.signal.aborted) return; // cancelled while it was being saved
         if (useStudio.getState().project.id !== projectId) throw new Error("Another song was opened meanwhile, so the rest of the stems were not added");
         addAsset(made1);
         if (addTracks) place(name, made1.id);

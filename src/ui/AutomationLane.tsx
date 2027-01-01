@@ -6,13 +6,13 @@ import { automationValueAt, withPoint, type CurvePoint } from "../../shared/auto
 import { automationReadout } from "../state/automation-targets";
 import { clamp } from "../../shared/time";
 
-type Grab = { kind: "point"; points: CurvePoint[]; index: number } | { kind: "bend"; points: CurvePoint[]; index: number; y: number };
+type Grab = { kind: "point"; points: CurvePoint[]; index: number; x?: number; y?: number } | { kind: "bend"; points: CurvePoint[]; index: number; y: number };
 
 export function AutomationLane({ clip, width, height, color, snapTo }: { clip: Clip; width: number; height: number; color: string; snapTo: (tick: number) => number }) {
   const { project, update, select } = useStudio();
   const svg = useRef<SVGSVGElement>(null);
   const grab = useRef<Grab | null>(null);
-  const lastTap = useRef({ tick: -1, at: 0 }); // pointer events carry no click count
+  const lastTap = useRef({ index: -1, at: 0 }); // pointer events carry no click count
   const [readout, setReadout] = useState<{ x: number; y: number; text: string } | null>(null);
   const pts = clip.automationPoints;
   const x = (tick: number) => ((tick - clip.offsetTicks) / clip.lengthTicks) * width;
@@ -38,10 +38,10 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
     const near = pts.reduce((best, p, i) => (Math.abs(p.tick - tick) < Math.abs((pts[best]?.tick ?? Infinity) - tick) ? i : best), 0);
     e.currentTarget.setPointerCapture(e.pointerId);
     if (pts[near] && Math.abs(pts[near]!.tick - tick) <= reach) {
-      const again = lastTap.current.tick === pts[near]!.tick && e.timeStamp - lastTap.current.at < 350;
-      lastTap.current = { tick: pts[near]!.tick, at: e.timeStamp };
+      const again = lastTap.current.index === near && e.timeStamp - lastTap.current.at < 350;
+      lastTap.current = { index: near, at: e.timeStamp };
       if (again) { if (pts.length > 1) commit(pts.filter((_, i) => i !== near)); setReadout(null); return; }
-      grab.current = { kind: "point", points: pts, index: near };
+      grab.current = { kind: "point", points: pts, index: near, x: e.clientX, y: e.clientY }; // it moves once the finger really travels
       return show(pts[near]!.tick, pts[near]!.value);
     }
     const before = pts.filter((p) => p.tick < tick).length - 1;
@@ -62,6 +62,10 @@ export function AutomationLane({ clip, width, height, color, snapTo }: { clip: C
       const a = g.points[g.index]!, b = g.points[g.index + 1]!;
       const curve = clamp(a.curve + ((e.clientY - g.y) / 60) * (b.value > a.value ? 1 : -1), -1, 1);
       return commit(g.points.map((p, i) => (i === g.index ? { ...p, curve } : p)));
+    }
+    if (g.x !== undefined) {
+      if (Math.hypot(e.clientX - g.x, e.clientY - (g.y ?? 0)) < (e.pointerType === "touch" ? 8 : 3)) return; // a tap's jitter
+      g.x = undefined;
     }
     const { tick, value } = at(e);
     const lo = g.index > 0 ? g.points[g.index - 1]!.tick + 1 : 0;

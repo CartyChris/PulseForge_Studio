@@ -70,3 +70,35 @@ describe("beat links", () => {
     for (const junk of ["", "!!", btoa('{"bpm":9999}'), btoa("[]"), "a".repeat(70_000)]) expect(() => decodeBeat(junk)).toThrow(/link/);
   });
 });
+
+describe("review fixes", () => {
+  it("a beat too big for a link is refused with advice, not handed out broken", async () => {
+    const bar = "x...x...x...x...".repeat(16), drums = Object.fromEntries(["kick", "snare", "hat-closed", "hat-open", "clap", "perc", "rimshot", "shaker", "ride", "tom-low", "tom-mid", "tom-high", "cowbell", "crash", "tambourine"].map((d) => [d, bar]));
+    const sections = Array.from({ length: 16 }, (_, i) => ({ name: `Section ${i}`, role: "verse", bars: 16, energy: 0.7, drums }));
+    const { result } = await call({ genre: "trap", seed: 1, sections, motif: Array.from({ length: 16 }, (_, i) => ({ step: i, degree: i % 7 })) });
+    expect(result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("too big") }] });
+  });
+  it("motif note lengths arrive", async () => {
+    const { result } = await call({ genre: "trap", seed: 1, motif: [{ step: 0, degree: 0, length: 8 }] });
+    expect(decodeBeat(result.structuredContent.open_url.split("#beat=")[1]).motif).toEqual([{ step: 0, degree: 0, length: 8 }]);
+  });
+  it("the MIDI file plays fills only on their pass, and slides as tied notes", async () => {
+    const { productionToMidi } = await import("./mcp");
+    const prod = buildProduction(ProductionSpecSchema.parse({ genre: "boom-bap", seed: 5, sections: [{ name: "Verse", role: "verse", bars: 16, energy: 0.7 }, { name: "Out", role: "outro", bars: 4, energy: 0.3 }] }));
+    const part = prod.parts.find((p) => p.role === "drums" && p.section === "Verse")!;
+    const only = Object.values(part.drums!).flat().filter((h) => h.every);
+    expect(only.length).toBeGreaterThan(0);
+    const fillTicks = new Set(only.map((h) => h.index * 24 + h.micro));
+    const midi = parseMidi(productionToMidi(prod));
+    const loop = part.lengthSteps * 24;
+    const passesWithFill = new Set(midi.notes.filter((n) => n.startTick < 16 * 384 && fillTicks.has(n.startTick % loop) && [45, 47, 50].includes(n.pitch)).map((n) => Math.floor(n.startTick / loop)));
+    expect([...passesWithFill]).toEqual([16 * 384 / loop - 1]);
+    // an 808 from 0 to 96 that slides to a fifth up at 48: one note, then the same note's second half at the new pitch
+    const slid = { ...prod, sections: [{ ...prod.sections[0]!, bars: 1, startBar: 0 }], parts: [{ role: "bass" as const, section: prod.sections[0]!.name, lengthSteps: 16, notes: [{ pitch: 36, startTick: 0, lengthTicks: 96, velocity: 0.9 }, { pitch: 43, startTick: 48, lengthTicks: 48, velocity: 0.9, slide: true }] }] };
+    expect(parseMidi(productionToMidi(slid)).notes.map((n) => [n.pitch, n.startTick, n.lengthTicks])).toEqual([[36, 0, 48], [43, 48, 48]]);
+  });
+  it("a body that isn't JSON gets a JSON-RPC parse error", async () => {
+    const r = await app.inject({ method: "POST", url: "/api/mcp", headers: { "content-type": "application/json", host: "localhost" }, payload: "{bad" });
+    expect([r.statusCode, r.json().error?.code]).toEqual([400, -32700]);
+  });
+});

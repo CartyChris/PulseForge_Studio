@@ -5,10 +5,10 @@
  *   POST /api/mcp        JSON-RPC (2025-03-26 … 2025-11-25 handshake, and the 2026-07-28 stateless form)
  *   GET  /api/beat.mid   the same beat as a MIDI file
  */
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { buildProduction, BASS_STYLES, CHORD_STYLES, MELODY_STYLES, GENRE_IDS, GENRES, PART_ROLES, ProductionSpecSchema, SECTION_ROLES, type Production, type ProductionSpec } from "../shared/producer";
 import { directFromPrompt } from "../shared/director";
-import { decodeBeat, encodeBeat } from "../shared/beat-link";
+import { decodeBeat, encodeBeat, MAX_BEAT_CODE } from "../shared/beat-link";
 import { TICKS_PER_STEP } from "../shared/time";
 import { GM_DRUM, writeMidi, type MidiTrack } from "../src/midi";
 
@@ -58,7 +58,7 @@ const TOOLS = [
         drums: DRUMS,
         motif: {
           type: "array", maxItems: 32, description: "A 2-bar melody idea the engine varies and fits to the chords",
-          items: { type: "object", required: ["step", "degree"], properties: { step: { type: "integer", minimum: 0, maximum: 31, description: "16th note position" }, degree: { type: "integer", description: "Scale step: 0 is the root, 7 the octave" }, len: { type: "number" }, velocity: { type: "number" } } },
+          items: { type: "object", required: ["step", "degree"], properties: { step: { type: "integer", minimum: 0, maximum: 31, description: "16th note position" }, degree: { type: "integer", minimum: -7, maximum: 14, description: "Scale step: 0 is the root, 7 the octave, negative below" }, length: { type: "integer", minimum: 1, maximum: 16, description: "In 16th notes (default 2)" } } },
         },
         seed: { type: "integer", minimum: 0, maximum: 2147483647, description: "Same seed, same beat. Change it for another take" },
       },
@@ -83,13 +83,24 @@ export function productionToMidi(prod: Production): ArrayBuffer {
       if (!part) continue;
       const len = part.lengthSteps * TICKS_PER_STEP, start = sec.startBar * 16 * TICKS_PER_STEP, end = start + sec.bars * 16 * TICKS_PER_STEP;
       for (let at = start; at < end; at += len) {
+        const pass = Math.round((at - start) / len);
         for (const [drum, hits] of Object.entries(part.drums ?? {})) {
           for (const h of hits) {
+            if (h.every && pass % h.every[1] !== h.every[0] - 1) continue; // a fill that plays only on its own pass
             const t = at + h.index * TICKS_PER_STEP + h.micro;
             if (t < end) notes.push({ pitch: GM_DRUM[drum as keyof typeof GM_DRUM] ?? 37, startTick: Math.max(0, t), lengthTicks: TICKS_PER_STEP, velocity: h.velocity });
           }
         }
-        for (const n of part.notes ?? []) if (at + n.startTick < end) notes.push({ ...n, startTick: at + n.startTick, lengthTicks: Math.min(n.lengthTicks, end - at - n.startTick) });
+        for (const n of part.notes ?? []) {
+          const t = at + n.startTick;
+          if (t >= end) continue;
+          const ringing = n.slide ? [...notes].reverse().find((x) => x.startTick < t && x.startTick + x.lengthTicks > t) : undefined;
+          if (ringing) { // a slide bends the note already ringing: tie it over to the new pitch, as the studio's own export does
+            const rest = ringing.startTick + ringing.lengthTicks - t;
+            ringing.lengthTicks = t - ringing.startTick;
+            notes.push({ pitch: n.pitch, startTick: t, lengthTicks: rest, velocity: ringing.velocity });
+          } else if (!n.slide) notes.push({ pitch: n.pitch, startTick: t, lengthTicks: Math.min(n.lengthTicks, end - t), velocity: n.velocity });
+        }
       }
     }
     return { name: role, channel: role === "drums" ? 9 : i, notes };
@@ -111,6 +122,7 @@ function makeBeat(args: Record<string, unknown>, base: string) {
   const parsed = specFromArgs(args);
   const prod = buildProduction(parsed);
   const code = encodeBeat(parsed);
+  if (code.length > MAX_BEAT_CODE) throw new Error(`the beat is too big to fit in a link (${code.length} characters, the limit is ${MAX_BEAT_CODE}). Use fewer sections or shorter drum grids: a grid repeats, so one bar of it is enough`);
   const s = prod.spec;
   const beat = {
     title: s.title, genre: GENRES[s.genre].name, bpm: s.bpm, key: `${s.key} ${s.scale}`, seed: s.seed, bars: prod.totalBars,
@@ -184,7 +196,15 @@ const baseUrl = (req: FastifyRequest): string => {
 };
 
 export function registerMcpRoutes(app: FastifyInstance): void {
-  app.post("/api/mcp", { bodyLimit: 256 * 1024 }, async (req, reply) => {
+  app.register(async (scope) => {
+    // a body that isn't JSON gets a JSON-RPC answer a client can read, not the web server's own error
+    scope.setErrorHandler((err, _req, reply) => {
+      const parse = (err as { code?: string }).code === "FST_ERR_CTP_INVALID_JSON_BODY" || (err as { code?: string }).code === "FST_ERR_CTP_EMPTY_JSON_BODY";
+      return parse ? reply.code(400).send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) : reply.send(err);
+    });
+    scope.post("/api/mcp", { bodyLimit: 256 * 1024 }, mcpPost);
+  });
+  async function mcpPost(req: FastifyRequest, reply: FastifyReply) {
     const body = req.body as Rpc | Rpc[];
     if (Array.isArray(body)) { // only the 2025-03-26 clients send batches
       if (!body.length || body.length > 10) return reply.code(400).send(fail(null, -32600, "Send 1 to 10 requests at once").body);
@@ -193,7 +213,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
     }
     const r = answer(body, req.headers, baseUrl(req));
     return reply.code(r.status).send(r.body);
-  });
+  }
   app.route({ method: ["GET", "DELETE"], url: "/api/mcp", handler: async (_req, reply) => reply.code(405).header("allow", "POST").send({ error: "This is PulseForge's MCP address. Add it to an AI app as a connector; it answers POST requests." }) });
 
   app.get("/api/beat.mid", async (req, reply) => {

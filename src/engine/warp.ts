@@ -8,7 +8,7 @@ import { runDsp } from "./dsp-jobs";
 
 const KEEP = 3; // versions per sample: dragging a slider must not pile up copies of a song
 const copies = new WeakMap<AudioBuffer, Map<string, AudioBuffer>>();
-const pending = new WeakMap<AudioBuffer, Map<string, Promise<void>>>();
+const pending = new WeakMap<AudioBuffer, Map<string, { job: Promise<void>; stop: AbortController }>>();
 /** versions something is playing or rendering from, and how many of those there are: these stay */
 const pinned = new WeakMap<AudioBuffer, Map<string, number>>();
 const keyOf = (stretch: number, semitones: number) => `${stretch}|${semitones}`;
@@ -31,12 +31,13 @@ function pin(buffer: AudioBuffer, key: string, by: 1 | -1): void {
 function makeCopy(buffer: AudioBuffer, stretch: number, semitones: number): Promise<void> {
   const key = keyOf(stretch, semitones);
   if (copies.get(buffer)?.has(key)) return Promise.resolve();
-  const jobs = pending.get(buffer) ?? new Map<string, Promise<void>>();
+  const jobs = pending.get(buffer) ?? new Map<string, { job: Promise<void>; stop: AbortController }>();
   pending.set(buffer, jobs);
   const running = jobs.get(key);
-  if (running) return running;
+  if (running) return running.job;
+  const stop = new AbortController();
   const chans = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c).slice());
-  const job = runDsp<Float32Array[]>({ op: "warp", channels: chans, rate: buffer.sampleRate, stretch, semitones }).then((data) => {
+  const job = runDsp<Float32Array[]>({ op: "warp", channels: chans, rate: buffer.sampleRate, stretch, semitones }, { signal: stop.signal }).then((data) => {
     const made = new AudioBuffer({ length: data[0]!.length, numberOfChannels: data.length, sampleRate: buffer.sampleRate });
     data.forEach((d, c) => made.getChannelData(c).set(d));
     const map = copies.get(buffer) ?? new Map<string, AudioBuffer>();
@@ -44,8 +45,21 @@ function makeCopy(buffer: AudioBuffer, stretch: number, semitones: number): Prom
     copies.set(buffer, map);
     tidy(buffer);
   }).finally(() => jobs.delete(key));
-  jobs.set(key, job);
+  jobs.set(key, { job, stop });
   return job;
+}
+
+/**
+ * After a release: drop spare copies and stop jobs nobody waits for any more (a slider dragged through
+ * twenty values must not leave twenty workers stretching the whole song). Runs a moment later, so a
+ * reschedule (release, then prepare) re-pins what it still needs first.
+ */
+function settle(buffer: AudioBuffer): void {
+  setTimeout(() => {
+    tidy(buffer);
+    const held = pinned.get(buffer);
+    for (const [key, { stop }] of pending.get(buffer) ?? []) if (!held?.get(key)) stop.abort();
+  }, 0);
 }
 
 /** Make every copy a list of events needs, and keep them all until `release`. A clip whose copy fails still plays, as grains. */
@@ -61,6 +75,6 @@ export function prepareWarps(events: EventList, resolve: (assetId: string) => Au
   }
   return {
     ready: Promise.all(jobs).then(() => {}),
-    release: () => { for (const [buffer, key] of held.splice(0)) { pin(buffer, key, -1); tidy(buffer); } },
+    release: () => { for (const [buffer, key] of held.splice(0)) { pin(buffer, key, -1); settle(buffer); } },
   };
 }
