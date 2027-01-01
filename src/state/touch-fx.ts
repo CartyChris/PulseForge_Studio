@@ -68,10 +68,13 @@ export function setLatch(latch: boolean): void {
 }
 
 let counting: ReturnType<typeof setInterval> | null = null;
+/** the song being recorded: a take belongs to it and to no other */
+let source = "";
 /** Record everything that leaves the master, effects included. Starts the music if it isn't running. */
 export async function startTake(): Promise<void> {
   if (get().ready !== "yes" || get().rec !== null || get().saving) return;
   engine.touch.startTake();
+  source = useStudio.getState().project.id;
   set({ rec: 0, take: null });
   counting = setInterval(() => { const sec = engine.touch.recordedSec; set({ rec: sec }); if (sec >= MAX_TAKE_SEC - 2) void stopTake(); }, 250);
   if (!engine.playing) await engine.play();
@@ -80,15 +83,19 @@ export async function stopTake(): Promise<void> {
   if (get().rec === null) return;
   if (counting) { clearInterval(counting); counting = null; }
   set({ rec: null, saving: true });
-  const studio = useStudio.getState();
+  const studio = useStudio.getState(), from = source;
   try {
     const sound = await engine.touch.stopTake();
     if (!sound.length || !sound.some((c) => c.some((v) => Math.abs(v) > 1e-4))) { studio.toast("Nothing was playing, so there is nothing to keep"); return; }
     const many = studio.project.assets.filter((a) => a.name.startsWith("Performance ")).length;
     const take = await assetFromChannelData(`Performance ${many + 1}`, sound, engine.status().sampleRate, "render", { tags: ["performance"] });
-    useStudio.getState().addAsset(take);
+    const now = useStudio.getState();
+    if (now.project.id === from) now.addAsset(take);
+    else now.toast(`You opened another song, so ${take.name} isn't in either one. Save WAV keeps it`, "info");
     set({ take });
   } catch (e) {
     studio.toast(`The recording could not be kept: ${e instanceof Error ? e.message : e}`, "error");
   } finally { set({ saving: false }); }
 }
+// another song opened: what was recorded so far ends here
+useStudio.subscribe((s, was) => { if (s.project.id !== was.project.id && get().rec !== null) void stopTake(); });

@@ -130,3 +130,40 @@ test("search finds sounds and your other songs, and adds or opens them", async (
   await page.keyboard.press("Enter");
   await expect(page.locator(".proj-btn")).toContainText("Zebra");
 });
+
+test("a recording never lands in another song", async ({ page }) => {
+  await openStudio(page, "beginner");
+  const open = (id: string) => page.evaluate((t) => { const pf = (window as any).__pulseforge; pf.useStudio.getState().setProject(pf.PROJECT_TEMPLATES.find((x: any) => x.id === t).create()); }, id);
+  await open("hyperpop");
+  await goTo(page, "Beat");
+  await page.getByRole("button", { name: "Touch FX" }).click();
+  await expect(page.locator(".tfx-pad")).toHaveAttribute("aria-disabled", "false");
+  await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().setPlayMode("song"));
+  await page.locator(".tfx .rec").click();
+  await page.waitForTimeout(1800);
+  await open("synthwave");
+  await expect(page.locator(".tfx-take")).toContainText("not in this song");
+  expect(await page.evaluate(() => (window as any).__pulseforge.useStudio.getState().project.assets.filter((a: any) => a.name.startsWith("Performance")).length)).toBe(0);
+  await expect(page.getByRole("button", { name: "Chop it" })).toHaveCount(0);
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Save WAV" }).click();
+  expect((await file).suggestedFilename()).toContain("Performance 1");
+});
+
+test("on a phone, what the sliding tools open is not cut to their line", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudio(page, "intermediate");
+  await page.evaluate(() => { const pf = (window as any).__pulseforge; pf.useStudio.getState().setProject(pf.PROJECT_TEMPLATES.find((t: any) => t.id === "hyperpop").create()); });
+  /** the parts of the page that would clip or fade an open window */
+  const clippedBy = (sel: string) => page.evaluate((q) => { const out: string[] = []; for (let e = document.querySelector(q)?.parentElement; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.maskImage !== "none" || s.overflowX !== "visible" || s.transform !== "none" || s.filter !== "none") out.push(e.className); } return out; }, sel);
+  await goTo(page, "Song");
+  await page.getByRole("button", { name: "Song blueprint" }).click();
+  await expect(page.getByRole("heading", { name: "Song Blueprints" })).toBeVisible();
+  expect(await clippedBy(".modal-backdrop")).toEqual([]);
+  await page.locator(".groove-card").first().click();
+  await expect(page.locator(".modal-backdrop")).toHaveCount(0);
+  await goTo(page, "Melody");
+  await page.locator(".pr-toolbar").getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit notes" })).toBeVisible();
+  expect(await clippedBy("[role=dialog][aria-label='Edit notes']")).toEqual([]);
+});

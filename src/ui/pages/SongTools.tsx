@@ -8,6 +8,7 @@ import { rateToSemitones } from "../../engine/chop";
 import { Icon } from "../shell/Icons";
 import { ShowAt } from "../shell/Level";
 import { useEscape } from "../shell/escape";
+import { Portal } from "../shell/Portal";
 
 export function SongTools() {
   const { project, toast, setTab } = useStudio(pickFields("project", "toast", "setTab"));
@@ -38,7 +39,7 @@ export function SongTools() {
       <button className="btn small" disabled={!!busy} onClick={() => void render("slowed")}>Slowed + reverb</button>
       <ShowAt min="intermediate"><button className="btn small" disabled={!!busy} onClick={() => void render("none")} title="Render the song to a sample you can chop">Bounce to sample</button></ShowAt>
       {busy && <span className="small dim">{busy} the song…</span>}
-      {open && <BlueprintPicker onClose={() => setOpen(false)} hasArrangement={project.clips.some((c) => c.kind === "pattern")} />}
+      {open && <Portal><BlueprintPicker onClose={() => setOpen(false)} hasArrangement={project.clips.some((c) => c.kind === "pattern")} /></Portal>}
     </div>
   );
 }

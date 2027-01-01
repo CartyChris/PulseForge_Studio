@@ -49,6 +49,7 @@ function Pad() {
 
 function Take() {
   const take = useTouchFx((s) => s.take);
+  const kept = useStudio((s) => !!take && s.project.assets.some((a) => a.id === take.id));
   if (!take) return null;
   const save = async () => {
     const buf = await ensureAssetLoaded(take);
@@ -58,8 +59,8 @@ function Take() {
   };
   return (
     <div className="tfx-take" role="status">
-      <span className="ellipsis"><b>{take.name}</b> <span className="dim">{clock(take.durationSec)} · kept with this song</span></span>
-      <button className="btn small" onClick={() => { closeTouchFx(); const s = useStudio.getState(); s.select({ assetId: take.id }); s.setTab("audio-editor"); }}>Chop it</button>
+      <span className="ellipsis"><b>{take.name}</b> <span className="dim">{clock(take.durationSec)} · {kept ? "kept with this song" : "not in this song"}</span></span>
+      {kept && <button className="btn small" onClick={() => { closeTouchFx(); const s = useStudio.getState(); s.select({ assetId: take.id }); s.setTab("audio-editor"); }}>Chop it</button>}
       <button className="btn small" onClick={() => void save()}>Save WAV</button>
     </div>
   );
